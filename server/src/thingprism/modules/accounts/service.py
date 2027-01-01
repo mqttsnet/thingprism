@@ -64,7 +64,7 @@ from .arriving import (
     signed_in_again,
 )
 from .cooldown import ErrorKind
-from .models import Account, AccountSettings, ResetUse
+from .models import Account, AccountSettings, QuotaState, ResetUse
 from .ports import Pools, connect_models, connect_pools, models, pools
 from .schemas import (
     AccountIn,
@@ -79,10 +79,12 @@ from .schemas import (
     SignInCreate,
 )
 from .state import (
+    BALANCE_EVERY,
     AccountState,
     cool_down,
     failed,
     in_use,
+    pace,
     proxy_problems,
     resting_models,
     set_status,
@@ -286,14 +288,14 @@ def _personal_only(provider_id: str) -> bool:
 
 
 def list_accounts(session: Session, ctx: WorkspaceContext, *, use: Use | None = None) -> list[AccountOut]:
-    out = _outs(session, ctx.workspace_id, _all(session, ctx))
+    out = _outs(session, ctx, _all(session, ctx))
     return [a for a in out if use is None or any(login.use == use for login in a.logins)]
 
 
 def account_out(session: Session, ctx: WorkspaceContext, row: Account) -> AccountOut:
     """The whole account a login belongs to, as far as this member may see it."""
     shown = [r for r in logins(session, row, ctx) if not r.draft or r is row]
-    return _outs(session, row.workspace_id, shown)[0]
+    return _outs(session, ctx, shown)[0]
 
 
 def names(session: Session, asker: Asker) -> dict[uuid.UUID, tuple[str, str]]:
@@ -340,12 +342,13 @@ def account_counts(session: Session, workspace_ids: Collection[uuid.UUID]) -> di
     return {workspace_id: count for workspace_id, count in rows}
 
 
-def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) -> list[AccountOut]:
-    now = utcnow()
+def _outs(session: Session, ctx: WorkspaceContext, rows: Sequence[Account]) -> list[AccountOut]:
+    now, workspace_id = utcnow(), ctx.workspace_id
+    pays = "accounts.manage" in workspace.permissions_of(ctx)
     known = states(session, rows, now)
     tired = resting_models(session, known, now)
     pool_of = pools().pool_of(session, workspace_id)
-    refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
+    minutes = settings_of(session, workspace_id).quota_refresh_minutes
     chosen = environments.settings_in(session, workspace_id)
     uses = {
         u.account_id: u
@@ -356,7 +359,9 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
         grouped.setdefault(row.identity_id, []).append(row)
 
     def reading(row: Account) -> QuotaOut | None:
-        return known[row.id].quota.out(now, refresh)
+        if row.kind == ProviderKind.API and row.owner_id is None and not pays:
+            return None  # what the team has left at a service is for who looks after its keys
+        return known[row.id].quota.out(now, pace(row, minutes))
 
     out: list[AccountOut] = []
     for group in grouped.values():
@@ -398,6 +403,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 resting_models=tired.get(first.id, []),
                 key_hint=first.key_hint,
                 base_url=first.base_url,
+                balance_alert=first.balance_alert if pays else None,
                 has_otp=first.otp_sealed is not None,
                 identity_hint=first.identity_hint,
                 vendor_workspace=first.vendor_workspace,
@@ -551,21 +557,23 @@ def record_quota(
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
     elif reading.error is None:
-        if row.status != AccountStatus.OK:
+        if row.status != AccountStatus.OK and row.kind != ProviderKind.API:  # a key is tried by itself
             set_status(session, row, AccountStatus.OK)
         row.plan = reading.plan or row.plan
     quota.plan_next(
         session,
         row.id,
         now,
-        every=timedelta(minutes=chosen.quota_refresh_minutes),
+        every=pace(row, chosen.quota_refresh_minutes),
         in_use=in_use(row, now),
         limit=chosen.low_quota_percent,
+        least=BALANCE_EVERY if row.kind == ProviderKind.API else timedelta(0),
     )
     if taken:
         if _filled_up(before, quota.known(session, [row.id]).get(row.id, quota.NOTHING)):
             notifications.over(session, row.workspace_id, Category.QUOTA_LOW, row.id)
         _tell_low(session, row, chosen.low_quota_percent)
+        _tell_balance(session, row, reading)
         if before.used_up() and not by_hand:  # whoever has just done that knows
             _tell_back(session, row)
 
@@ -625,6 +633,33 @@ def _tell_low(session: Session, row: Account, limit: int) -> None:
         quiet_for=LOW_AGAIN,
         owner_id=row.owner_id,
         card=cards.low(session, row, None),
+    )
+
+
+def _tell_balance(session: Session, row: Account, reading: QuotaReading) -> None:
+    """Once, when it has gone below what somebody has set for it, and again only after it was above that."""
+    state, left = session.get(QuotaState, row.id), reading.balance
+    if state is None or left is None or row.balance_alert is None:
+        return
+    if left >= row.balance_alert:
+        if state.balance_told:
+            state.balance_told = False
+            notifications.over(session, row.workspace_id, Category.QUOTA_LOW, row.id)
+        return
+    if state.balance_told or row.paused:
+        return
+    state.balance_told = True
+    amount = next((w.amount for w in reading.windows if w.amount is not None), str(left))
+    notifications.notify_admins(
+        session,
+        row.workspace_id,
+        Category.QUOTA_LOW,
+        title=reason("note_balance_low", name=row.name, amount=amount),
+        link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
+        ref_id=row.id,
+        level="warning",
+        owner_id=row.owner_id,
+        card=cards.low_balance(row, amount),
     )
 
 
@@ -797,6 +832,11 @@ def update(
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
         keep_key(box, row, data.api_key.strip())
         set_status(session, row, AccountStatus.UNKNOWN)
+        quota.forget(session, row.id)
+    if "balance_alert" in given and row.kind == ProviderKind.API:
+        row.balance_alert = data.balance_alert
+        if (state := session.get(QuotaState, row.id)) is not None:
+            state.balance_told, state.next_at = False, None  # told at once if it is so already
     if data.models is not None and row.kind == ProviderKind.API:
         models().type_in(session, row, data.models)
     region_given = {name: getattr(data, name) for name in given & {"timezone", "locale"}}

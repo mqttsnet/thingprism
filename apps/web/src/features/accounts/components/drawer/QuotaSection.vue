@@ -14,6 +14,7 @@ import {
   burnProjection,
   expectedRemaining,
   extraText,
+  isAmount,
   isQuotaHint,
   isStaleQuota,
   metered,
@@ -36,6 +37,8 @@ const byUse = computed(() => metered(props.account))
 const today = useTokensToday(byUse)
 const extra = computed(() => extraText(props.account))
 const stale = computed(() => isStaleQuota(props.account.quota))
+/** A balance is asked for seldom, so it always says when that was. */
+const dated = computed(() => !!props.account.quota?.stale || (props.account.kind === 'api' && windows.value.length > 0))
 const cooling = computed(
   () => !!props.account.cooldown_until && new Date(props.account.cooldown_until).getTime() > props.context.now.getTime(),
 )
@@ -63,6 +66,7 @@ const cooling = computed(
           <template v-else>{{ t('common.unknown') }}</template>
         </p>
         <Meter
+          v-if="!isAmount(window)"
           :value="window.remaining"
           :label="windowLabel(account.provider, window, 'long')"
           :color="meterColor(account, window.remaining ?? null, context.lowPercent)"
@@ -96,10 +100,10 @@ const cooling = computed(
       <UiButton v-if="editable" kind="link" @click="actions.wakeOne(account, model.model)">{{ t('accounts.action.wake') }}</UiButton>
     </p>
     <ResetLine :account="account" :now="context.now" :editable="editable" />
-    <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
+    <p v-if="extra || account.quota?.error || dated" class="tp-sub note">
       <span v-if="extra">{{ extra }}</span>
       <span v-if="account.quota?.error" :class="{ 'tp-warn': !isQuotaHint(account.quota.error) }">{{ reasonText(account.quota.error) }}</span>
-      <span v-if="account.quota?.stale && account.quota.observed_at">
+      <span v-if="dated && account.quota?.observed_at">
         {{ t('accounts.drawer.readAt', { when: sinceText(account.quota.observed_at, context.now) }) }}
       </span>
     </p>

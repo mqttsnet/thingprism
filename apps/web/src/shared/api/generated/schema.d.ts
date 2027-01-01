@@ -5302,6 +5302,8 @@ export interface components {
          *     login that was added first; ``logins`` has all of them.
          */
         AccountOut: {
+            /** Balance Alert */
+            balance_alert: number | null;
             /** Base Url */
             base_url: string | null;
             /** Cli Timezone */
@@ -5418,6 +5420,8 @@ export interface components {
         AccountUpdate: {
             /** Api Key */
             api_key?: string | null;
+            /** Balance Alert */
+            balance_alert?: number | null;
             /** Base Url */
             base_url?: string | null;
             /** Cli Timezone */

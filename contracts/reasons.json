@@ -256,6 +256,22 @@
     "params": [],
     "text": "主力都不够了，用备用的"
   },
+  "balance_busy": {
+    "params": [],
+    "text": "这家服务说查得太勤了，过一会儿再查"
+  },
+  "balance_not_reached": {
+    "params": [],
+    "text": "没有连上这家服务，余额没有更新"
+  },
+  "balance_refused": {
+    "params": [],
+    "text": "这家服务没有让这个 Key 查余额"
+  },
+  "balance_unreadable": {
+    "params": [],
+    "text": "这家服务返回的余额看不懂，可能是接口变了"
+  },
   "base_url_invalid": {
     "params": [],
     "text": "请填写完整的服务地址，例如 https://api.example.com/v1；只有本机和局域网可以用 http"
@@ -2036,6 +2052,12 @@
     "params": [],
     "text": "都快用完了，它剩得最多"
   },
+  "line_balance_low": {
+    "params": [
+      "amount"
+    ],
+    "text": "余额 {amount}，低于你设的数"
+  },
   "line_computer_lost": {
     "params": [
       "count"
@@ -2748,6 +2770,13 @@
       "at"
     ],
     "text": "最早 {at} 恢复"
+  },
+  "note_balance_low": {
+    "params": [
+      "amount",
+      "name"
+    ],
+    "text": "「{name}」的余额只剩 {amount}"
   },
   "note_computer_lost": {
     "params": [

@@ -189,6 +189,12 @@ def asked(
     state.asked_at, state.next_at = now, again
 
 
+def forget(session: Session, account_id: uuid.UUID) -> None:
+    """It has another key now: the numbers were of the one before."""
+    session.execute(delete(QuotaWindowRow).where(QuotaWindowRow.account_id == account_id))
+    session.execute(delete(QuotaState).where(QuotaState.account_id == account_id))
+
+
 def hurry(session: Session, account_id: uuid.UUID, now: datetime) -> None:
     """Read as soon as possible, unless a reading is on its way or has just failed."""
     state = session.get(QuotaState, account_id)
@@ -198,7 +204,14 @@ def hurry(session: Session, account_id: uuid.UUID, now: datetime) -> None:
 
 
 def plan_next(
-    session: Session, account_id: uuid.UUID, now: datetime, *, every: timedelta, in_use: bool, limit: int
+    session: Session,
+    account_id: uuid.UUID,
+    now: datetime,
+    *,
+    every: timedelta,
+    in_use: bool,
+    limit: int,
+    least: timedelta = timedelta(0),
 ) -> None:
     """Set when to read again, after a reading has come in."""
     k = known(session, [account_id]).get(account_id)
@@ -211,6 +224,7 @@ def plan_next(
             windows=k.windows,
             failures=k.state.attempts,
             confirm=k.state.confirm,
+            least=least,
         )
 
 
@@ -223,8 +237,10 @@ def next_reading(
     windows: Collection[QuotaWindow],
     failures: int = 0,
     confirm: bool = False,
+    least: timedelta = timedelta(0),
 ) -> datetime:
-    """When to read an account again. Only computing."""
+    """When to read an account again. Only computing. ``least``: it is left alone for so long, also near its
+    limit and after a reset; only a doubtful number is asked for once more."""
     if confirm:
         return now + SOON
     pace = every if in_use else every * IDLE_FACTOR
@@ -236,4 +252,4 @@ def next_reading(
     elif in_use and values and min(values) <= limit + NEAR_LIMIT:
         pace = SOON
     resets = [w.resets_at + SOON for w in windows if w.resets_at is not None and w.resets_at + SOON > now]
-    return min([now + pace, *resets])
+    return max(min([now + pace, *resets]), now + least)

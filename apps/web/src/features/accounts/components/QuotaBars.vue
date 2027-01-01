@@ -4,10 +4,11 @@ import { computed } from 'vue'
 import { useTokensToday } from '@/features/usage/today'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { sinceText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { Account, QuotaWindow } from '../api'
-import { expectedRemaining, isStaleQuota, metered, paceText, resetText, windowLabel, windowValue } from '../quota'
+import { expectedRemaining, isAmount, isStaleQuota, metered, paceText, resetText, windowLabel, windowValue } from '../quota'
 import { meterColor, tableWindows } from '../state'
 import { isAdded } from '../vendors'
 
@@ -20,7 +21,9 @@ const today = useTokensToday(byUse)
 const stale = computed(() => isStaleQuota(props.account.quota))
 
 function tip(window: QuotaWindow): string {
-  return [resetText(window, props.now), paceText(window, props.now), stale.value ? t('quota.staleHint') : '']
+  const read = props.account.kind === 'api' && props.account.quota?.observed_at
+  const when = read ? t('accounts.drawer.readAt', { when: sinceText(read, props.now) }) : ''
+  return [resetText(window, props.now), paceText(window, props.now), when, stale.value ? t('quota.staleHint') : '']
     .filter(Boolean)
     .join(' · ')
 }
@@ -33,7 +36,9 @@ function tip(window: QuotaWindow): string {
   <div v-else class="bars">
     <div v-for="window in windows" :key="window.kind" :title="tip(window)">
       <span>{{ windowLabel(account.provider, window) }}</span>
+      <span v-if="isAmount(window)" />
       <Meter
+        v-else
         :value="window.remaining"
         :label="`${account.name} · ${windowLabel(account.provider, window, 'long')}`"
         :color="meterColor(account, window.remaining ?? null, lowPercent)"

@@ -641,6 +641,9 @@ class QuotaReading(BaseModel):
     observed_at: datetime
     plan: str | None = None
     error: Reason | None = None
+    balance: float | None = None
+    """An amount that is left, as a number in the service's own currency: only to tell whether it is below
+    what the user has set. What is shown is ``QuotaWindow.amount``."""
     asked_a_model: bool = False
     """Reading it has used some of the plan, by the tool's own answer. With this version of the tool that
     way is not taken again (``runner/instances/costly.py``)."""
@@ -678,6 +681,26 @@ class Quota(Protocol):
         down by itself. Any other way only when ``call.asked``. A failure is a reading with ``error``,
         never zeros."""
         ...
+
+
+class AskService(Protocol):
+    def __call__(self, path: str, *, signed: bool = True) -> dict[str, Any]:
+        """GET from the service's own address, with the account's key unless it is not ``signed``."""
+        ...
+
+
+class Balance(Protocol):
+    """What is left of an API key, asked of the service by a way its vendor documents. Whatever goes wrong on
+    the way is not its business; an answer that does not look as documented may fail with a ``KeyError``,
+    ``TypeError`` or ``ValueError``."""
+
+    @property
+    def hosts(self) -> tuple[str, ...]:
+        """The vendor's own addresses it is documented for, the usual one first. An account with another
+        address, such as a relay, is not asked: nobody knows what it would do with such a request."""
+        ...
+
+    def read(self, host: str, ask: AskService, now: datetime) -> QuotaReading: ...
 
 
 class UsageRecord(BaseModel):
@@ -812,6 +835,7 @@ class Provider:
     opens_earlier: frozenset[str] = frozenset()
     """The start arguments with which the tool goes on with an earlier conversation, the short ones too."""
     quota: Quota | None = None
+    balance: Balance | None = None
     use_reset: UseReset | None = None
     """None: a reset the vendor has given is used on its own page. Called for a person who has just said so,
     from one place only (``runner/resets.py``): never by a rule, a pool or a clock."""
@@ -857,6 +881,7 @@ class Provider:
         """What the interface may offer, derived from the abilities so the two cannot disagree."""
         can = {
             "quota": self.quota is not None or bool(self.web and self.web.parse_quota),
+            "balance": self.balance is not None,
             "use_reset": self.use_reset is not None,
             "usage": self.usage is not None,
             "switch": self.launch is not None and self.isolation is not None,

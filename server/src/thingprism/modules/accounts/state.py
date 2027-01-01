@@ -15,6 +15,7 @@ from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event, register_hints
+from thingprism.integrations.providers.base import ProviderKind, QuotaWindow
 from thingprism.modules.audit import service as audit
 from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
@@ -26,6 +27,7 @@ from .models import Account, AccountSettings, Cooldown
 from .quota import Known
 from .schemas import AccountSettingsIO, AccountStatus, RestingModel
 
+BALANCE_EVERY = timedelta(minutes=30)
 IN_USE = timedelta(minutes=10)
 """A running window reports its account about once a minute (``touch``)."""
 
@@ -43,6 +45,8 @@ register_reasons(
         ),
         "note_sign_in_needed": ("「{name}」需要重新登录", "“{name}” needs to sign in again"),
         "note_quota_low": ("「{name}」只剩 {left}%", "“{name}” has {left}% left"),
+        "note_balance_low": ("「{name}」的余额只剩 {amount}", "“{name}” has {amount} left"),
+        "line_balance_low": ("余额 {amount}，低于你设的数", "{amount} left, less than you have set"),
         "note_quota_back": ("「{name}」的额度恢复了", "“{name}” has quota again"),
     }
 )
@@ -73,6 +77,12 @@ class AccountState:
     quota: Known
     fresh: bool
 
+    @property
+    def limits(self) -> tuple[QuotaWindow, ...]:
+        """What ends its use. An API key has none that we would decide by: it answers for as long as it is
+        paid, also beyond the limits of a plan, and says itself when that is over."""
+        return () if self.row.kind == ProviderKind.API else self.quota.windows
+
     def why_not(self, now: datetime) -> Reason | None:
         """Why it cannot be used now, or ``None``."""
         if self.row.paused:
@@ -81,7 +91,7 @@ class AccountState:
             return self.blocked
         if self.resting_until is not None:
             return self.resting_reason or reason("cooling_down")
-        for w in self.quota.windows:
+        for w in self.limits:
             ahead = w.resets_at is not None and w.resets_at > now
             if not w.scope and w.remaining == 0 and (ahead or (self.fresh and w.resets_at is None)):
                 return reason("used_up")
@@ -97,8 +107,11 @@ def settings_of(session: Session, workspace_id: uuid.UUID) -> AccountSettingsIO:
     )
 
 
-def every(session: Session, workspace_id: uuid.UUID) -> timedelta:
-    return timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
+def pace(row: Account, minutes: int) -> timedelta:
+    """How often what is left of it is read. A balance changes slowly, and a service wants to be asked less
+    often than a program on one's own computer."""
+    chosen = timedelta(minutes=minutes)
+    return max(chosen, BALANCE_EVERY) if row.kind == ProviderKind.API else chosen
 
 
 def status(row: Account) -> tuple[AccountStatus, Reason | None]:
@@ -114,7 +127,7 @@ def states(
     if not rows:
         return {}
     ids = [r.id for r in rows]
-    refresh = every(session, next(iter(rows)).workspace_id)
+    minutes = settings_of(session, next(iter(rows)).workspace_id).quota_refresh_minutes
     readings = quota.known(session, ids)
     rests = resting(session, ids, now, scope=scope)
     held = proxy_problems(session, rows)
@@ -128,7 +141,7 @@ def states(
             resting_until=until,
             resting_reason=why,
             quota=reading,
-            fresh=reading.fresh(now, refresh),
+            fresh=reading.fresh(now, pace(row, minutes)),
         )
     return out
 

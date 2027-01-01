@@ -18,7 +18,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.proxies import service as proxies
 from thingprism.modules.workspace.service import WorkspaceContext
 
-from . import keeper, service, sign_ins, transfer
+from . import balances, keeper, service, sign_ins, transfer
 from .models import Account
 from .ports import pools
 from .schemas import (
@@ -109,6 +109,7 @@ def refresh(
     for login in service.logins(session, row):
         if login.kind == ProviderKind.API:
             sign_ins.recheck_key(session, login, box, outbound=outbound)
+            balances.read_now(session, login, box, outbound, utcnow())
         elif login.device_id is not None:
             devices.require_use(session, login.device_id, ctx.user.id, "view")
             keeper.ask(session, login, box, utcnow(), by_person=True)

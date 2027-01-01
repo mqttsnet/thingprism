@@ -1,6 +1,7 @@
 """The MiniMax API."""
 
 from ..common.api_vendor import api_vendor
+from .balance import MiniMaxPlan
 from .gateway import GATEWAY
 
 PROVIDER = api_vendor(
@@ -10,4 +11,5 @@ PROVIDER = api_vendor(
     order=300,
     hosts=("api.minimax.cn",),
     gateway=GATEWAY,
+    balance=MiniMaxPlan(),
 )

@@ -418,6 +418,17 @@
       "AccountOut": {
         "description": "A person's account at a vendor. ``id``, ``provider``, the status and the quota are those of the\nlogin that was added first; ``logins`` has all of them.",
         "properties": {
+          "balance_alert": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Alert"
+          },
           "base_url": {
             "anyOf": [
               {
@@ -740,6 +751,7 @@
           "share",
           "options",
           "quota",
+          "balance_alert",
           "cooldown_until",
           "cooldown_reason",
           "key_hint",
@@ -820,6 +832,19 @@
               }
             ],
             "title": "Api Key"
+          },
+          "balance_alert": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Alert"
           },
           "base_url": {
             "anyOf": [

@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from ..common.api_vendor import api_vendor
+from .balance import ThingRouteBalance
 from .gateway import GATEWAY, ThingRouteOptions
 
 PROVIDER = replace(
@@ -13,6 +14,7 @@ PROVIDER = replace(
         order=255,
         hosts=("thingroute.com",),
         gateway=GATEWAY,
+        balance=ThingRouteBalance(),
     ),
     options_model=ThingRouteOptions,
 )
