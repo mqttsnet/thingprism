@@ -68,7 +68,9 @@ def apply_account(
         session, ctx, data.account_id, switcher.protocols, tool
     )
     target = {"protocol": protocol, "base_url": base_url, "api_key": api_key, **_small(data.small_model)}
-    return _apply(session, ctx, device, provider, target, name, _model(data.model, tool, switcher))
+    done = _apply(session, ctx, device, provider, target, name, _model(data.model, tool, switcher))
+    gateway.retire_cli_key(session, ctx, tool_name=tool, computer=device.label)
+    return done
 
 
 def apply_gateway(
@@ -169,6 +171,7 @@ def revert_account(
         by=ctx.user.id,
     )
     config_path = str(result["config_path"]) if result.get("config_path") else None
+    gateway.retire_cli_key(session, ctx, tool_name=found.descriptor.name, computer=label)
     audit.record(
         session,
         ctx,

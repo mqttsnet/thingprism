@@ -32,8 +32,15 @@ Fix = Literal["address", "key", "model", "format", "proxy"]
 
 PATIENCE = 45.0
 """Seconds for one question. Somebody is waiting."""
-GRACE = 8.0
+ALTOGETHER = 60.0
+"""Seconds for everything. It may take several questions, and nobody looks at a page for longer."""
+GRACE = 5.0
 """Seconds for the other formats, once one of them has done everything."""
+DOUBT = 10.0
+"""Seconds more for a format that has failed and is asked again: then there is something to find out."""
+AGAIN_AFTER = 0.5
+LIST_LATER = 1.0
+"""Seconds for the list of models, when everything else is known already."""
 
 register_reasons(
     {
@@ -52,6 +59,7 @@ register_reasons(
         "try_model_unknown": "服务商没有叫「{model}」的模型",
         "try_other_format": "接口协议选错了，它用的是 {right}",
         "try_no_tools": "能聊天，但「{model}」不会用工具",
+        "try_tools_slow": "能聊天，等了很久也没看出会不会用工具",
         "try_format_fails": "「{model}」用 {right} 正常，这次用 {wrong} 出错了",
         "try_format_no_tools": "「{model}」用 {right} 正常，用 {wrong} 时不会用工具",
         "try_other_purpose": "「{model}」不是用来聊天的，这里测不了",
@@ -77,6 +85,7 @@ register_hints(
         "try_model_unknown": ("在上面换一个模型再测", None),
         "try_other_format": ("改过来就能用", None),
         "try_no_tools": ("聊天可以接着用。写代码的工具要换一个模型", None),
+        "try_tools_slow": ("过一会儿再测，或者换一个模型", None),
         "try_format_fails": (
             "经过网关时会自动换成能用的。再测还是这样的话，直接用这个 Key 的工具要换一个模型",
             None,
@@ -161,13 +170,27 @@ async def try_out(
     """``target.model`` may be empty: then the service's own list decides. ``formats``: what can be chosen
     for this account (``Upstream.formats``). ``told`` hears of every answer that took tokens."""
     vendor, own_address = target.vendor, target.base_url is not None
+    reading = asyncio.create_task(_read_list(client, target))
+    asking: asyncio.Task[Found] | None = None
+    if target.model in known and vendor.converses(target.model):
+        # It was in the list before, so nobody waits for the list now. It is read all the same: it says more
+        # when the model does not answer.
+        asking = asyncio.create_task(_ask_around(client, target, formats, known, told, answers))
     try:
-        data = await list_models(client, target)
-        listed = vendor.read_models(data) + vendor.read_others(data)
-    except UpstreamFailure as exc:
-        listed = None
-        if exc.kind in _ENDS_IT or exc.unreached in ("unknown", "silent"):
-            return _wrong(exc, target.model, own_address)
+        found = await asking if asking is not None else None
+        if found is not None and found.works:
+            await asyncio.wait({reading}, timeout=LIST_LATER)
+            return _complete(found, reading.result()[0] if reading.done() else None, target)
+        listed, failure = await reading
+        if failure is not None and (failure.kind in _ENDS_IT or failure.unreached in ("unknown", "silent")):
+            return _wrong(failure, target.model, own_address)
+        if found is not None:
+            return _complete(found, listed, target)
+    finally:
+        tasks: list[asyncio.Task[Any]] = [task for task in (reading, asking) if task is not None]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     names = [model.id for model in listed or () if model.talks] or list(known)
     if not target.model:
         if not names:
@@ -180,8 +203,22 @@ async def try_out(
     else:
         makes = listing.makes if listing is not None else vendor.makes(target.model)
         found = await _ask_other(client, target, makes, told)
-    found.models, found.model = listed, vendor.name_of(target.model)
-    found.near = vendor.name_of(found.near) if found.near else None
+    return _complete(found, listed, target)
+
+
+async def _read_list(
+    client: httpx2.AsyncClient, target: Target
+) -> tuple[list[Model] | None, UpstreamFailure | None]:
+    try:
+        data = await list_models(client, target)
+    except UpstreamFailure as exc:
+        return None, exc
+    return target.vendor.read_models(data) + target.vendor.read_others(data), None
+
+
+def _complete(found: Found, listed: list[Model] | None, target: Target) -> Found:
+    found.models, found.model = listed, target.vendor.name_of(target.model)
+    found.near = target.vendor.name_of(found.near) if found.near else None
     return found
 
 
@@ -228,10 +265,18 @@ async def _ask_around(
         if first:
             await first.pop()(took)
 
+    doubted: set[Protocol] = set()
+    spoke: dict[Protocol, int] = {}
+
     async def one(protocol: Protocol) -> _Heard | UpstreamFailure:
         there = replace(target, vendor=formats.get(protocol, target.vendor))
+
+        async def answers_here(took: int) -> None:
+            spoke[protocol] = took
+            await answered(took)
+
         try:
-            return await _ask_one(client, there, protocol, told, answered)
+            return await _ask_one(client, there, protocol, told, answers_here, lambda: doubted.add(protocol))
         except UpstreamFailure as exc:
             return exc
 
@@ -241,25 +286,35 @@ async def _ask_around(
         tasks: dict[Protocol, asyncio.Task[_Heard | UpstreamFailure]] = {
             protocol: asyncio.create_task(one(protocol)) for protocol in protocols
         }
-        waiting, until = set(tasks.values()), None
+        waiting, until = set(tasks.values()), time.monotonic() + ALTOGETHER
+        enough, longer = False, False
         try:
             while waiting:
-                left = None if until is None else max(until - time.monotonic(), 0.0)
                 ready, waiting = await asyncio.wait(
-                    waiting, timeout=left, return_when=asyncio.FIRST_COMPLETED
+                    waiting,
+                    timeout=max(until - time.monotonic(), 0.0),
+                    return_when=asyncio.FIRST_COMPLETED,
                 )
                 if not ready:
-                    break
+                    if not enough or longer or not any(tasks[p] in waiting for p in doubted if p in tasks):
+                        break
+                    until, longer = time.monotonic() + DOUBT, True
+                    continue
                 results = [task.result() for task in ready]
-                if until is None and any(isinstance(r, _Heard) and r.uses_tools for r in results):
-                    until = time.monotonic() + GRACE
+                if not enough and any(isinstance(r, _Heard) and r.uses_tools for r in results):
+                    enough, until = True, time.monotonic() + GRACE
         finally:
             for task in tasks.values():
                 task.cancel()
             await asyncio.gather(*tasks.values(), return_exceptions=True)
-        heard: dict[Protocol, _Heard | UpstreamFailure] = {
-            protocol: task.result() for protocol, task in tasks.items() if not task.cancelled()
-        }
+        heard: dict[Protocol, _Heard | UpstreamFailure] = {}
+        for protocol, task in tasks.items():
+            if not task.cancelled():
+                heard[protocol] = task.result()
+            elif protocol in spoke:
+                heard[protocol] = _Heard(False, spoke[protocol], unsure=True)
+            else:
+                heard[protocol] = UpstreamFailure("upstream_error", unreached="slow")
         for protocol, found in heard.items():
             if len(protocols) > 1 and isinstance(found, UpstreamFailure) and found.kind in _NOT_ALONE:
                 heard[protocol] = again = await one(protocol)  # some take one question at a time
@@ -288,16 +343,18 @@ def _works(
     good: Mapping[Protocol, "_Heard"], failures: Mapping[Protocol, UpstreamFailure], target: Target
 ) -> Found:
     """It answers in some of the formats it is set to, or only in another one."""
-    by_use: list[Protocol] = sorted(good, key=lambda p: not good[p].uses_tools)
+    by_use: list[Protocol] = sorted(good, key=lambda p: (not good[p].uses_tools, good[p].unsure))
     right = by_use[0]
     out = Found(works=True, took_ms=good[right].took_ms, said=good[right].said)
     model = target.vendor.name_of(target.model)
-    # What was only too much at once says nothing about the format.
+    # What was only too much at once, or only slow, says nothing about the format.
     wrong: dict[Protocol, UpstreamFailure] = {
-        p: exc for p, exc in failures.items() if exc.kind not in _ENDS_IT or exc.kind == "unauthorized"
+        p: exc
+        for p, exc in failures.items()
+        if exc.unreached != "slow" and (exc.kind not in _ENDS_IT or exc.kind == "unauthorized")
     }
-    breaks: list[Protocol] = [p for p, one in good.items() if one.broke and not one.uses_tools]
-    without: list[Protocol] = [p for p, one in good.items() if not one.uses_tools]
+    breaks: list[Protocol] = [p for p, one in good.items() if one.broke]
+    without: list[Protocol] = [p for p, one in good.items() if not one.uses_tools and not one.unsure]
 
     def about(code: str, formats: Sequence[Protocol], said: str) -> Found:
         names = " / ".join(NAMES[p] for p in formats)
@@ -311,6 +368,8 @@ def _works(
         return about("try_format_fails", [*wrong, *breaks], said)
     elif good[right].uses_tools and without:
         return about("try_format_no_tools", without, good[without[0]].said)
+    elif good[right].unsure:
+        out.problem = reason("try_tools_slow")
     elif without:
         out.problem, out.fix = reason("try_no_tools", model=model), "model"
     return out
@@ -318,8 +377,6 @@ def _works(
 
 def _over_the_model(exc: UpstreamFailure) -> bool:
     """The format is there, and this model fails in it. Others may do, so the account is set right."""
-    if exc.unreached == "slow":
-        return True
     return not exc.page and exc.status not in (None, 401, 404, 405)
 
 
@@ -331,12 +388,20 @@ class _Heard:
     """Why it does not, in the service's words."""
     broke: bool = False
     """The service broke over the tool, instead of refusing it."""
+    unsure: bool = False
+    """It took too long to find out."""
 
 
 async def _ask_one(
-    client: httpx2.AsyncClient, target: Target, protocol: Protocol, told: Told, answered: Answers
+    client: httpx2.AsyncClient,
+    target: Target,
+    protocol: Protocol,
+    told: Told,
+    answered: Answers,
+    doubt: Callable[[], None],
 ) -> _Heard:
-    """Raises ``UpstreamFailure`` when it does not even answer without a tool."""
+    """Raises ``UpstreamFailure`` when it does not even answer without a tool. ``doubt``: it has failed,
+    and is asked once more."""
 
     async def once(request: Request) -> tuple[Any, int]:
         started = time.monotonic()
@@ -349,8 +414,19 @@ async def _ask_one(
         await told(outcome, took)
         return reply, took
 
+    async def surely(request: Request) -> tuple[Any, int]:
+        """A service that breaks for a moment is no news, and says nothing about the format."""
+        try:
+            return await once(request)
+        except UpstreamFailure as exc:
+            if exc.kind != "upstream_error" or exc.status is None or exc.status < 500 or exc.page:
+                raise
+        doubt()
+        await asyncio.sleep(AGAIN_AFTER)
+        return await once(request)
+
     try:
-        reply, took = await once(_QUESTION)
+        reply, took = await surely(_QUESTION)
     except UpstreamFailure as exc:
         if exc.kind != "bad_request" and not (exc.kind == "upstream_error" and exc.status and not exc.page):
             raise
@@ -364,11 +440,12 @@ async def _ask_one(
     result = Message("user", (ToolResult(call.id, (Text("ok"),)),))
     said = Message("assistant", reply.parts)
     try:
-        await once(replace(_QUESTION, messages=(*_QUESTION.messages, said, result)))
+        await surely(replace(_QUESTION, messages=(*_QUESTION.messages, said, result)))
     except UpstreamFailure as exc:
         if exc.kind in _ENDS_IT:
             raise
-        return _Heard(False, took, _quote(exc), broke=exc.kind == "upstream_error")
+        slow = exc.unreached == "slow"
+        return _Heard(False, took, _quote(exc), broke=exc.kind == "upstream_error" and not slow, unsure=slow)
     return _Heard(True, took)
 
 

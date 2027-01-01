@@ -87,7 +87,7 @@ const figures = computed(() => {
 
 const appOptions = computed(() => [
   { value: '', label: t('gateway.filter.allApps') },
-  ...(apps.data.value ?? []).map((a) => ({ value: a.id, label: a.name })),
+  ...(apps.data.value ?? []).map((a) => ({ value: a.id, label: labelText(a.name) })),
 ])
 
 const showOriginFilter = computed(

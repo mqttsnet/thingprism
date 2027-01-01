@@ -6,13 +6,15 @@ import CliSwitchSheet from './CliSwitchSheet.vue'
 
 const pools = ref<unknown[] | undefined>()
 const accounts = ref<unknown[]>([])
-const applied = vi.fn(async () => ({ account_name: 'x', config_path: '~/.claude/settings.json' }))
+const applied = vi.fn(async () => ({ account_name: 'Claude Code · @this_server', config_path: '~/.claude/settings.json' }))
+const said = vi.hoisted(() => vi.fn())
 
 vi.mock('@/app/useWorkspace', () => ({ useWorkspace: () => ({ allowed: () => true, workspace: ref({ features: ['gateway'] }) }) }))
 vi.mock('@/features/accounts/api', () => ({ useAccounts: () => ({ data: accounts }) }))
 vi.mock('@/features/accounts/vendors', () => ({ useVendors: () => ({ providerById: ref(new Map()) }) }))
 vi.mock('@/features/gateway/api', () => ({ useGatewayModels: () => ({ data: ref([]) }) }))
 vi.mock('@/features/pools/api', () => ({ usePools: () => ({ data: pools }) }))
+vi.mock('@/shared/ui/toast', async (original) => ({ ...(await original<object>()), toastDone: said }))
 vi.mock('../api', () => ({ useDeviceApi: () => ({ applyToolGateway: applied }) }))
 
 const pool = (id: string, members: number) => ({ id, name: id, use: 'gateway', members: Array(members).fill({ account_id: 'k' }) })
@@ -33,6 +35,15 @@ describe('switching a tool', () => {
     await nextTick()
     expect(page.get('.target').text()).toBe('pool:full')
     expect(page.get('button').attributes('disabled')).toBeUndefined()
+  })
+
+  it('says what it has done in words people know', async () => {
+    const page = sheet()
+    await nextTick()
+    await page.get('button').trigger('click')
+    await vi.waitFor(() => expect(said).toHaveBeenCalled())
+    expect(said.mock.calls[0]![0]).toContain('「Claude Code · 这台服务器」')
+    expect(page.emitted('switched')).toHaveLength(1)
   })
 
   it('waits for pools that come later', async () => {

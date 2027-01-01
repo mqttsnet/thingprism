@@ -44,16 +44,21 @@ def word(code: str) -> str:
     return f"@{code}"
 
 
+def _in_words(value: str, texts: Mapping[str, str]) -> str:
+    """A value with its ``@code`` as the text, also at the end of a name (``Codex · @this_server``). Anything
+    else stays: a name may begin with @."""
+    before, at, code = value.rpartition("@")
+    ours = at and (not before or before.endswith(" · ")) and code in texts
+    return before + texts[code] if ours else value
+
+
 def _said(params: Mapping[str, str | int], texts: Mapping[str, str]) -> dict[str, str | int]:
-    """The values with every ``@code`` as its text, also at the end of a name (``Codex · @this_server``).
-    Anything else stays: a name may begin with @."""
+    return {name: _in_words(v, texts) if isinstance(v, str) else v for name, v in params.items()}
 
-    def said(value: str) -> str:
-        before, at, code = value.rpartition("@")
-        ours = at and (not before or before.endswith(" · ")) and code in texts
-        return before + texts[code] if ours else value
 
-    return {name: said(value) if isinstance(value, str) else value for name, value in params.items()}
+def name_in(value: str, language: str) -> str:
+    """A name for a reader outside of the web app, such as in a table that is taken away."""
+    return _in_words(value, {**_texts, **_english} if language == "en" else _texts)
 
 
 def reason(code: str, **params: str | int) -> Reason:

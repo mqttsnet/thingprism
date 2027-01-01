@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
-import { reasonText } from '@/shared/i18n/reasons'
+import { labelText, reasonText } from '@/shared/i18n/reasons'
 import { hasText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import Tile from '@/shared/ui/Tile.vue'
@@ -19,7 +19,7 @@ const doing = computed(() => {
   return props.tokens ? t('overview.source.rate', { doing: text, tokens: formatTokens(props.tokens) }) : text
 })
 const warn = computed(() => props.source.state === 'waiting' || props.source.state === 'cut')
-const name = computed(() => (props.source.kind === 'chat' ? t('overview.source.chatOf', { name: props.source.name }) : props.source.name))
+const name = computed(() => (props.source.kind === 'chat' ? t('overview.source.chatOf', { name: props.source.name }) : labelText(props.source.name)))
 </script>
 
 <template>
