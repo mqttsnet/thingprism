@@ -12,6 +12,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -20,13 +21,15 @@ use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass, MainThreadMark
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBackingStoreType, NSColor,
-    NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPanel,
-    NSPopUpMenuWindowLevel, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
+    NSEvent, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSNormalWindowLevel,
+    NSPanel, NSPopUpMenuWindowLevel, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
+    NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_foundation::{
-    ns_string, NSDistributedNotificationCenter, NSError, NSNotification, NSNotificationCenter, NSNumber,
-    NSOperationQueue, NSPoint, NSProcessInfo, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
+    ns_string, NSArray, NSDictionary, NSDistributedNotificationCenter, NSError, NSNotification, NSNotificationCenter,
+    NSNumber, NSOperationQueue, NSPoint, NSProcessInfo, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString,
+    NSTimer,
 };
 use objc2_quartz_core::{CACurrentMediaTime, CADisplayLink};
 use objc2_web_kit::{WKContentWorld, WKWebView};
@@ -43,6 +46,8 @@ const ROOM: NSSize = NSSize::new(640.0, 760.0);
 
 /// What glass draws around itself: a fine edge and a little shadow.
 const EDGE: f64 = 6.0;
+/// Above the cards of the board are its buttons. Above the glance is the icon, which has to get its clicks.
+const ABOVE: f64 = 24.0;
 
 /// How long a window takes to come and to go.
 const COMES: f64 = 0.18;
@@ -81,10 +86,83 @@ fn turned_back(mtm: MainThreadMarker, rect: Rect) -> NSRect {
 /// The panel says when the pointer comes and goes.
 pub const HEARS_POINTER: bool = true;
 
-/// A program that fills the screen has a desktop of its own, and the system knows whether the board goes there
-/// (`Surface::look`).
-pub fn is_covered(_app: &AppHandle, _at: Rect) -> bool {
-    false
+/// Looked at again this long after another desktop came: until then the windows of both are there.
+const DESKTOP_IS_THERE: Duration = Duration::from_millis(700);
+/// What a window that fills a screen leaves free above: the notch.
+const NOTCH: f64 = 50.0;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGWindowListCopyWindowInfo(which: u32, beside: u32) -> *mut NSArray<NSDictionary<NSString>>;
+    fn CGWindowLevelForKey(key: i32) -> i32;
+}
+
+/// A window on the screen: only how high it lies and where. Names would need a permission, and are nobody's business.
+struct Lies {
+    level: isize,
+    at: Rect,
+}
+
+/// Whether a program has this screen to itself. It has a desktop of its own then, and the system lets a panel that is
+/// on every desktop in there, also one that is not to be beside a full screen (macOS 27.3). So it is seen from what
+/// such a desktop lacks: the menu bar and the layer with the icons.
+pub fn is_covered(_app: &AppHandle, at: Rect) -> bool {
+    let Some(screen) = NSScreen::screens(main_thread())
+        .iter()
+        .map(|screen| turned(main_thread(), screen.frame()))
+        .find(|screen| screen.holds(at.centre()))
+    else {
+        return false;
+    };
+    // SAFETY: both take and give numbers; the list is ours, or none.
+    let (icons, windows) = unsafe {
+        const ON_SCREEN: u32 = 1;
+        const DESKTOP_ICONS: i32 = 18;
+        (
+            CGWindowLevelForKey(DESKTOP_ICONS) as isize,
+            Retained::from_raw(CGWindowListCopyWindowInfo(ON_SCREEN, 0)),
+        )
+    };
+    let windows: Vec<Lies> = windows
+        .iter()
+        .flat_map(|all| all.iter())
+        .filter_map(|window| lies(&window))
+        .collect();
+    fills(screen, icons, &windows)
+}
+
+fn lies(window: &NSDictionary<NSString>) -> Option<Lies> {
+    let number = |of: &NSDictionary<NSString>, name: &str| {
+        of.objectForKey(&NSString::from_str(name))
+            .and_then(|number| number.downcast::<NSNumber>().ok())
+            .map(|number| number.as_f64())
+    };
+    let at = window.objectForKey(ns_string!("kCGWindowBounds"))?;
+    // SAFETY: the system gives a dictionary with names and numbers there; each number is looked at before it is used.
+    let at: Retained<NSDictionary<NSString>> = unsafe { Retained::cast_unchecked(at.downcast::<NSDictionary>().ok()?) };
+    Some(Lies {
+        level: number(window, "kCGWindowLayer")? as isize,
+        at: Rect::new(
+            number(&at, "X")?,
+            number(&at, "Y")?,
+            number(&at, "Width")?,
+            number(&at, "Height")?,
+        ),
+    })
+}
+
+fn fills(screen: Rect, icons: isize, windows: &[Lies]) -> bool {
+    let mut here = windows.iter().filter(|window| screen.holds(window.at.centre()));
+    let is_desktop = here
+        .clone()
+        .any(|window| window.level == icons || window.level == NSMainMenuWindowLevel);
+    // Two that share the screen both reach from its upper edge to the lower one.
+    let reaches = |window: &Lies| {
+        window.level == NSNormalWindowLevel
+            && window.at.y <= screen.y + NOTCH
+            && window.at.bottom() >= screen.bottom() - 1.0
+    };
+    !is_desktop && here.any(reaches)
 }
 
 fn main_thread() -> MainThreadMarker {
@@ -479,6 +557,7 @@ impl Surface {
                 | NSWindowCollectionBehavior::Stationary
                 | NSWindowCollectionBehavior::IgnoresCycle
                 | if board && look.hide_in_full_screen {
+                    // Not enough, see `is_covered`.
                     NSWindowCollectionBehavior::FullScreenNone
                 } else {
                     NSWindowCollectionBehavior::FullScreenAuxiliary
@@ -526,7 +605,8 @@ impl Surface {
         };
         let changes = self.glass.borrow_mut().change(&content, shape, shifted, still);
         self.shape.set(NSSize::new(shape.w, shape.h));
-        let needed = shape.needed(EDGE);
+        let above = if self.part == Part::Board { ABOVE } else { EDGE };
+        let needed = shape.needed(EDGE, above);
         let mut shown = needed;
         if self.glass.borrow().is_leaving() {
             // Room for what is still seen of the cards before.
@@ -786,8 +866,9 @@ fn follow_pointer(view: &NSView, tells: &AnyObject) {
     view.addTrackingArea(&area);
 }
 
-/// Calls `changed` when a screen comes, goes or changes, and when the system gets dark or light.
-pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + Send + 'static) {
+/// Calls `changed` when a screen comes, goes or changes, when the system gets dark or light, and when another desktop
+/// comes, which may belong to a program that fills the screen.
+pub fn watch(app: &AppHandle, changed: impl Fn() + Clone + Send + 'static) {
     let hears = |changed: Box<dyn Fn()>| RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| changed());
     // SAFETY: the blocks take a notification and run on the main queue. They stay for as long as the app runs.
     unsafe {
@@ -805,8 +886,23 @@ pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + Send + 'static) {
                 Some(ns_string!("AppleInterfaceThemeChangedNotification")),
                 None,
                 Some(&main),
-                &hears(Box::new(changed)),
+                &hears(Box::new(changed.clone())),
             ),
+        );
+        let app = app.clone();
+        std::mem::forget(
+            NSWorkspace::sharedWorkspace()
+                .notificationCenter()
+                .addObserverForName_object_queue_usingBlock(
+                    Some(NSWorkspaceActiveSpaceDidChangeNotification),
+                    None,
+                    Some(&main),
+                    &hears(Box::new(move || {
+                        changed();
+                        let changed = changed.clone();
+                        super::after(&app, DESKTOP_IS_THERE, move |_| changed());
+                    })),
+                ),
         );
     }
 }
@@ -814,6 +910,41 @@ pub fn watch(_app: &AppHandle, changed: impl Fn() + Clone + Send + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ICONS: isize = -2_147_483_603;
+
+    fn window(level: isize, x: f64, y: f64, w: f64, h: f64) -> Lies {
+        Lies {
+            level,
+            at: Rect::new(x, y, w, h),
+        }
+    }
+
+    #[test]
+    fn a_program_that_fills_the_screen_is_seen_from_what_its_desktop_lacks() {
+        let screen = Rect::new(0.0, 0.0, 2560.0, 1440.0);
+        let (bar, icons) = (
+            window(24, 0.0, 0.0, 2560.0, 30.0),
+            window(ICONS, 0.0, 0.0, 2560.0, 1440.0),
+        );
+        let full = || window(0, 0.0, 0.0, 2560.0, 1440.0);
+        // As macOS 27.3 has them: a window that fills the screen, and the same one on a desktop.
+        assert!(fills(screen, ICONS, &[full(), window(0, 0.0, 0.0, 2560.0, 52.0)]));
+        assert!(!fills(screen, ICONS, &[bar, full()]));
+        assert!(!fills(screen, ICONS, &[full(), icons]));
+        // Nothing there says nothing, and neither does a small window.
+        assert!(!fills(screen, ICONS, &[]));
+        assert!(!fills(screen, ICONS, &[window(0, 300.0, 200.0, 800.0, 600.0)]));
+        // Two beside each other, under a notch.
+        let halves = [
+            window(0, 0.0, 38.0, 1275.0, 1402.0),
+            window(0, 1285.0, 38.0, 1275.0, 1402.0),
+        ];
+        assert!(fills(screen, ICONS, &halves));
+        // Only the other screen is filled.
+        let other = window(0, 2560.0, 200.0, 1512.0, 982.0);
+        assert!(!fills(screen, ICONS, &[window(24, 0.0, 0.0, 2560.0, 30.0), other]));
+    }
 
     #[test]
     fn the_icon_is_found_on_every_screen() {

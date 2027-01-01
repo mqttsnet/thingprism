@@ -35,6 +35,8 @@ const systemDark = useMedia('(prefers-color-scheme: dark)')
 const systemStill = useMedia('(prefers-reduced-motion: reduce)')
 const dark = computed(() => (look.value?.colour === 'auto' ? systemDark.value : look.value?.colour === 'dark'))
 const material = computed((): Material => props.material ?? (message.value?.glass ? 'native' : 'solid'))
+/** Above and below the glance: no more than there is to the icon, or its window lies over the icon and takes the clicks. */
+const glanceMargin = computed(() => (material.value === 'native' ? 6 : 12))
 
 watch(
   () => content.value?.language,
@@ -58,7 +60,7 @@ const observer = globalThis.ResizeObserver && new ResizeObserver(measure)
 function measure() {
   if (!panel.value?.offsetHeight) return
   const { offsetWidth: w, offsetHeight: h } = panel.value
-  props.shell.shape({ width: w + 2 * MARGIN, height: h + 2 * MARGIN, cards: [{ id: 'peek', x: MARGIN, y: MARGIN, w, h, r: GLANCE_CORNER }] })
+  props.shell.shape({ width: w + 2 * MARGIN, height: h + 2 * glanceMargin.value, cards: [{ id: 'peek', x: MARGIN, y: glanceMargin.value, w, h, r: GLANCE_CORNER }] })
 }
 watch(panel, (now, before) => (before && observer?.unobserve(before), now && observer?.observe(now)), { flush: 'post' })
 onScopeDispose(() => observer?.disconnect())
@@ -73,11 +75,12 @@ onScopeDispose(() => observer?.disconnect())
       :held="message.held"
       :margin="MARGIN"
       :at-once="material === 'native'"
+      :still-over="shell.over"
       @do="shell.do"
       @shape="shell.shape"
       @drag="shell.drag"
     />
-    <div v-else ref="panel" class="peek" :style="{ margin: `${MARGIN}px` }" @contextmenu.prevent>
+    <div v-else ref="panel" class="peek" :style="{ margin: `${glanceMargin}px ${MARGIN}px` }" @contextmenu.prevent>
       <GlancePanel :pinned="message.pinned" :board-on="look.on" has-board @do="shell.do" />
     </div>
   </BoardGround>

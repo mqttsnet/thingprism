@@ -8,6 +8,8 @@ export interface BoardShell {
   onFilled: (hear: (message: BoardMessage) => void) => () => void
   shape: (shape: BoardShape) => void
   drag: (event: PointerEvent) => void
+  /** Whether the pointer is over the board, whatever the page has heard. */
+  over: () => Promise<boolean>
   do: (what: BoardDeed) => void
 }
 
@@ -19,5 +21,6 @@ export const desktopShell: BoardShell = {
   onFilled: (hear) => boardWindow.onFilled((message) => message && hear(message as BoardMessage)),
   shape: (shape) => quietly(boardWindow.shape(shape)),
   drag: () => quietly(boardWindow.drag()),
+  over: () => boardWindow.over().then((over) => over === true).catch(() => false),
   do: (what) => quietly(boardWindow.do(what)),
 }

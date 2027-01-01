@@ -10,8 +10,11 @@ use serde::{Deserialize, Serialize};
 pub const GAP: f64 = 14.0;
 /// An edge draws the board to itself from this far.
 const PULL: f64 = 70.0;
-/// Between the icon in the menu bar and the glance.
+/// Between the icon in the menu bar and the glance. Its window reaches no further (`glanceMargin` of the page), or it
+/// would take the clicks on the icon.
 const UNDER_ICON: f64 = 6.0;
+/// Between a taskbar below and the glance, as Windows has it with its own.
+const ABOVE_BAR: f64 = 12.0;
 /// The glance keeps this far from the sides of the screen.
 const BESIDE_GLANCE: f64 = 12.0;
 
@@ -273,13 +276,13 @@ pub fn by_the_icon(screens: &[Screen], icon: Rect, w: f64, h: f64) -> Option<Rec
     let screen = screen_at(screens, icon.centre())?;
     let (seen, unit) = (screen.visible, screen.unit);
     let (w, h) = (w * unit, h * unit);
-    let (gap, side) = (UNDER_ICON * unit, BESIDE_GLANCE * unit);
+    let side = BESIDE_GLANCE * unit;
     // A bar at the bottom of the screen: above it. The icon may also lie in a flyout of the taskbar.
     let above = icon.centre().y > screen.whole.centre().y;
     let y = if above {
-        icon.y.min(seen.bottom()) - gap - h
+        icon.y.min(seen.bottom()) - ABOVE_BAR * unit - h
     } else {
-        icon.bottom().max(seen.y) + gap
+        icon.bottom().max(seen.y) + UNDER_ICON * unit
     };
     let (left, top) = (seen.x + side, seen.y);
     let x = (icon.centre().x - w / 2.0).clamp(left, (seen.right() - side - w).max(left));
@@ -501,6 +504,6 @@ mod tests {
             unit: 1.5,
         }];
         let at = by_the_icon(&screens, Rect::new(2500.0, 1740.0, 36.0, 48.0), 320.0, 230.0).unwrap();
-        assert_eq!((at.w, at.h, at.bottom()), (480.0, 345.0, 1728.0 - 9.0));
+        assert_eq!((at.w, at.h, at.bottom()), (480.0, 345.0, 1728.0 - 18.0));
     }
 }
