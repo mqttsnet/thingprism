@@ -92,7 +92,8 @@ install_program() {
     mkdir -p "$apps"
     chmod 700 "$HOME/.thingprism"
     new="$apps/.new-$$"
-    trap 'rm -rf "${apps:?}/.new-$$"' EXIT
+    # The folders go as well when nothing came into them.
+    trap 'rm -rf "${apps:?}/.new-$$"; rmdir "$apps" "$HOME/.thingprism" 2> /dev/null || true' EXIT
     trap 'exit 130' INT TERM HUP
     mkdir "$new"
     file="ThingPrism_${VERSION}_linux-$ARCH.tar.gz"
@@ -151,7 +152,8 @@ main() {
     return
   fi
   # This script itself comes in by the standard input, so the question is asked at the terminal.
-  if [ -z "$ask" ] && { : < /dev/tty; } 2> /dev/null; then
+  # Tried in a shell of its own: where there is no terminal, dash would end this one without a word.
+  if [ -z "$ask" ] && (: < /dev/tty) 2> /dev/null; then
     "$program" connect "$link" < /dev/tty || exit $?
   else
     "$program" connect "$link" $ask || exit $?

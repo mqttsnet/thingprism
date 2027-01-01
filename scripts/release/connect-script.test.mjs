@@ -77,6 +77,15 @@ for (const shell of ['sh', 'dash'].filter((name) => spawnSync(name, ['-c', 'true
   })
 }
 
+for (const shell of ['sh', 'dash', 'bash'].filter((name) => spawnSync(name, ['-c', 'true']).status === 0)) {
+  test(`without a terminal the program is still asked to connect, and says what it needs (${shell})`, () => {
+    const dir = programs()
+    const done = run(dir, build(dir, VERSION), ['https://s.example/connect#AAAA'], { shell })
+    assert.equal(done.status, 0, done.stderr)
+    assert.match(done.stdout, /called: connect https:\/\/s\.example\/connect#AAAA\n/)
+  })
+}
+
 test('the file is for the processor, and may come from a mirror', () => {
   const dir = programs()
   const env = { THINGPRISM_MIRROR: 'https://mirror.example/tp' }
@@ -121,6 +130,7 @@ test('another file than the published one is not installed', () => {
   assert.equal(done.status, 1)
   assert.match(done.stderr, /not what was published/)
   assert.deepEqual(done.apps, [], 'nothing is left behind')
+  assert.equal(existsSync(join(done.home, '.thingprism')), false)
   assert.equal(existsSync(join(done.home, '.local/bin/thingprism')), false)
 })
 
