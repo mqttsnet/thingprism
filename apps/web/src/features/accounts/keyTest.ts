@@ -25,7 +25,7 @@ const CHEAP = ['lite', 'nano', 'mini', 'flash', 'haiku', 'small', 'air', 'turbo'
 /** One that is likely to cost little, by the words makers use for it (as `cheapest` on the server). */
 export function cheapest(names: readonly string[]): string {
   for (const word of CHEAP) {
-    const whole = new RegExp(`(?<![a-z])${word}(?![a-z])`, 'i') // "gemini" is no mini, "abliterated" no lite
+    const whole = new RegExp(`(?<![a-z])${word}(?![a-z])`, 'i') // gemini is no mini, abliterated no lite
     const fitting = names.filter((n) => whole.test(n)).sort()
     if (fitting.length) return fitting.at(-1)!
   }
