@@ -57,6 +57,8 @@ class Working:
                 work = devices.next_commands(session, self.computer.id, Ask(working=taken))
             for command in work.commands:
                 taken.append(command.id)
+                if not command.kind.startswith("toolkit_"):  # the server asks for other things by itself
+                    continue
                 self.payloads.append(command.payload)
                 run = device.scan if command.kind == "toolkit_scan" else device.apply
                 result = run(self.home, registry.all(), command.payload)
