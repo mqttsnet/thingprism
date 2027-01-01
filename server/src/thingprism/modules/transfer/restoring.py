@@ -227,6 +227,8 @@ def _update_login(work: _Work, login: Login, row: accounts.Account) -> None:
     if login.api_key and row.kind == ProviderKind.API:
         fields["api_key"] = login.api_key
         fields["base_url"] = login.base_url
+    if login.models:
+        fields["models"] = login.models
     if login.expires_on is not None:
         fields["expires_on"] = login.expires_on
     if fields:
@@ -275,6 +277,7 @@ def _add(
         base_url=login.base_url,
         share=login.share,
         options=login.options,
+        models=login.models,
     )
     accounts.arrived(work.session, work.ctx, row, brought)
     if tool and login.api_key and accounts.sign_in_with_key(work.session, work.ctx, row, work.box):

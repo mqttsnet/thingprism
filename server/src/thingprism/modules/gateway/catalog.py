@@ -374,6 +374,17 @@ def known(session: Session, account_id: uuid.UUID) -> AccountModels:
     )
 
 
+def typed(session: Session, account: accounts.Account, before: Sequence[str]) -> list[str]:
+    """In the order they had ``before``, new ones behind."""
+    row, provider = session.get(GatewayCatalog, account.id), registry.get(account.provider)
+    if row is None or provider is None or provider.gateway is None:
+        return []
+    own = [entry["id"] for entry in row.models if "typed" in entry]
+    listed = {entry["name"] for entry in row.models if "typed" not in entry}
+    stay = [name for name in before if name in own or provider.gateway.name_of(name) in listed]
+    return [*stay, *(name for name in own if name not in stay)]
+
+
 def type_in(session: Session, account: accounts.Account, names: Sequence[str]) -> None:
     """The names somebody types for an account, in place of those typed before."""
     provider = registry.get(account.provider)

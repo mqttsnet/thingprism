@@ -13,10 +13,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism.integrations.llm import Model
 from thingprism.integrations.sync.book import Book
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.audit.models import AuditEvent
+from thingprism.modules.gateway import catalog
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import SeatPlan, Share
 from thingprism.modules.sync import taking
@@ -160,6 +162,76 @@ def test_a_change_on_one_is_there_on_the_other(pair: Pair, who: int) -> None:
     assert (row["timezone"], row["cli_timezone"]) == ("device", True)
     [other] = [p for p in there.call("GET", "/pools") if p["name"] == "每天"]
     assert [(m["backup"], m["weight"]) for m in other["members"]] == [(False, 2), (True, 1)]
+
+
+def _typed(where: Installation, name: str) -> list[str]:
+    return where.call("GET", f"/accounts/{where.named(name).id}/models")["typed"]
+
+
+def _lists(where: Installation, name: str, *models: str) -> None:
+    """The service gives its list, as the gateway asks for it once a day."""
+    with where.session() as session:
+        found = [Model(model, model) for model in models]
+        catalog.store_list(session, where.ws, where.named(name).id, found)
+
+
+def test_typed_names_of_models_go_along(pair: Pair) -> None:
+    a, b = pair
+    a.add_key("中转", provider="custom", base_url="https://relay.example.com/v1")
+    a.change("中转", models=["one", "two"])
+    box = together(a, b, begin(a, b))
+    assert _typed(b, "中转") == ["one", "two"]
+    b.change("中转", models=["three", "two"])
+    box = together(a, b, a.look(b.look(box)))
+    assert sorted(_typed(a, "中转")) == ["three", "two"]
+    a.change("中转", models=[])
+    together(a, b, b.look(a.look(box)))
+    assert _typed(b, "中转") == []
+
+
+def test_a_typed_name_that_one_computer_finds_in_the_list_stays_on_the_other(pair: Pair) -> None:
+    """Nobody has taken it away: that computer only asked the service earlier."""
+    a, b = pair
+    a.add_key("中转", provider="custom", base_url="https://relay.example.com/v1")
+    a.change("中转", models=["one", "two"])
+    box = together(a, b, begin(a, b))
+    _lists(b, "中转", "one", "other")
+    assert _typed(b, "中转") == ["two"]
+    box = together(a, b, a.look(b.look(box)))
+    assert _typed(a, "中转") == ["one", "two"]
+    a.change("中转", models=["one", "three"])
+    box = together(a, b, b.look(a.look(box)))
+    assert _typed(b, "中转") == ["three"] and _typed(a, "中转") == ["one", "three"]
+    with b.session() as session:
+        before = len(session.scalars(select(AuditEvent)).all())
+    assert b.look(box) == box
+    with b.session() as session:
+        assert len(session.scalars(select(AuditEvent)).all()) == before, "the same again is no change"
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_typed_names_come_to_rest_whatever_the_services_list(pair: Pair, seed: int) -> None:
+    rnd, names = random.Random(seed), ["one", "two", "three", "four"]
+    a, b = pair
+    a.add_key("中转", provider="custom", base_url="https://relay.example.com/v1")
+    box, listed = begin(a, b), [set[str](), set[str]()]
+    for _ in range(25):
+        who = rnd.randrange(2)
+        where = pair[who]
+        match rnd.randrange(3):
+            case 0:
+                where.change("中转", models=rnd.sample(names, rnd.randrange(4)))
+            case 1:
+                listed[who] = set(rnd.sample(names, rnd.randrange(1, 4)))
+                _lists(where, "中转", *listed[who])
+            case _:
+                box = where.look(box)
+    box = together(a, b, box)
+    [login] = [record for _, record in box.living("login")]
+    wanted = set(login.get("models") or [])
+    for where, there in zip(pair, listed, strict=True):
+        assert wanted <= {*_typed(where, "中转"), *there}
+        assert set(_typed(where, "中转")) <= wanted
 
 
 def test_looking_again_changes_nothing(pair: Pair) -> None:

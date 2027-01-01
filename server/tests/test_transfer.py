@@ -178,6 +178,41 @@ def test_api_keys_pools_and_backups_come_along(hub: Hub) -> None:
     assert told == [("公司 A", False, 30), ("公司 B", True, None)]
 
 
+def test_typed_names_of_models_come_along(hub: Hub) -> None:
+    """Without them nobody could choose a model of a service that gives no list."""
+    hub.serve_keys()
+    relay = hub.account("中转", provider="custom", base_url="https://relay.example.com/v1")
+    hub.call("PATCH", f"/accounts/{relay}", json={"api_key": GOOD_KEY, "models": ["maker/my-model", "two"]})
+    other = hub.account("公司", provider=KEY_PROVIDER)
+    hub.call("PATCH", f"/accounts/{other}", json={"api_key": GOOD_KEY + "-2"})
+    file = export(hub, relay, other)
+    logins = {a["name"]: a["logins"][0] for a in content(file)["accounts"]}
+    assert logins["中转"]["models"] == ["maker/my-model", "two"]
+
+    hub.call("PATCH", f"/accounts/{relay}", json={"models": ["three"]})
+    bring(hub, file, "a1", if_here="replace")
+    assert _typed(hub, relay) == ["maker/my-model", "two"]
+    bring(hub, rewritten(file, _without_models), "a1", if_here="replace")
+    assert _typed(hub, relay) == ["maker/my-model", "two"], "a file from before says nothing about them"
+
+    everything_gone(hub)
+    done = bring(hub, file, "a1", "a2")
+    there = {a["name"]: a["id"] for a in hub.call("GET", "/accounts") if a["id"] in done["added"]}
+    assert _typed(hub, there["中转"]) == ["maker/my-model", "two"] and _typed(hub, there["公司"]) == []
+    offered = {m["name"] for m in hub.call("GET", "/gateway/models")}
+    assert {"my-model", "two"} <= offered
+
+
+def _typed(hub: Hub, account: Any) -> list[str]:
+    return hub.call("GET", f"/accounts/{account}/models")["typed"]
+
+
+def _without_models(data: dict[str, Any]) -> None:
+    for account in data["accounts"]:
+        for login in account["logins"]:
+            del login["models"]
+
+
 def test_a_tool_that_works_with_a_key_is_signed_in_by_its_own_program(hub: Hub) -> None:
     computer = hub.computer()
     account = hub.account("按量", computer=computer)

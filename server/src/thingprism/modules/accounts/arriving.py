@@ -18,7 +18,7 @@ from thingprism.core.errors import AppError, Conflict
 from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event
-from thingprism.integrations.providers.base import Identity, LoginMethod
+from thingprism.integrations.providers.base import Identity, LoginMethod, ProviderKind
 from thingprism.integrations.providers.common.who import fuller
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
@@ -26,6 +26,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 
 from .models import Account
 from .otp import Otp, parse
+from .ports import models
 from .schemas import MAX_TAGS, AccountStatus, Share, SignInCreate, clean
 
 
@@ -77,6 +78,8 @@ class Brought:
     share: Share
     options: dict[str, Any]
     """The provider's own settings, as untrusted as the rest."""
+    models: Sequence[str] = ()
+    """The names somebody has typed for an API key."""
 
 
 def arrived(session: Session, ctx: WorkspaceContext, row: Account, brought: Brought) -> None:
@@ -92,6 +95,8 @@ def arrived(session: Session, ctx: WorkspaceContext, row: Account, brought: Brou
     share = brought.share
     row.share_skills, row.share_mcp, row.share_history = share.skills, share.mcp, share.history
     row.options = checked_options(provider(row.provider), brought.options)
+    if brought.models and row.kind == ProviderKind.API:
+        models().type_in(session, row, list(brought.models))
     row.status = brought.status.value
     signed_out = brought.status == AccountStatus.NEEDS_LOGIN
     row.status_reason = reason("never_signed_in") if signed_out else None

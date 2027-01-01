@@ -16,7 +16,7 @@ from thingprism import __version__
 from thingprism.core.reasons import reason
 from thingprism.integrations.bundle import MAX_PARTS, BundleError
 from thingprism.integrations.providers.base import LoginMethod
-from thingprism.modules.accounts.schemas import MAX_TAGS, Color, Share
+from thingprism.modules.accounts.schemas import MAX_TAGS, Color, ModelNames, Share
 from thingprism.modules.pools.schemas import OnLow, PoolUse, Strategy, WhenEmpty
 from thingprism.modules.proxies.schemas import ProxyExit, ProxyKindName
 
@@ -78,6 +78,8 @@ class Login(BaseModel):
     base_url: str | None = Field(default=None, max_length=2048)
     share: Share = Field(default_factory=Share)
     options: dict[str, Any] = Field(default_factory=dict)
+    models: ModelNames = Field(default_factory=list)
+    """Names somebody has typed, for a service that gives no list. Older files have none."""
     place: Place | None = None
     sign_in: SealedSignIn | None = None
 

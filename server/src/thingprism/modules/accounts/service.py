@@ -859,6 +859,11 @@ def models_of(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) ->
     return models().known(session, get(session, ctx, account_id).id)
 
 
+def typed_models(session: Session, row: Account, before: Sequence[str] = ()) -> list[str]:
+    """The names of models somebody has typed for an API key, see ``ports.Models.typed``."""
+    return models().typed(session, row, before) if row.kind == ProviderKind.API else []
+
+
 def _set_all(group: Iterable[Account], field: str, value: Any) -> None:
     for row in group:
         setattr(row, field, value)

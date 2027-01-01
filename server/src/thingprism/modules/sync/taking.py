@@ -258,6 +258,7 @@ def _add(
         base_url=key["url"] if key is not None else login.get("url"),
         share=Share.model_validate(login.get("share") or {}),
         options=login.get("options") or {},
+        models=AccountUpdate(models=login.get("models") or []).models or (),
     )
     accounts.arrived(round.session, round.ctx, row, brought)
     if kind is ProviderKind.API and not has_key:
@@ -360,6 +361,7 @@ def _change_login(round: Round, id: uuid.UUID, record: Record) -> None:
         "expires_on": lambda _r, local, value: update(local, expires_on=value),
         "share": lambda _r, local, value: update(local, share=value),
         "options": lambda _r, local, value: update(local, options=value or {}),
+        "models": lambda _r, local, value: update(local, models=value or []),
     }
     if round.secrets:
         setters["key"] = key
