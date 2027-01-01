@@ -15,15 +15,28 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism.core.db import DB
-from thingprism.core.errors import ERROR_RESPONSES, AppError, Unauthorized
+from thingprism.core.errors import ERROR_RESPONSES, AppError, TooManyRequests, Unauthorized
+from thingprism.core.ratelimit import RateLimit
 from thingprism.core.security import token_digest
 from thingprism.runner.link import DEVICE
-from thingprism.runner.protocol import PROTOCOL, Ask, CommandResult, Happened, Hello, Welcome, Work
+from thingprism.runner.protocol import (
+    PROTOCOL,
+    Ask,
+    CommandResult,
+    Happened,
+    Hello,
+    OpenHere,
+    Welcome,
+    WindowHere,
+    WindowsHere,
+    Work,
+)
 from thingprism.runner.screens.sealing import PROOF, proven
 
 from . import service
 from .lines import lines
 from .models import Device
+from .reasons import reason
 
 BELL_SECONDS = 0.2
 
@@ -97,6 +110,31 @@ def answer(device_id: DeviceID, session: DB, data: CommandResult) -> None:
 @router.post("/happened", operation_id="runnerHappened", status_code=status.HTTP_204_NO_CONTENT)
 def happened(device_id: DeviceID, session: DB, data: Happened) -> None:
     service.happened(session, device_id, data)
+
+
+LOOKS, OPENS = RateLimit(120, 60), RateLimit(20, 60)
+"""How often one computer may ask for its windows, and have one opened, in a minute."""
+
+
+def _counted(limit: RateLimit, device_id: uuid.UUID) -> None:
+    if wait := limit.wait(str(device_id)):
+        raise TooManyRequests.because(reason("too_often_from_here", seconds=wait))
+    limit.hit(str(device_id))
+
+
+@router.post("/windows", operation_id="runnerWindows")
+def windows(device_id: DeviceID, session: DB) -> WindowsHere:
+    """The windows of this one computer that its owner may open now: for ``thingprism open``."""
+    _counted(LOOKS, device_id)
+    return service.windows().here(session, device_id)
+
+
+@router.post("/windows/open", operation_id="runnerOpenWindow")
+def open_window(device_id: DeviceID, session: DB, data: OpenHere) -> WindowHere:
+    """Open one of them, with every check of the page's button. Together with the list this is all a person
+    can do with the token of a computer."""
+    _counted(OPENS, device_id)
+    return service.windows().open_here(session, device_id, data.window_id)
 
 
 @router.websocket("/screens/{number}")

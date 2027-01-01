@@ -50,6 +50,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM ${PYTHON_IMAGE} AS runtime
 ARG VERSION=0.0.0
 ARG COMMIT=unknown
+# Only the release workflow says so: then there are files of this version to offer (core/config.py, released).
+ARG RELEASED=false
 # How the update dialog tells the deployer to update: `docker` (pull the published image) or
 # `source` (`make image` passes it: rebuild from the checkout with scripts/update-source.sh).
 ARG DEPLOYMENT=docker
@@ -67,7 +69,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     THINGPRISM_PORT=8736 \
     THINGPRISM_WEB_DIST=/opt/thingprism/web \
     THINGPRISM_DEPLOYMENT=${DEPLOYMENT} \
-    THINGPRISM_COMMIT=${COMMIT}
+    THINGPRISM_COMMIT=${COMMIT} \
+    THINGPRISM_RELEASED=${RELEASED}
 RUN groupadd --system --gid 10001 thingprism \
  && useradd --system --uid 10001 --gid thingprism --home-dir /data --shell /usr/sbin/nologin thingprism \
  && mkdir -p /data && chown thingprism:thingprism /data && chmod 700 /data

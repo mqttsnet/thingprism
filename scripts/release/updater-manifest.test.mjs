@@ -48,6 +48,8 @@ const INSTALLERS = [
   'ThingPrism_1.2.3_arm64.deb',
   'ThingPrism-1.2.3-1.aarch64.rpm',
   'ThingPrism_1.2.3_aarch64.AppImage',
+  'ThingPrism_1.2.3_linux-x64.tar.gz',
+  'ThingPrism_1.2.3_linux-arm64.tar.gz',
   'ThingPrism-1.2.3-ios-unsigned.ipa',
   'ThingPrism-1.2.3-android.apk',
 ]

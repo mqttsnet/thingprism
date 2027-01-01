@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, Forbidden
+from thingprism.core.invocation import ViaKind, current_via
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import Trace, current_trace_id, trace
 from thingprism.modules.accounts import service as accounts
@@ -105,12 +106,16 @@ def start(
     *,
     resume: str | None = None,
     account_id: uuid.UUID | None = None,
+    terminal: str | None = None,
 ) -> None:
-    """Open the window; it is ``launching`` until the computer answers."""
+    """Open the window; it is ``launching`` until the computer answers. ``terminal``: this time in this one,
+    whatever is set for it."""
     row = windows.mine(session, ctx, instance_id)
 
     def begin(t: Trace) -> None:
         device_id = _reachable(session, row)
+        if (via := current_via()) is not None and via.kind is ViaKind.TERMINAL:
+            t.step("terminal", "在这台电脑的终端里要求打开")
         starting.check_args(session, ctx, row.provider, row.device_id, row.args)
         t.step("account", "选账号，看它能不能用")
         if account_id is not None:
@@ -123,6 +128,8 @@ def start(
         spec = starting.spec(
             session, _secrets(), row, used, run_id, ctx=ctx, person=ctx.user.id, resume=resume
         )
+        if terminal is not None:
+            spec = spec.model_copy(update={"terminal": terminal})
         _claim(session, row, windows.AT_REST, "launching", reason("window_already_open"))
         row.run_id, row.verified, row.last_used_at = run_id, False, utcnow()
         session.add(

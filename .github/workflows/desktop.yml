@@ -199,6 +199,9 @@ jobs:
       - name: Build the server sidecar
         run: node apps/desktop/scripts/build-sidecar.mjs
         env:
+          # Only an app that is published offers the command for a computer without a screen: it fetches the
+          # program of the very same version.
+          THINGPRISM_SIDECAR_RELEASED: ${{ inputs.require-update-key || false }}
           # PyInstaller needs a CPython with a shared libpython: use the runner's, not a uv download.
           UV_PYTHON: ${{ steps.python.outputs.python-path }}
 
@@ -385,6 +388,47 @@ jobs:
       - name: Remove the signing keychain
         if: always() && runner.os == 'macOS'
         run: bash apps/desktop/scripts/macos-signing.sh cleanup
+
+  # The program for computers without a screen (servers, NAS): the server's own code without the web UI, in a
+  # container with an old C library, and started on the systems it says it runs on.
+  headless:
+    name: Without a screen (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the program
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx build -f deploy/headless/Dockerfile --target files --output dist/built .
+          mkdir -p dist/headless
+          mv dist/built/headless.tar.gz "dist/headless/ThingPrism_$(cat VERSION)_linux-$ARCH.tar.gz"
+          ls -l dist/headless
+      - name: It starts on old and new systems
+        run: |
+          mkdir -p dist/app
+          tar -xzf dist/headless/*.tar.gz -C dist/app
+          for image in debian:10 ubuntu:20.04 rockylinux:8 debian:12 ubuntu:24.04; do
+            echo "::group::$image"
+            said="$(docker run --rm -v "$PWD/dist/app/thingprism:/app:ro" "$image" /app/thingprism --version)"
+            [ "$said" = "$(cat VERSION)" ] || { echo "::error::$image: it says $said"; exit 1; }
+            docker run --rm -v "$PWD/dist/app/thingprism:/app:ro" "$image" /app/thingprism --check-bundle
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-headless-${{ matrix.arch }}
+          path: dist/headless/
+          if-no-files-found: error
+          compression-level: 0
 
   installed:
     name: Installed

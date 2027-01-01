@@ -25,6 +25,7 @@ from thingprism.integrations.web.addresses import AddressRule
 
 from . import joining, link
 from .host import Host
+from .instances.locks import Busy, held
 from .instances.profiles import Profiles
 from .protocol import Command, Kind
 from .this_computer import describe_os
@@ -32,6 +33,9 @@ from .this_computer import describe_os
 FOLDER = "s"
 """Short: some tools fail on long paths of sockets, and theirs are below this."""
 FILE, STATE = "connection.json", "state.json"
+WORKS = "connection"
+"""The lock of whoever works for a server of this computer: the runner in the background, the app, or
+``runner --join`` in a terminal."""
 
 register_reasons(
     {
@@ -125,6 +129,17 @@ class Connections:
         if (before.state, before.reason) != (state.state, state.reason):
             write_json(self.folder(id) / STATE, state.model_dump(mode="json"))
 
+    def is_worked_for(self, id: str) -> bool:
+        """Somebody on this computer does what the server asks for, at this moment."""
+        run = self.folder(id) / "run"
+        if not run.is_dir():
+            return False
+        try:
+            with held(run, WORKS):
+                return False
+        except Busy:
+            return True
+
     def accounts(self, id: str) -> int:
         return len(Profiles(self.folder(id)).all("account"))
 
@@ -179,9 +194,7 @@ class Connections:
         """Work for this server no more. ``forget``: the sign-ins made for it are deleted as well.
         Nothing may be running for it, see ``workers.py``. Raises ``JoinRefused`` while windows are open."""
         folder = self.folder(connection.id)
-        host = Host(Profiles(folder))
-        if still := [run for run in host.runs() if run.state != "ended"]:
-            raise joining.JoinRefused(reason("join_windows_open", count=len(still)))
+        host = self.check_windows(connection)
         told = self._tell_server(connection)
         (folder / FILE).unlink(missing_ok=True)
         (folder / STATE).unlink(missing_ok=True)
@@ -196,6 +209,13 @@ class Connections:
             shutil.rmtree(folder, ignore_errors=True)
         return Left(folder=str(folder), accounts=left, kept=left > 0, server_told=told)
 
+    def check_windows(self, connection: Connection) -> Host:
+        """Raises ``JoinRefused`` while windows are open that were opened for this server."""
+        host = Host(Profiles(self.folder(connection.id)))
+        if still := [run for run in host.runs() if run.state != "ended"]:
+            raise joining.JoinRefused(reason("join_windows_open", count=len(still)))
+        return host
+
     def _tell_server(self, connection: Connection) -> bool:
         try:
             http = open_link(connection)
@@ -206,7 +226,7 @@ class Connections:
         return True
 
 
-def open_link(connection: Connection) -> link.HttpLink:
+def open_link(connection: Connection, *, patience: float = 45.0) -> link.HttpLink:
     """Without HTTPS nothing is said openly, see ``link.HttpLink``."""
     device_id = None if joining.encrypted(connection.server) else connection.device_id
-    return link.HttpLink(connection.server, connection.token, device_id=device_id)
+    return link.HttpLink(connection.server, connection.token, device_id=device_id, patience=patience)

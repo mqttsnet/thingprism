@@ -45,7 +45,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
                               账号的代理 ──► AI 厂商
 ```
 
-**启动命令**（`cli.py`）：`all` 和 `api` 启动同一个服务进程（`THINGPRISM_EMBEDDED_RUNNER=false` 时不带内置 runner）；`runner --join <链接>` 把这台电脑连接到别处的服务端，`runner` 为连接过的所有服务端工作；`migrate`、`backup`、`restore` 见[更新与维护](release-maintenance.md)；`users` 在服务器上列出用户、重置密码、调整平台角色和关闭两步验证；`openapi` 写出接口契约；`relay` 由 runner 自己调用。
+**启动命令**（`cli.py`）：`all` 和 `api` 启动同一个服务进程（`THINGPRISM_EMBEDDED_RUNNER=false` 时不带内置 runner）；`runner --join <链接>` 把这台电脑连接到别处的服务端，`runner` 为连接过的所有服务端工作；`connect`、`open`、`attach`、`update`、`uninstall` 给没有屏幕的电脑用，见「没有屏幕的电脑」；`migrate`、`backup`、`restore` 见[更新与维护](release-maintenance.md)；`users` 在服务器上列出用户、重置密码、调整平台角色和关闭两步验证；`openapi` 写出接口契约；`relay` 由 runner 自己调用。
 
 **桌面应用的进程**（`apps/desktop/`）：
 
@@ -204,6 +204,16 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 1. 「电脑 → 连接电脑」生成一个链接：一次有效，十分钟。服务端只保存连接码的指纹和加密后的应答密钥（`modules/devices/pairing.py`）。
 2. 桌面应用或 `thingprism runner --join <链接>` 先显示服务器、工作区和它将能做什么，得到同意后换取自己的令牌（`runner/joining.py`）。这台电脑属于生成链接的人。
 3. 每个服务端有自己的目录（`~/.thingprism/s/<编号>/`）和自己的进程（`runner/workers.py`）：一个服务端看不到另一个的窗口。断开时说明哪些账号的登录还留在电脑上；被断开的电脑用新链接可以回到原来的目录。
+
+### 没有屏幕的电脑
+
+服务器和 NAS 上没有人打开桌面应用，所以要能装上、留在后台、在终端里用（`runner/command_line.py`）：
+
+- **装上**：「连接电脑」里选「没有屏幕」，页面给出一行命令（`modules/devices/pairing.py`），取的是和服务器同一版本的 `connect.sh`。脚本看系统合不合适，下载程序，核对写在脚本里的 SHA-256，装进 `~/.thingprism/app/<版本>`，`~/.local/bin/thingprism` 指向它，不需要 root。没有发布过的构建（`settings.released` 为假）不给这行命令。
+- **留在后台**（`runner/background.py`）：有用户级 systemd 就写一个用户服务，并请求「没人登录也运行」；没有就现在启动，并说清楚开机时要运行哪一行。服务用 `KillMode=process`：重启它、更新它，都只结束 runner 自己，开着的窗口继续运行。同一时间只有一个 runner 工作（`run/` 里的锁），它自己记下是哪个进程，所以不管是谁启动的（systemd、开机运行的那一行、终端），更新和卸载都能结束它。
+- **`thingprism open <窗口>`**（`runner/at_terminal.py`）：向连接着的服务器要这台电脑的窗口，再请服务器启动选中的那个，然后在当前终端接上它的画面。启动之前先看这台电脑上有没有进程在为那个服务器工作（连接目录里的锁）：没有就马上说，并给出让它重新开始的命令，因为服务器要过一分多钟才知道。服务器这一侧（`modules/instances/here.py`）把电脑的令牌只当作「这是哪台电脑」：按主人现在的角色，只列出和启动这台电脑上、主人自己能开的窗口，走和页面按钮同一个函数，代理不通一样不开。除了 `/api/runner/windows` 这两个接口，这个令牌不能替人做任何事。每台电脑每分钟能问和能开的次数有限，操作日志写明从哪台电脑的终端打开。
+- **更新和卸载**（`runner/installed.py`）：`update` 取新版本自己的 `connect.sh` 来装，只往新的换，从不自己运行；有窗口开着时旧版本的文件先留着。`uninstall` 先看有没有窗口开着，再结束后台的 runner；结束不了就什么都不删。然后断开所有服务器，只删自己装的东西，账号的登录默认留下，没有 systemd 时提醒去掉开机运行的那一行。
+- 这些命令的文字按终端的语言（`LANG`）显示中文或英文（`runner/words.py`）。
 
 **没有 HTTPS 时**：不在自己网络里的地址直接拒绝。在自己的网络里不发送令牌，每条消息用从令牌派生的密钥封好（AES-GCM，`core/channel.py`、`devices/sealed_requests.py`）：旁听的人读不到内容，占用了服务器地址的另一台机器也不能给这台电脑下命令。回答只对它的那个请求有效；每次打招呼开始新的一轮，一轮里每个请求只算一次，录下来重发没有用。页面本身若用 HTTP 打开，上面的连接码仍然看得到，所以能用 HTTPS 时请用 HTTPS。
 

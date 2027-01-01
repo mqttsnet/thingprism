@@ -35,6 +35,14 @@ register_reasons(
             "To keep its files, open its menu and choose “Save to a folder”",
         ),
         "window_private": "这个窗口是别人的，只有本人能看和操作",
+        "window_no_terminal": (
+            "「{name}」是桌面版窗口，不能在终端里打开，请在页面上启动",
+            "“{name}” is a window of a desktop app and cannot be opened in a terminal. Start it on the page",
+        ),
+        "computer_without_owner": (
+            "连接这台电脑的人已经不在这个工作区，或者不能用窗口了",
+            "Whoever connected this computer is no longer in the workspace, or may not use windows any more",
+        ),
         "conversation_not_your_computer": "「{name}」是别人的电脑，对话只能在你自己的电脑之间搬",
         "conversation_not_yours": "这个对话是别人开始的，只有本人能把它搬走",
         "conversation_moving": "这个对话正在搬到另一台电脑，请稍等",

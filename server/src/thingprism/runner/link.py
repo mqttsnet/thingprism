@@ -14,7 +14,7 @@ from thingprism.core import channel
 from thingprism.core.schemas import Reason
 
 from . import joining
-from .protocol import Ask, CommandResult, Happened, Hello, Welcome, Work
+from .protocol import Ask, CommandResult, Happened, Hello, OpenHere, Welcome, WindowHere, WindowsHere, Work
 from .screens.join import join as join_screen
 from .screens.known import ScreenId
 
@@ -92,12 +92,14 @@ class HttpLink:
         device_id: uuid.UUID | None = None,
         transport: httpx2.BaseTransport | None = None,
         place: str = PLACE,
+        patience: float = 45.0,
     ) -> None:
+        """``patience``: seconds to wait for an answer. Asking for work is answered when there is some."""
         self._key = channel.key_from(token, "runner") if device_id is not None else None
         who = {DEVICE: str(device_id)} if device_id is not None else {"Authorization": f"Bearer {token}"}
         self._server, self._who = server, who
         headers = {**who, "Content-Type": "application/json"}
-        self._client = _client(server, transport, headers=headers, place=place)
+        self._client = _client(server, transport, headers=headers, place=place, patience=patience)
         self._turn = ""
         self._lock = threading.Lock()
 
@@ -150,6 +152,15 @@ class HttpLink:
 
     def happened(self, data: Happened) -> None:
         self._post("/happened", data.model_dump_json())
+
+    def windows(self) -> WindowsHere:
+        """Those of this computer that its owner may open."""
+        return WindowsHere.model_validate_json(self._post("/windows", ""))
+
+    def open_window(self, window_id: uuid.UUID) -> WindowHere:
+        """The server starts it, as the button on its page does, or says why it does not."""
+        body = OpenHere(window_id=window_id).model_dump_json()
+        return WindowHere.model_validate_json(self._post("/windows/open", body))
 
     def join(self, number: uuid.UUID, screen: ScreenId, *, watch: bool) -> None:
         asyncio.run(join_screen(self._server, self._who, self._key, number, screen, watch=watch))
@@ -212,12 +223,17 @@ def say_first(
 
 
 def _client(
-    server: str, transport: httpx2.BaseTransport | None, *, headers: dict[str, str], place: str
+    server: str,
+    transport: httpx2.BaseTransport | None,
+    *,
+    headers: dict[str, str],
+    place: str,
+    patience: float = 45.0,
 ) -> httpx2.Client:
     return httpx2.Client(
         base_url=server.rstrip("/") + place,
         headers=headers,
-        timeout=httpx2.Timeout(10.0, read=45.0),
+        timeout=httpx2.Timeout(10.0, read=patience),
         transport=transport,
         follow_redirects=False,
     )

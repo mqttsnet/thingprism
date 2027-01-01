@@ -50,6 +50,8 @@ from thingprism.runner.protocol import (
     Hello,
     Kind,
     RunState,
+    WindowHere,
+    WindowsHere,
     Work,
 )
 
@@ -131,10 +133,20 @@ class Accounts(Protocol):
         ...
 
 
+class Windows(Protocol):
+    """What the owner of a computer may do with its windows from a terminal there, filled in by the module of
+    the windows. Nothing else can be done with what a computer signs in with."""
+
+    def here(self, session: Session, device_id: uuid.UUID) -> WindowsHere: ...
+
+    def open_here(self, session: Session, device_id: uuid.UUID, window_id: uuid.UUID) -> WindowHere: ...
+
+
 ResultHandler = Callable[[Session, Device, str | None, dict[str, Any]], None]
 RunHandler = Callable[[Session, Device, list[RunState]], None]
 
 _accounts: Accounts | None = None
+_windows: Windows | None = None
 _results: dict[str, list[ResultHandler]] = defaultdict(list)
 _runs: list[RunHandler] = []
 _greetings: list[RunHandler] = []
@@ -152,6 +164,17 @@ def configure(*, box: SecretBox, container: bool = False) -> None:
 def connect_accounts(accounts: Accounts) -> None:
     global _accounts
     _accounts = accounts
+
+
+def connect_windows(windows: Windows) -> None:
+    global _windows
+    _windows = windows
+
+
+def windows() -> Windows:
+    if _windows is None:  # pragma: no cover - the app imports the windows before it answers anything
+        raise RuntimeError("modules.instances.service has not been imported")
+    return _windows
 
 
 def uses_provider(session: Session, workspace_id: uuid.UUID, provider: str) -> bool:

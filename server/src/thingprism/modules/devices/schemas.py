@@ -162,8 +162,9 @@ class PairingOut(BaseModel):
     link: str
     app_link: str
     """Opens the desktop app."""
-    command: str
-    """For a computer without the desktop app."""
+    command: str | None
+    """For a computer without a screen: fetches the program and connects. ``None``: this version was never
+    published, so there is nothing to fetch."""
     problem: Reason | None = None
     """The link leads nowhere from another computer: this page was opened as ``localhost``."""
     expires_at: datetime

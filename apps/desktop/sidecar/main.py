@@ -15,7 +15,10 @@ if getattr(sys, "frozen", False) and "LD_LIBRARY_PATH" in os.environ:
 
 bundle = getattr(sys, "_MEIPASS", None)
 if bundle:
-    os.environ.setdefault("THINGPRISM_WEB_DIST", str(Path(bundle) / "web"))
+    if (Path(bundle) / "web").is_dir():  # not in the program for computers without a screen
+        os.environ.setdefault("THINGPRISM_WEB_DIST", str(Path(bundle) / "web"))
+    if (Path(bundle) / "released").is_file():
+        os.environ.setdefault("THINGPRISM_RELEASED", "true")
 # Updates of the desktop app are new installers, not `docker compose pull`.
 os.environ.setdefault("THINGPRISM_DEPLOYMENT", "desktop")
 

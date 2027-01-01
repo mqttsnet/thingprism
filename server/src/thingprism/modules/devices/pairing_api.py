@@ -42,7 +42,8 @@ Box = Annotated[SecretBox, Depends(_box)]
 @router.post("", operation_id="beginPairing", status_code=status.HTTP_201_CREATED)
 def begin(ctx: User, session: DB, box: Box, request: Request) -> PairingOut:
     """A link for one computer, good once and for ten minutes. It is shown now and never again."""
-    return pairing.begin(session, ctx, box, address_of(request.app.state.settings, request))
+    settings = request.app.state.settings
+    return pairing.begin(session, ctx, box, address_of(settings, request), released=settings.released)
 
 
 @router.get("/{pairing_id}", operation_id="readPairing")

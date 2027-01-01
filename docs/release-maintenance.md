@@ -40,10 +40,13 @@
 | macOS 安装包 | `ThingPrism_X.Y.Z_aarch64.dmg`（Apple 芯片）、`ThingPrism_X.Y.Z_x64.dmg`（Intel） |
 | Windows 安装包 | `ThingPrism_X.Y.Z_x64-setup.exe`（NSIS，装到当前用户）、`ThingPrism_X.Y.Z_x64_en-US.msi` |
 | Linux 安装包 | x64 与 arm64 各一套：`.deb`、`.rpm`、`.AppImage` |
+| 没有屏幕的 Linux | `ThingPrism_X.Y.Z_linux-x64.tar.gz`、`ThingPrism_X.Y.Z_linux-arm64.tar.gz`，和取用它们的 `connect.sh`（见下文） |
 | `SHA256SUMS.txt` | 以上每个文件的 SHA-256 |
 | Docker 镜像 | Docker Hub `mqttsnet/thingprism:X.Y.Z`、`X.Y`、`latest`（linux/amd64、linux/arm64），在发行说明里列出 |
 
 文件名沿用 Tauri 的命名（`产品名_版本_架构`），哪个目标出哪些包由 `scripts/release/desktop-assets.mjs` 统一定义；预发布版本（`X.Y.Z-rc.N`）没有 MSI，WiX 只接受数字的预发布号。
+
+**没有屏幕的电脑。** 两个 `linux-*.tar.gz` 是同一份服务端代码，不带网页，由 Desktop 工作流的 headless 任务用 `deploy/headless/Dockerfile` 在 glibc 2.28 上打包，并在 Debian 10、Ubuntu 20.04、Rocky Linux 8 到最新的系统上各启动一次。`connect.sh` 由 `scripts/release/connect-script.mjs` 在 assets 阶段从模板 `deploy/headless/connect.sh` 生成：填上版本号和这两个文件的 SHA-256，缺一个就不生成。用户运行的那一行由服务器给出，版本就是服务器自己的版本，所以只有发布的构建才给（Release 工作流构建镜像时传 `RELEASED=true`，发布的桌面版同样带标记；自己构建的没有）。`connect.sh` 只从官方地址取：校验值在它里面，换掉脚本就等于换掉校验值。
 
 **发行说明是中英双语的。** Release 工作流写的安装说明、Docker 镜像和升级方式两种语言都有；GitHub 按合并的 PR 生成的变更列表是英文。版本亮点写在 `docs/releases/X.Y.Z.md`，在 release/X.Y.Z 的版本号 PR 里一起提交，工作流把它放在最前面（没有这个文件就只有上面这些）。单独一行的 HTML 注释标出各部分，GitHub 页面上看不到注释，两种语言都显示；ThingPrism 的「发现新版本」只显示读者语言的部分和不分语言的部分，不显示安装说明（它按这台服务的安装方式给出自己的步骤）：
 
