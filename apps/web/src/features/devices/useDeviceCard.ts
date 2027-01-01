@@ -3,12 +3,18 @@ import { useWindowForm } from '@/features/instances/windowForm'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { sinceText } from '@/shared/lib/time'
-import { facts, type CardModel } from '@/shared/ui/card/types'
+import { facts, type CardModel } from '@/shared/ui/card'
 
 import type { Device } from './api'
 import { deviceIcon } from './icon'
 import { may } from './rights'
 import { useDeviceActions } from './useDeviceActions'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    computer: Device
+  }
+}
 
 const TINT = '#2F9BD8'
 

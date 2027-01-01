@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/shared/i18n/text'
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid } from '@/shared/ui/card'
 
 import type { Proxy } from '../api'
 import { useProxyCard } from '../useProxyCard'
@@ -23,6 +23,7 @@ const card = useProxyCard(() => ({ ...props, assign: (proxy) => emit('assign', p
 <template>
   <CardGrid
     v-model:selected="selected"
+    kind="proxy"
     :items="proxies"
     :card="card"
     :current="current"

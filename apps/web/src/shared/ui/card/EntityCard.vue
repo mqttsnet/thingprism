@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import './card.css'
-
 import { computed } from 'vue'
 
 import { tintOf } from '../../icons/tints'
@@ -12,13 +10,14 @@ import { RowOf } from '../row'
 import StatusDot from '../StatusDot.vue'
 import UiButton from '../UiButton.vue'
 import UiSwitch from '../UiSwitch.vue'
-import { BLOCKS } from './blocks'
-import { levelOf } from './levels'
+import CardBlocks from './CardBlocks.vue'
+import { levelOf } from '../levels'
 import type { CardAction, CardBlock, CardModel } from './types'
 
 /**
  * The one card of this app: who it is, what it has to say, how it is and what to do. Everything it shows is in
- * its model; what only one page has goes into a slot: `face`, `corner`, `block-<name>`, `state` and `actions`.
+ * its model; what only one page has goes into a slot: `face`, `badges`, `sub`, `corner`, `block-<name>`, `state` and
+ * `actions`.
  */
 const props = defineProps<{
   model: CardModel
@@ -43,7 +42,7 @@ const RADIUS = 19.6
 <template>
   <li
     class="tp-card"
-    :class="[model.tone, { current, opens, live: model.live }]"
+    :class="[model.tone, { current, opens, 'tp-flows': model.live }]"
     :style="{ '--tp-card-tint-light': tint.light, '--tp-card-tint-dark': tint.dark }"
     @click="opens && emit('open')"
   >
@@ -68,8 +67,11 @@ const RADIUS = 19.6
             <button v-if="badge.press" type="button" class="tp-card-badge" :class="badge.kind" :title="badge.title" @click.stop="badge.press">{{ badge.text }}</button>
             <span v-else class="tp-card-badge" :class="badge.kind" :title="badge.title">{{ badge.text }}</span>
           </template>
+          <slot name="badges" />
         </div>
-        <p v-if="model.sub" class="tp-card-sub" :class="{ code: model.code }" :title="model.sub">{{ model.sub }}</p>
+        <p v-if="model.sub || $slots.sub" class="tp-card-sub" :class="{ code: model.code }" :title="model.sub">
+          <slot name="sub">{{ model.sub }}</slot>
+        </p>
       </div>
       <div v-if="model.pin || model.toggle || $slots.corner" class="tp-card-corner" @click.stop>
         <slot name="corner" />
@@ -78,13 +80,12 @@ const RADIUS = 19.6
       </div>
     </div>
 
-    <template v-for="(block, n) in blocks" :key="n">
-      <div v-if="block.type === 'slot'" class="tp-card-block"><slot :name="`block-${block.name}`" /></div>
-      <component :is="BLOCKS[block.type]" v-else class="tp-card-block" :block="block" v-bind="block.type === 'meters' ? { name: model.title } : {}" />
-    </template>
+    <CardBlocks v-if="blocks.length" :blocks="blocks" :name="model.title">
+      <template v-for="(_, name) in $slots" :key="name" #[name]><slot :name="name" /></template>
+    </CardBlocks>
 
     <div v-if="model.state || actions.length || $slots.state || $slots.actions" class="tp-card-foot">
-      <div class="tp-card-state" :title="model.state?.title">
+      <div v-if="model.state || $slots.state" class="tp-card-state" :title="model.state?.title">
         <slot name="state">
           <template v-if="model.state">
             <i v-if="model.state.live" class="tp-card-live"><StatusDot :tone="model.state.tone" /></i>

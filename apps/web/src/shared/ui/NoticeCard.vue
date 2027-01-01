@@ -75,8 +75,8 @@ function onKey(event: KeyboardEvent) {
   gap: 11px;
   padding: 11px 12px;
   border-radius: var(--tp-radius-l);
-  background: var(--tp-card, var(--tp-surface));
-  box-shadow: var(--tp-card-shadow, var(--tp-raised-shadow));
+  background: var(--tp-notice, var(--tp-surface));
+  box-shadow: var(--tp-notice-shadow, var(--tp-raised-shadow));
   touch-action: pan-y;
   font-size: 13.5px;
   line-height: 1.4;
@@ -129,7 +129,7 @@ function onKey(event: KeyboardEvent) {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--tp-card-ring, var(--tp-surface));
+  box-shadow: 0 0 0 2px var(--tp-notice-ring, var(--tp-surface));
 }
 
 .words {

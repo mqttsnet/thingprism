@@ -11,10 +11,16 @@ import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { shortPath } from '@/shared/lib/path'
 import { untilText } from '@/shared/lib/time'
-import { facts, type CardModel } from '@/shared/ui/card/types'
+import { facts, type CardModel } from '@/shared/ui/card'
 
 import type { Instance } from './api'
 import { cutOf, isLive, isOpen, STATE_TONES, windowDetail } from './state'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    window: Instance
+  }
+}
 
 /** What a work window's card shows: what it does, whether it waits for somebody, and with whom it works. */
 export function useWindowCard(now: () => Date) {

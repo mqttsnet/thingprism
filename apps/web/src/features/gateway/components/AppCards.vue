@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
+import { CardGrid } from '@/shared/ui/card'
 
 import type { GatewayApp } from '../api'
 import { useAppCard } from '../useAppCard'
@@ -11,5 +11,5 @@ const card = useAppCard(() => props)
 </script>
 
 <template>
-  <CardGrid :items="apps" :card="card" :opens="editable" testid="gateway-app" @open="(app) => emit('open', app)" />
+  <CardGrid kind="app" :items="apps" :card="card" :opens="editable" testid="gateway-app" @open="(app) => emit('open', app)" />
 </template>

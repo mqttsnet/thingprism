@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 
 import EntityCard from './EntityCard.vue'
-import type { CardModel } from './types'
+import { useCardExtensions } from './extend'
+import type { CardKinds, CardModel } from './types'
 
 /**
  * Many of a kind as cards. `card` says what each shows; the rest is the same for everybody: how many fit in a
@@ -10,6 +11,8 @@ import type { CardModel } from './types'
  */
 const props = defineProps<{
   items: readonly T[]
+  /** Which kind of card (`CardKinds`), for those who add something to it. It does not change. */
+  kind?: keyof CardKinds
   card: (item: T) => CardModel
   /** The one whose details are open. */
   current?: string | null
@@ -25,7 +28,8 @@ const selected = defineModel<ReadonlySet<string>>('selected')
 const emit = defineEmits<{ open: [item: T] }>()
 defineSlots<Record<string, ((props: { item: T; model: CardModel }) => unknown) | undefined>>()
 
-const cards = computed(() => props.items.map((item) => ({ item, model: props.card(item) })))
+const extended = useCardExtensions<T>(props.kind)
+const cards = computed(() => props.items.map((item) => ({ item, model: extended(props.card(item), item) })))
 const leads = (item: T) => (typeof props.opens === 'function' ? props.opens(item) : props.opens === true)
 
 function select(id: string, on: boolean) {

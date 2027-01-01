@@ -41,7 +41,7 @@ const summary = computed(() => {
 i {
   width: 3px;
   border-radius: 1.5px;
-  background: var(--tp-success);
+  background: var(--tp-success-fill);
   opacity: 0.55;
   transition: height var(--tp-spring-time) var(--tp-spring);
 }
@@ -51,8 +51,7 @@ i {
 }
 
 .failed {
-  background: var(--tp-warning);
-  opacity: 0.35;
+  background: var(--tp-error-fill);
 }
 
 i:last-child {

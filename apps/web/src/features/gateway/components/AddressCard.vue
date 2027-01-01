@@ -15,7 +15,7 @@ async function copy() {
 </script>
 
 <template>
-  <div class="card" :class="{ off }">
+  <div class="address" :class="{ off }">
     <Tile :icon="icon" />
     <span class="words">
       <span class="tp-sub">{{ name }}</span>
@@ -27,7 +27,7 @@ async function copy() {
 </template>
 
 <style scoped>
-.card {
+.address {
   --tp-inset: var(--tp-surface);
 
   display: flex;

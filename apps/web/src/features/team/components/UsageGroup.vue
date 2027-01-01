@@ -72,7 +72,7 @@ const gaps = (row: Row) =>
             </span>
           </td>
           <td class="tokens">
-            <Meter :value="(row.tokens / most) * 100" :label="t('team.usage.share')" color="var(--tp-success)" :height="5" />
+            <Meter :value="(row.tokens / most) * 100" :label="t('team.usage.share')" color="var(--tp-success-fill)" :height="5" />
             <b class="tp-number">{{ formatTokens(row.tokens) }}</b>
           </td>
           <td class="tp-sub tp-number cell-nowrap">{{ workedText(row.seconds) }}</td>

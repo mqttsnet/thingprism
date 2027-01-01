@@ -4,8 +4,7 @@ import { ref } from 'vue'
 import { useKeyTest } from '@/features/accounts/keyTest'
 import { useVendors } from '@/features/accounts/vendors'
 import { t } from '@/shared/i18n/text'
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
-import { facts, type CardModel } from '@/shared/ui/card/types'
+import { CardGrid, facts, type CardModel } from '@/shared/ui/card'
 
 import { isTyped, type GatewayModel } from '../api'
 import { useMakers } from '../makers'
@@ -51,7 +50,7 @@ function card(model: GatewayModel): CardModel {
 </script>
 
 <template>
-  <CardGrid :items="models" :card="card" />
+  <CardGrid kind="model" :items="models" :card="card" />
   <p class="tp-sub note">{{ t('gateway.fallback') }}</p>
   <FallbackSheet v-model:target="editingFallbacks" :models="allModels" />
 </template>

@@ -17,6 +17,7 @@ import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { levelColor } from '@/shared/ui/levels'
 import Meter from '@/shared/ui/Meter.vue'
 import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
@@ -124,7 +125,7 @@ function signInAgain() {
         <Meter
           :value="window.remaining"
           :label="windowLabel(login?.provider ?? '', window, 'long')"
-          :color="hex(account?.color)"
+          :color="levelColor(window.remaining, { fine: hex(account?.color) })"
           :marker="expectedRemaining(window, now)"
           :stale="isStaleQuota(login?.quota)"
           :height="5"

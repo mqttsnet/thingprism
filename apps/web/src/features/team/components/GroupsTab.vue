@@ -58,7 +58,7 @@ const isNear = (group: TeamGroup) => (percent(group) ?? 0) >= NEAR
             v-if="percent(group) !== null"
             :value="percent(group)"
             :label="t('team.group.budgetLabel', { name: group.name })"
-            :color="isNear(group) ? 'var(--tp-warning-fill)' : 'var(--tp-success)'"
+            :color="isNear(group) ? 'var(--tp-warning-fill)' : 'var(--tp-success-fill)'"
             :height="4"
           />
           <span v-if="isNear(group)" class="tp-sub">{{ isFull(group) ? t('team.group.budgetUsedUp') : t('team.group.budgetNear', { percent: Math.floor(percent(group)!) }) }}</span>

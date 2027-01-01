@@ -15,10 +15,13 @@ export interface Palette {
   /** Around what has the focus: `secondary`, strong enough to be seen. */
   focus: string
   success: string
+  /** The same as fills: dots, rings and bars. Softer than the words beside them. */
+  successFill: string
   /** Warnings as text, and as a fill (dots, bars). */
   warning: string
   warningFill: string
   error: string
+  errorFill: string
   info: string
   /**
    * What a notification is about, in the colours of the system's own: something waits, went well, is broken, or
@@ -176,9 +179,11 @@ type Ground = Omit<Palette, 'primary' | 'primaryHover' | 'primaryPressed' | 'onP
 
 const lightPalette: Ground = {
   success: '#119A75',
+  successFill: '#2FB98F',
   warning: '#9E5B00',
   warningFill: '#F0A63A',
   error: '#BE3D3D',
+  errorFill: '#E2574C',
   info: '#326ABE',
   tintWait: '#FF9500',
   tintGood: '#34C759',
@@ -210,8 +215,10 @@ const lightPalette: Ground = {
 const darkPalette: Ground = {
   ...lightPalette,
   success: '#3CCBA0',
+  successFill: '#3CCBA0',
   warning: '#F2B84B',
   error: '#FF7B72',
+  errorFill: '#FF6B61',
   info: '#79A9FF',
   tintWait: '#FF9F0A',
   tintGood: '#30D158',
@@ -387,9 +394,11 @@ export function cssVariables(p: Palette): Record<string, string> {
     '--tp-secondary': p.secondary,
     '--tp-focus': p.focus,
     '--tp-success': p.success,
+    '--tp-success-fill': p.successFill,
     '--tp-warning': p.warning,
     '--tp-warning-fill': p.warningFill,
     '--tp-error': p.error,
+    '--tp-error-fill': p.errorFill,
     '--tp-info': p.info,
     '--tp-tint-wait': p.tintWait,
     '--tp-tint-good': p.tintGood,
