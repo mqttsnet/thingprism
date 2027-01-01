@@ -59,6 +59,8 @@ const head = computed<{ title?: string; description?: string }>(() => {
     return { title: t('signIn.first', names), description: t('signIn.firstHint') }
   }
   if (seatId.value) return { title: t('signIn.seatTitle', { name: form.value.name }), description: t('signIn.seatHint') }
+  // Where an offered key goes is settled, and the form says so.
+  if (offer.value) return { title: t('signIn.keyTitle') }
   if (use.value === 'gateway') return { title: t('signIn.keyTitle'), description: t('signIn.keyDescription') }
   return { title: t('signIn.addVendor', { vendor: vendorText.value }), description: t('signIn.ownEnvironment') }
 })
