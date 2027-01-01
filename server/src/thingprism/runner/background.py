@@ -86,6 +86,8 @@ def stop(root: Path) -> bool:
         _systemctl("disable", "--now", SERVICE)
     _stop_process(root)
     if is_running(root):
+        if service:
+            _systemctl("enable", "--now", SERVICE)
         return False
     if service:
         unit_file().unlink(missing_ok=True)

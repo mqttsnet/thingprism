@@ -127,6 +127,19 @@ def test_nothing_is_deleted_while_it_cannot_be_ended(
     assert (there / "run" / "runner.json").exists(), "it can be found the next time"
 
 
+def test_a_service_comes_back_when_nothing_was_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    background.unit_file().parent.mkdir(parents=True)
+    background.unit_file().write_text("x")
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(background, "_systemctl", lambda *words: asked.append(words) or True)
+    monkeypatch.setattr(background, "is_running", lambda _root: True)
+    assert background.stop(tmp_path) is False and background.unit_file().is_file()
+    assert [words[:2] for words in asked] == [("disable", "--now"), ("enable", "--now")]
+
+
 def test_an_update_takes_over_from_the_line_at_boot_and_leaves_a_terminal_alone(
     at_boot: subprocess.Popen[bytes],
     program: Path,
