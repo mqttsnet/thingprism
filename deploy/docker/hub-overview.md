@@ -20,7 +20,7 @@ Signing in is always done by the official programs and websites. ThingPrism does
 
 | Tag | What it is |
 | --- | --- |
-| `0.2.0` | Version 0.2.0; a published version is never rebuilt |
+| `0.2.1` | Version 0.2.1; a published version is never rebuilt |
 | `0.2` | The newest 0.2.x |
 | `latest` | The newest release |
 
@@ -97,7 +97,7 @@ ThingPrism 是可自托管的 AI 账号中枢：在一个地方看清所有 AI �
 
 登录始终在官方程序和官方网站里完成，不在电脑之间复制登录信息，也不记录对话内容。
 
-**标签**：`0.2.0`（发布后不再重新构建）、`0.2`（最新的 0.2.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`。
+**标签**：`0.2.1`（发布后不再重新构建）、`0.2`（最新的 0.2.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`。
 
 **个人模式（SQLite）**：
 

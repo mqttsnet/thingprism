@@ -20,6 +20,7 @@ from .schemas import (
     ToolkitSourceOut,
     ToolkitStatus,
     ToolkitTool,
+    ToolkitUpdate,
 )
 
 ORIGINS = {
@@ -140,7 +141,15 @@ def detail(
         content=None if private else row.content if row.kind == "rule" else text,
         files=row.files,
         script_files=row.script_files,
+        last_update=last_update(row, private=private),
     )
+
+
+def last_update(row: ToolkitItem, *, private: bool = False) -> ToolkitUpdate | None:
+    last = (row.origin or {}).get("last")
+    if last is None:
+        return None
+    return ToolkitUpdate.model_validate({**last, "backup": None} if private else last)
 
 
 def sources(session: Session, workspace_id: uuid.UUID, device_id: uuid.UUID) -> list[ToolkitSourceOut]:

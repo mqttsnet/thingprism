@@ -456,7 +456,9 @@ class Host:
             record = self.supervisor.start(
                 spec, lambda why: reply({"waiting": why.model_dump()}, final=False)
             )
-        told = reason("sign_in_in_window") if record.signing_in else None
+        desktop = self.preparer.provider(record.provider).desktop
+        how = desktop.sign_in_hint if desktop is not None else ""
+        told = reason(how or "sign_in_in_window") if record.signing_in else None
         reply({"run": record.state(reason=told).model_dump(mode="json")})
 
     def _switch(self, command: Command, reply: Reply) -> None:

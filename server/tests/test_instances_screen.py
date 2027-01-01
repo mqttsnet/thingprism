@@ -315,7 +315,8 @@ def test_without_https_every_message_is_good_for_its_place_only() -> None:
     first, second = computer.seal("一".encode()), computer.seal(b"two")
     assert "一".encode() not in first and [server.open(first), server.open(second)] == ["一".encode(), b"two"]
     assert computer.open(server.seal(b"back")) == b"back"
-    for heard in ([first, first], [second], [first[:-1] + b"x"], [b""]):  # again, left out, changed, empty
+    changed = first[:-1] + bytes([first[-1] ^ 1])  # a fixed letter would be the right one every 256th time
+    for heard in ([first, first], [second], [changed], [b""]):  # again, left out, changed, empty
         _, fresh = pair()
         with pytest.raises(NotForUs):
             for message in heard:

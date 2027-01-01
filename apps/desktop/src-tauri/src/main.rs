@@ -72,6 +72,7 @@ fn main() {
         .manage(settings::Kept::default())
         .manage(downloads::Downloads::default())
         .manage(links::Waiting::default())
+        .manage(links::Offered::default())
         .manage(window::Page::default())
         .manage(tray::Shown::default())
         .manage(lock::Hidden::default())
@@ -91,6 +92,7 @@ fn main() {
             window::window_show,
             window::window_look,
             startup::window_let_in,
+            links::link_take,
             lock::lock_get,
             lock::lock_set,
             lock::lock_open,

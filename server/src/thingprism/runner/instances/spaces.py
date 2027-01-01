@@ -38,6 +38,8 @@ MAY_HOLD_A_SIGN_IN = (
     "config.json",
 )
 CLOSE_OTHERS_SECONDS = 600.0
+TAKES_SECONDS = 20.0
+"""An app writes into its window data as soon as it starts, if only a lock. After that long it will not."""
 
 Say = Callable[[Reason], None]
 """Tells the user what is being waited for."""
@@ -45,6 +47,25 @@ Say = Callable[[Reason], None]
 
 def desktop_of(spec: LaunchSpec, ready: Ready) -> DesktopProgram | None:
     return ready.provider.desktop if spec.open_mode is OpenMode.DESKTOP else None
+
+
+def touched(folder: Path | None) -> int:
+    """When something was last added to this window data, or taken away."""
+    try:
+        return folder.stat().st_mtime_ns if folder is not None else 0
+    except OSError:
+        return 0
+
+
+def took(folder: Path | None, before: int) -> bool:
+    """Whether the app that was just started works with this window data. One that passes over it would show
+    the original's sign-in in the window of another account."""
+    deadline = time.monotonic() + TAKES_SECONDS
+    while folder is not None and touched(folder) == before:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
 
 
 class Spaces:

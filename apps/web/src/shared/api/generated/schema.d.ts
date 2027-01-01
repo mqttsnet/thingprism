@@ -1763,6 +1763,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Key Offer
+         * @description What adding a key from a link would mean. Nothing is kept, and nobody is asked.
+         */
+        post: operations["readKeyOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -2166,7 +2186,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Conversations */
+        /**
+         * List Conversations
+         * @description Newest first. ``q`` looks in titles, folders and names, never in what was said. As many as ``limit``:
+         *     there may be more.
+         */
         get: operations["listConversations"];
         put?: never;
         post?: never;
@@ -4811,7 +4835,8 @@ export interface paths {
         put?: never;
         /**
          * Renew
-         * @description The newest version of a skill from GitHub.
+         * @description The newest version of a skill from GitHub. Refused with ``toolkit_changed_here`` and the files in
+         *     ``details`` when somebody has changed it since, unless these may be replaced.
          */
         post: operations["renewToolkitItem"];
         delete?: never;
@@ -7583,6 +7608,37 @@ export interface components {
             path: string;
         };
         /**
+         * KeyOfferIn
+         * @description An API key as a web page offers it.
+         */
+        KeyOfferIn: {
+            /** Address */
+            address: string;
+            /** Api Key */
+            api_key: string;
+            /**
+             * Format
+             * @default auto
+             * @enum {string}
+             */
+            format: "auto" | "chat" | "messages" | "responses" | "generate";
+        };
+        /** KeyOfferOut */
+        KeyOfferOut: {
+            /** Base Url */
+            base_url: string | null;
+            /** Host */
+            host: string;
+            /** Known */
+            known: string | null;
+            /** Options */
+            options: {
+                [key: string]: string;
+            };
+            /** Provider */
+            provider: string;
+        };
+        /**
          * Kind
          * @description What a runner can be asked to do.
          * @enum {string}
@@ -8648,6 +8704,10 @@ export interface components {
             panels?: string[];
             /** Personal Only */
             personal_only: boolean;
+            /** Proven On */
+            proven_on?: {
+                [key: string]: string[];
+            };
             /** Supports */
             supports: string[];
             /** Unproven */
@@ -10526,6 +10586,7 @@ export interface components {
              * @enum {string}
              */
             kind: "skill" | "mcp" | "rule";
+            last_update: components["schemas"]["ToolkitUpdate"] | null;
             managed_by: components["schemas"]["ToolkitOrigin"] | null;
             /** Name */
             name: string;
@@ -10676,6 +10737,64 @@ export interface components {
             /** Tools */
             tools: components["schemas"]["ToolkitTool"][];
         };
+        /** ToolkitRenewIn */
+        ToolkitRenewIn: {
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
+        /** ToolkitRenewed */
+        ToolkitRenewed: {
+            /** Builtin */
+            builtin: boolean;
+            /** Description */
+            description: string;
+            /** Differs In */
+            differs_in: string | null;
+            /** Enabled For */
+            enabled_for: string[];
+            /** Fixed For */
+            fixed_for: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "skill" | "mcp" | "rule";
+            last_update: components["schemas"]["ToolkitUpdate"] | null;
+            managed_by: components["schemas"]["ToolkitOrigin"] | null;
+            /** Name */
+            name: string;
+            /** On Device */
+            on_device: boolean;
+            /** Public */
+            public: boolean;
+            /** Scripts */
+            scripts: number;
+            /** Signed In */
+            signed_in: boolean;
+            source: components["schemas"]["ToolkitOrigin"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "needs_login" | "failed" | "differs";
+            status_reason: components["schemas"]["Reason"] | null;
+            /** Tokens */
+            tokens: number | null;
+            /** Tools */
+            tools: components["schemas"]["ToolkitTool"][];
+            /** Update To */
+            update_to: string | null;
+            /** Version */
+            version: string | null;
+        };
         /** ToolkitSignInOut */
         ToolkitSignInOut: {
             /** Url */
@@ -10745,6 +10864,31 @@ export interface components {
         ToolkitUnify: {
             /** Provider */
             provider?: string | null;
+        };
+        /**
+         * ToolkitUpdate
+         * @description What an update has changed in a skill, by the names of its files.
+         */
+        ToolkitUpdate: {
+            /** Added */
+            added: string[];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Backup */
+            backup: string | null;
+            /** Changed */
+            changed: string[];
+            /** Removed */
+            removed: string[];
+            /** Scripts */
+            scripts: string[];
+            /** Version */
+            version: string | null;
+            /** Version Before */
+            version_before: string | null;
         };
         /** TotpSetupOut */
         TotpSetupOut: {
@@ -22384,6 +22528,113 @@ export interface operations {
             };
         };
     };
+    readKeyOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyOfferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyOfferOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getAccount: {
         parameters: {
             query?: never;
@@ -25047,7 +25298,12 @@ export interface operations {
     };
     listConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string;
+                provider?: string | null;
+                device_id?: string | null;
+                limit?: number;
+            };
             header?: never;
             path: {
                 workspace_id: string;
@@ -43406,7 +43662,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ToolkitRenewIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -43414,7 +43674,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ToolkitItemOut"];
+                    "application/json": components["schemas"]["ToolkitRenewed"];
                 };
             };
             /** @description Bad Request */

@@ -31,6 +31,7 @@ import { useInstances } from '../api'
 import ConversationTable from '../components/ConversationTable.vue'
 import WindowCards from '../components/WindowCards.vue'
 import WindowTable from '../components/WindowTable.vue'
+import { useHistoryFilter } from '../history'
 import { isLive, isWorthShowing } from '../state'
 import { useLaunch } from '../useLaunch'
 import { usePointedOut } from '../usePointedOut'
@@ -100,6 +101,7 @@ const workAccounts = computed(() =>
     .filter((a) => a.status !== 'paused' && (vendorById.value.get(a.vendor_id)?.work || a.logins.some((l) => l.use === 'work')))
     .slice(0, 8),
 )
+const history = useHistoryFilter()
 const query = useQueryParam<'history'>('tab')
 const tab = computed({ get: () => query.value ?? 'windows', set: (value) => (query.value = value === 'history' ? value : null) })
 
@@ -120,13 +122,14 @@ const { pointed, letGo } = usePointedOut(windows, list, () => {
         { value: 'history', label: t('windows.history') },
       ]"
     />
-    <FilterMenu v-if="tab === 'windows' && list.length" :groups="[viewGroup(preferences.windowsView, (view) => (preferences.windowsView = view))]" />
+    <FilterMenu v-if="tab === 'history'" :groups="history.groups.value" />
+    <FilterMenu v-else-if="list.length" :groups="[viewGroup(preferences.windowsView, (view) => (preferences.windowsView = view))]" />
     <template v-if="canEdit">
       <UiButton v-if="mine.some(isLive)" icon="stop" @click="actions.stopAll">{{ t('windows.stopAll') }}</UiButton>
       <UiButton v-if="!starts" kind="primary" icon="plus" @click="form.create()">{{ t('windows.create') }}</UiButton>
     </template>
   </PageHead>
-  <ConversationTable v-if="tab === 'history'" :now="now" :editable="canEdit" />
+  <ConversationTable v-if="tab === 'history'" :now="now" :editable="canEdit" :looking="history" />
   <AsyncState v-else :query="windows" :what="t('windows.window')">
     <NeedsComputer v-if="starts && list.length" class="needs" />
     <EmptyState v-if="list.length === 0 && starts" icon="pc" :title="t('devices.connect.title')" :description="t('devices.connect.hint')">

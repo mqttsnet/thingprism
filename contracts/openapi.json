@@ -7263,6 +7263,91 @@
         "title": "KeepIn",
         "type": "object"
       },
+      "KeyOfferIn": {
+        "description": "An API key as a web page offers it.",
+        "properties": {
+          "address": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "api_key": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Api Key",
+            "type": "string"
+          },
+          "format": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "chat",
+              "messages",
+              "responses",
+              "generate"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "api_key"
+        ],
+        "title": "KeyOfferIn",
+        "type": "object"
+      },
+      "KeyOfferOut": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "known": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "object"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "base_url",
+          "host",
+          "options",
+          "known"
+        ],
+        "title": "KeyOfferOut",
+        "type": "object"
+      },
       "Kind": {
         "description": "What a runner can be asked to do.",
         "enum": [
@@ -10332,6 +10417,19 @@
           "personal_only": {
             "title": "Personal Only",
             "type": "boolean"
+          },
+          "proven_on": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/OpenMode"
+            },
+            "title": "Proven On",
+            "type": "object"
           },
           "supports": {
             "items": {
@@ -15789,6 +15887,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "last_update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managed_by": {
             "anyOf": [
               {
@@ -15943,7 +16051,8 @@
           "secret_label",
           "content",
           "files",
-          "script_files"
+          "script_files",
+          "last_update"
         ],
         "title": "ToolkitItemDetail",
         "type": "object"
@@ -16342,6 +16451,196 @@
         "title": "ToolkitPreview",
         "type": "object"
       },
+      "ToolkitRenewIn": {
+        "properties": {
+          "replace": {
+            "default": false,
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "title": "ToolkitRenewIn",
+        "type": "object"
+      },
+      "ToolkitRenewed": {
+        "properties": {
+          "builtin": {
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "differs_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Differs In"
+          },
+          "enabled_for": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Enabled For",
+            "type": "array"
+          },
+          "fixed_for": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fixed For",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "mcp",
+              "rule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "managed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_device": {
+            "title": "On Device",
+            "type": "boolean"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          },
+          "scripts": {
+            "title": "Scripts",
+            "type": "integer"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolkitOrigin"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_login",
+              "failed",
+              "differs"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolkitTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "update_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update To"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "description",
+          "source",
+          "managed_by",
+          "version",
+          "update_to",
+          "enabled_for",
+          "fixed_for",
+          "status",
+          "status_reason",
+          "differs_in",
+          "tools",
+          "tokens",
+          "scripts",
+          "public",
+          "builtin",
+          "signed_in",
+          "on_device",
+          "last_update"
+        ],
+        "title": "ToolkitRenewed",
+        "type": "object"
+      },
       "ToolkitSignInOut": {
         "properties": {
           "url": {
@@ -16506,6 +16805,89 @@
           }
         },
         "title": "ToolkitUnify",
+        "type": "object"
+      },
+      "ToolkitUpdate": {
+        "description": "What an update has changed in a skill, by the names of its files.",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "scripts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scripts",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "version_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Before"
+          }
+        },
+        "required": [
+          "version_before",
+          "version",
+          "at",
+          "added",
+          "changed",
+          "removed",
+          "scripts",
+          "backup"
+        ],
+        "title": "ToolkitUpdate",
         "type": "object"
       },
       "TotpSetupOut": {
@@ -31540,6 +31922,140 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/accounts/offer": {
+      "post": {
+        "description": "What adding a key from a link would mean. Nothing is kept, and nobody is asked.",
+        "operationId": "readKeyOffer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyOfferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyOfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Read Key Offer",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/accounts/{account_id}": {
       "delete": {
         "description": "The whole account with all of its logins, here and on its computer. Cannot be undone.",
@@ -35069,6 +35585,7 @@
     },
     "/api/workspaces/{workspace_id}/conversations": {
       "get": {
+        "description": "Newest first. ``q`` looks in titles, folders and names, never in what was said. As many as ``limit``:\nthere may be more.",
         "operationId": "listConversations",
         "parameters": [
           {
@@ -35079,6 +35596,63 @@
               "format": "uuid",
               "title": "Workspace Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           }
         ],
@@ -58903,7 +59477,7 @@
     },
     "/api/workspaces/{workspace_id}/toolkit/{item_id}/update": {
       "post": {
-        "description": "The newest version of a skill from GitHub.",
+        "description": "The newest version of a skill from GitHub. Refused with ``toolkit_changed_here`` and the files in\n``details`` when somebody has changed it since, unless these may be replaced.",
         "operationId": "renewToolkitItem",
         "parameters": [
           {
@@ -58927,12 +59501,29 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ToolkitRenewIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ToolkitItemOut"
+                  "$ref": "#/components/schemas/ToolkitRenewed"
                 }
               }
             },

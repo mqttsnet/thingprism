@@ -7,7 +7,10 @@ import { useComputers } from '@/features/devices/useComputers'
 import { reasonText } from '@/shared/i18n/reasons'
 import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
+import { homePath } from '@/shared/lib/path'
+import { stampText } from '@/shared/lib/time'
 import { useLast } from '@/shared/lib/useLast'
+import { useNow } from '@/shared/lib/useNow'
 import Banner from '@/shared/ui/Banner.vue'
 import Drawer from '@/shared/ui/Drawer.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
@@ -41,6 +44,9 @@ const open = computed({ get: () => !!current.value, set: (is) => is || (id.value
 const item = useLast(() => current.value)
 const detail = useToolkitItem(computed(() => current.value?.id))
 const more = computed(() => (detail.data.value?.id === item.value?.id ? detail.data.value : undefined))
+
+const last = computed(() => more.value?.last_update)
+const now = useNow()
 
 /** Who may change the entry itself; switching it for a tool on one's own computer is something else. */
 const editable = computed(() => !!item.value && mayChange(item.value, rights.value))
@@ -106,6 +112,15 @@ function remove() {
       </DrawerSection>
       <p v-else-if="detail.isPending.value" class="tp-sub loading-more">{{ t('toolkit.loadingMore') }}</p>
       <DrawerSection v-if="more && more.files.length > 1" :title="t('toolkit.files')"><p class="tp-sub">{{ listText(more.files) }}</p></DrawerSection>
+
+      <DrawerSection v-if="last" :title="t('toolkit.lastUpdate')">
+        <p class="tp-sub">{{ t('toolkit.updatedFrom', { before: last.version_before ?? '?', after: last.version ?? '?', time: stampText(last.at, now) }) }}</p>
+        <dl>
+          <KeyValue v-for="part in ['changed', 'added', 'removed'] as const" v-show="last[part].length" :key="part" :name="t(`toolkit.files${part}`)">{{ listText(last[part]) }}</KeyValue>
+          <KeyValue v-if="last.scripts.length" :name="t('toolkit.newScripts')"><span class="tp-warn">{{ listText(last.scripts) }}</span></KeyValue>
+          <KeyValue v-if="last.backup" :name="t('toolkit.earlierFiles')"><code>{{ homePath(last.backup) }}</code></KeyValue>
+        </dl>
+      </DrawerSection>
 
       <DrawerSection :title="t('toolkit.forWhom')">
         <EnabledFor :tools="tools" :on="item.enabled_for" :fixed="item.fixed_for" :disabled="!canEdit" @change="(provider, on) => item && actions.enable(item, provider, on)" />

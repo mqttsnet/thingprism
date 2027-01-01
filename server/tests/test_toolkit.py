@@ -20,7 +20,7 @@ from sqlalchemy import select
 from thingprism.core.db import utcnow
 from thingprism.core.redact import redact
 from thingprism.integrations.providers.registry import registry
-from thingprism.integrations.toolkit import device
+from thingprism.integrations.toolkit import device, skills
 from thingprism.integrations.toolkit.github import Place, read_address
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
@@ -318,6 +318,19 @@ class GitHub:
             "README.md": "x",
         }
         self.asked: list[str] = []
+        self.earlier: dict[str, dict[str, str]] = {}
+        """Commits before this one, for who asks for them by name."""
+
+    def next(self, letter: str, **files: str | None) -> None:
+        """Another version of ``polish``. ``None`` takes a file away."""
+        self.earlier[self.commit] = dict(self.files)
+        self.commit = letter * 40
+        for name, text in files.items():
+            path = f"skills/polish/{name.replace('__', '.')}"
+            if text is None:
+                del self.files[path]
+            else:
+                self.files[path] = text
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.asked.append(str(request.url))
@@ -325,11 +338,15 @@ class GitHub:
         if request.url.path.endswith("/commits"):
             if "nobody" in request.url.path:
                 return httpx2.Response(404, json={})
-            return httpx2.Response(200, json=[{"sha": self.commit}])
+            wanted = request.url.params.get("sha")
+            if wanted and len(wanted) == 40 and wanted not in (self.commit, *self.earlier):
+                return httpx2.Response(422, json={})
+            return httpx2.Response(200, json=[{"sha": wanted if wanted in self.earlier else self.commit}])
+        commit = request.url.path.rsplit("/", 1)[-1]
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:
-            for path, text in self.files.items():
-                archive.writestr(f"repo-{self.commit}/{path}", text)
+            for path, text in self.earlier.get(commit, self.files).items():
+                archive.writestr(f"repo-{commit}/{path}", text)
         return httpx2.Response(200, content=data.getvalue())
 
 
@@ -367,6 +384,120 @@ def test_a_skill_from_github_and_its_next_version(hub: Hub, here: Working, githu
             hub.call("POST", "/toolkit/check", json={"kind": "skill", "text": text})["problem"]["code"]
             == code
         )
+
+
+def _polish(hub: Hub, **more: Any) -> str:
+    text = "https://github.com/example/skills/tree/main/skills/polish"
+    body = {"kind": "skill", "text": text, "enabled_for": [A]} | more
+    return f"/toolkit/{hub.call('POST', '/toolkit', status=201, json=body)['id']}"
+
+
+def test_what_somebody_has_changed_in_a_skill_is_not_replaced_unasked(
+    hub: Hub, here: Working, github: GitHub
+) -> None:
+    path, skill = _polish(hub), here.home / ".claude/skills/polish"
+    github.next("b", SKILL__md="---\nname: Polish\n---\nv2", go__py=None, run__sh="echo 2")
+    (skill / "SKILL.md").write_text("mine")
+    (skill / "notes.md").write_text("also mine")
+    refused = hub.refused("POST", f"{path}/update")
+    assert (refused["code"], refused["params"]) == ("toolkit_changed_here", {"count": 2})
+    assert refused["details"] == {"files": ["SKILL.md", "notes.md"]}
+    assert (skill / "SKILL.md").read_text() == "mine", "nothing has happened yet"
+    assert hub.call("GET", path)["last_update"] is None
+
+    renewed = hub.call("POST", f"{path}/update", json={"replace": True})
+    assert "v2" in (skill / "SKILL.md").read_text() and not (skill / "notes.md").exists()
+    last = renewed["last_update"]
+    assert (last["version_before"], last["version"]) == ("1.0", "b" * 7)
+    assert [last[part] for part in ("changed", "added", "removed", "scripts")] == [
+        ["SKILL.md"], ["run.sh"], ["go.py"], ["run.sh"],
+    ]  # fmt: skip
+    kept = Path(last["backup"])
+    assert kept.is_relative_to(here.home / ".thingprism/backups")
+    assert (kept / "SKILL.md").read_text() == "mine" and (kept / "notes.md").read_text() == "also mine"
+    assert hub.call("GET", path)["last_update"] == last
+
+    # As it was installed now: the next one comes without a question, and only that is remembered.
+    github.next("c", run__sh="echo 3")
+    last = hub.call("POST", f"{path}/update")["last_update"]
+    assert (last["changed"], last["added"], last["scripts"]) == (["run.sh"], [], [])
+
+
+def test_a_big_file_in_a_skill_is_named_and_not_read(
+    hub: Hub, here: Working, github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, skill = _polish(hub), here.home / ".claude/skills/polish"
+    github.next("b", SKILL__md="v2")
+    (skill / "model.bin").write_bytes(b"x")
+    (skill / "go.py").write_bytes(b"x" * 2000)
+    monkeypatch.setattr(skills, "MAX_BYTES", 1000)
+    mark = skills._fingerprint
+
+    def reads(data: bytes) -> str:
+        assert not data.startswith(b"x"), "nobody has to read this"
+        return mark(data)
+
+    monkeypatch.setattr(skills, "_fingerprint", reads)
+    assert hub.refused("POST", f"{path}/update")["details"] == {"files": ["go.py", "model.bin"]}
+
+
+def test_what_is_no_change_of_a_skill(hub: Hub, here: Working, github: GitHub) -> None:
+    github.files["skills/polish/SKILL.md"] = "---\nname: Polish\n---\none\ntwo\n"
+    path, skill = _polish(hub), here.home / ".claude/skills/polish"
+    (skill / "SKILL.md").write_bytes((skill / "SKILL.md").read_bytes().replace(b"\n", b"\r\n"))
+    (skill / "__pycache__").mkdir()
+    (skill / "__pycache__/go.pyc").write_bytes(b"x")
+    (skill / ".DS_Store").write_bytes(b"x")
+    github.next("b", SKILL__md="v2")
+    assert hub.call("POST", f"{path}/update")["last_update"]["changed"] == ["SKILL.md"]
+
+
+def test_a_skill_from_before_is_compared_with_the_version_it_had(
+    hub: Hub, here: Working, github: GitHub
+) -> None:
+    path, skill = _polish(hub), here.home / ".claude/skills/polish"
+
+    def forget() -> None:
+        with hub.session() as session:
+            for row in session.scalars(select(ToolkitItem).where(ToolkitItem.name == "polish")):
+                row.origin = {k: v for k, v in (row.origin or {}).items() if k != "installed"}
+
+    forget()
+    github.next("b", go__py="print(2)")
+    assert hub.call("POST", f"{path}/update")["last_update"]["changed"] == ["go.py"]
+    forget()
+    github.next("c", go__py="print(3)")
+    (skill / "go.py").write_text("mine")
+    assert hub.refused("POST", f"{path}/update")["details"] == {"files": ["go.py"]}
+    github.earlier.clear()  # its author has rewritten the history
+    assert hub.refused("POST", f"{path}/update")["code"] == "toolkit_maybe_changed"
+    assert (skill / "go.py").read_text() == "mine"
+    last = hub.call("POST", f"{path}/update", json={"replace": True})["last_update"]
+    assert (last["added"], last["scripts"]) == ([], []), "what was there before is not known"
+    assert (Path(last["backup"]) / "go.py").read_text() == "mine"
+
+
+def test_a_copy_that_somebody_has_changed_is_kept(hub: Hub, here: Working, github: GitHub) -> None:
+    """Copilot has copies and no links."""
+    (here.home / ".copilot").mkdir(exist_ok=True)
+    path = _polish(hub, enabled_for=[A, "copilot"])
+    (copy,) = [p for p in here.home.glob(".copilot/**/polish") if p.is_dir()]
+    (copy / "SKILL.md").write_text("mine, in Copilot")
+    github.next("b", go__py="print(2)")
+    assert hub.refused("POST", f"{path}/update")["details"] == {"files": ["SKILL.md"]}
+    hub.call("POST", f"{path}/update", json={"replace": True})
+    assert (copy / "go.py").read_text() == "print(2)"
+    kept = [p.read_text() for p in (here.home / ".thingprism/backups/skills").glob("polish.*/SKILL.md")]
+    assert "mine, in Copilot" in kept
+
+
+def test_a_computer_with_an_earlier_version_updates_as_before(
+    hub: Hub, here: Working, github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _polish(hub)
+    github.next("b", go__py="print(2)")
+    monkeypatch.setattr(device, "scan", lambda *args: {"reason": None, "skill": {}})
+    assert hub.call("POST", f"{path}/update")["version"] == "1.0"
 
 
 def test_newer_versions_are_found_once_a_day(hub: Hub, here: Working, github: GitHub) -> None:

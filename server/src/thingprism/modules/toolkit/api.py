@@ -23,6 +23,8 @@ from .schemas import (
     ToolkitItemUpdate,
     ToolkitKind,
     ToolkitPreview,
+    ToolkitRenewed,
+    ToolkitRenewIn,
     ToolkitSignInOut,
     ToolkitSourceIn,
     ToolkitSourceOut,
@@ -144,9 +146,12 @@ def switch(
 
 
 @router.post("/{item_id}/update", operation_id="renewToolkitItem")
-def renew(item_id: uuid.UUID, ctx: User, session: DB, transport: Transport) -> ToolkitItemOut:
-    """The newest version of a skill from GitHub."""
-    return service.renew(session, ctx, item_id, transport)
+def renew(
+    item_id: uuid.UUID, ctx: User, session: DB, transport: Transport, data: ToolkitRenewIn | None = None
+) -> ToolkitRenewed:
+    """The newest version of a skill from GitHub. Refused with ``toolkit_changed_here`` and the files in
+    ``details`` when somebody has changed it since, unless these may be replaced."""
+    return service.renew(session, ctx, item_id, transport, replace=data is not None and data.replace)
 
 
 @router.post("/{item_id}/test", operation_id="testToolkitItem")

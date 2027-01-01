@@ -5,8 +5,9 @@ and account it had is known from the starts of our own windows; others came from
 """
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Iterator, Sequence
 from datetime import datetime, timedelta
+from itertools import islice
 from typing import Any
 
 from sqlalchemy import Select, or_, select
@@ -29,31 +30,71 @@ from .reasons import reason
 from .schemas import ConversationMoveOut, ConversationOut, InstanceCreate, ResumeIn, Service
 
 SHOWN = 200
+MOST = 5000
 ASK_FOR = 100
 KEEP = timedelta(days=180)
 TOLD_FOR = timedelta(days=1)
 """How long the page says how a move to another computer ended."""
 
 
-def listing(session: Session, ctx: WorkspaceContext) -> list[ConversationOut]:
-    """Newest first, those that are theirs to see (``owning``)."""
-    rows = session.scalars(
-        select(Conversation)
-        .where(owning.visible(session, ctx))
-        .order_by(Conversation.updated_at.desc())
-        .limit(SHOWN)
-    ).all()
-    moves = _moves(session, {row.id for row in rows}, utcnow())
+def listing(
+    session: Session,
+    ctx: WorkspaceContext,
+    *,
+    q: str = "",
+    provider: str | None = None,
+    device_id: uuid.UUID | None = None,
+    limit: int = SHOWN,
+) -> list[ConversationOut]:
+    """Newest first, those that are theirs to see (``owning``). ``q``: words that are all in the title, the
+    folder or the name of the account or the window. What was said is not searched: it is not here."""
+    newest = select(Conversation).where(owning.visible(session, ctx))
+    if provider is not None:
+        newest = newest.where(Conversation.provider == provider)
+    if device_id is not None:
+        newest = newest.where(Conversation.device_id == device_id)
+    newest = newest.order_by(Conversation.updated_at.desc(), Conversation.id)
+    moves, words = _moves(session, ctx.workspace_id, utcnow()), q.casefold().split()
+    if words:
+        rows = list(islice(_with_words(session, ctx, newest, words), limit))
+    else:
+        rows = list(session.scalars(newest.limit(limit)))
+        if len(rows) == limit:  # one that is being moved is followed, however old it is
+            there = {row.id for row in rows}
+            rows += [
+                r for r in session.scalars(newest.where(Conversation.id.in_(moves))) if r.id not in there
+            ]
     found = [ConversationOut.model_validate(row, from_attributes=True) for row in rows]
     return [each.model_copy(update={"move": moves.get(each.id)}) for each in found]
 
 
-def _moves(
-    session: Session, conversation_ids: Collection[uuid.UUID], now: datetime
-) -> dict[uuid.UUID, ConversationMoveOut]:
-    """The last attempt for each, if it goes on or ended lately."""
+def _with_words(
+    session: Session, ctx: WorkspaceContext, newest: Select[Conversation], words: Sequence[str]
+) -> Iterator[Conversation]:
+    """Compared here and not by the database: SQLite knows only the capitals of ASCII. Of a folder only its
+    own name counts, or whoever looks for 「doc」 would find everything below ``Documents``."""
+    accounts = session.execute(
+        select(Account.id, Account.name).where(Account.workspace_id == ctx.workspace_id)
+    )
+    called = {number: name for number, name in accounts}
+    windows_ = session.scalars(select(Instance).where(Instance.workspace_id == ctx.workspace_id)).all()
+    owners = owning.owners_of(session, windows_)
+    called |= {row.id: row.name for row in windows_ if owners[row.id] in (None, ctx.user.id)}
+    for row in session.scalars(newest):
+        names = [called.get(number, "") for number in (row.account_id, row.instance_id) if number]
+        text = "\n".join([row.title, folder_name(row.project), *names]).casefold()
+        if all(word in text for word in words):
+            yield row
+
+
+def folder_name(path: str) -> str:
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+def _moves(session: Session, workspace_id: uuid.UUID, now: datetime) -> dict[uuid.UUID, ConversationMoveOut]:
+    """Those that go on or ended lately: the last attempt for each conversation."""
     lately = or_(ConversationMove.state == "running", ConversationMove.ended_at > now - TOLD_FOR)
-    query = select(ConversationMove).where(ConversationMove.conversation_id.in_(conversation_ids), lately)
+    query = select(ConversationMove).where(ConversationMove.workspace_id == workspace_id, lately)
     rows = session.scalars(query.order_by(ConversationMove.started_at))
     return {row.conversation_id: move_out(row) for row in rows if row.conversation_id is not None}
 
@@ -185,7 +226,7 @@ def new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data:
         session,
         ctx,
         InstanceCreate(
-            name=(row.title or row.project.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "?")[:80],
+            name=(row.title or folder_name(row.project) or "?")[:80],
             provider=row.provider,
             device_id=row.device_id,
             working_dir=row.project,

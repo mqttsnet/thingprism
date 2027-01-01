@@ -184,9 +184,11 @@ def test_without_a_list_the_names_can_be_typed_later(hub: Hub, unlisted: list[ht
 
 
 def test_a_list_that_comes_later_wins_and_loses_nothing(hub: Hub, relay: Relay) -> None:
+    relay.lists = False  # the gateway also asks by itself, which may be before the first look here
     id = add(hub, speaks="messages")
     hub.call("PATCH", f"/accounts/{id}", json={"models": ["gpt-5.5", "secret-model"]})
     assert listed(hub) == {"gpt-5.5": (True, None), "secret-model": (True, None)}
+    relay.lists = True
     hub.call("POST", "/gateway/models/refresh")
     assert listed(hub) == {
         "gpt-5.5": (False, None),

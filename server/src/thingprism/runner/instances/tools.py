@@ -243,7 +243,7 @@ def scan(
     found: list[FoundTool] = []
     ask, installers = version or version_output, Installers(machine, version)
     for provider in providers:
-        for mode in provider.open_modes:
+        for mode in provider.opens_on(machine.system):
             try:
                 path = locate(provider, mode, machine, chosen.get(f"{provider.id}:{mode}"))
             except ToolFailed:

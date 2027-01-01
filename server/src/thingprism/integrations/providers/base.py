@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import enum
 import fnmatch
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, get_args
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
@@ -95,6 +96,8 @@ class ProviderOut(BaseModel):
     login_methods: list[LoginMethod]
     open_modes: list[OpenMode]
     unproven: dict[OpenMode, Reason] = Field(default_factory=dict)
+    proven_on: dict[OpenMode, list[str]] = Field(default_factory=dict)
+    """Of those in ``unproven``: the systems on which it may be opened all the same."""
     """Ways to open it that are not offered yet, and why."""
     needs_base_url: bool
     supports: list[str]
@@ -144,6 +147,8 @@ class Descriptor:
 
 
 System = Literal["macos", "windows", "linux"]
+TRY_DESKTOP = "THINGPRISM_TRY_DESKTOP"
+"""A variable with provider ids, for whoever tries a desktop app for real before it is switched on for all."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -278,6 +283,10 @@ class DesktopProgram:
     unproven: str = ""
     """A reason code: built, but not yet tried with the real app. The interface shows the mode greyed out
     with this reason, and starting it is refused. Removing this line switches it on."""
+    proven_on: frozenset[System] = frozenset()
+    """Where it was tried with the real app, while ``unproven`` stands for the other systems."""
+    sign_in_hint: str = ""
+    """A reason code: how to sign in in a new window, where that takes more than being told to."""
 
 
 # ------------------------------------------------------------------ an account's directory
@@ -845,11 +854,23 @@ class Provider:
         return self.descriptor.id
 
     @property
+    def desktop_on(self) -> frozenset[System]:
+        """The systems on which its desktop app may be opened."""
+        if self.desktop is None:
+            return frozenset()
+        if not self.desktop.unproven or self.id in os.environ.get(TRY_DESKTOP, "").split(","):
+            return frozenset(get_args(System))
+        return self.desktop.proven_on
+
+    def opens_on(self, system: System) -> tuple[OpenMode, ...]:
+        return tuple(m for m in self.open_modes if m is not OpenMode.DESKTOP or system in self.desktop_on)
+
+    @property
     def open_modes(self) -> tuple[OpenMode, ...]:
         if self.launch is None:
             return ()
         modes: list[OpenMode] = []
-        if self.desktop is not None and not self.desktop.unproven:
+        if self.desktop is not None and self.desktop_on:
             modes.append(OpenMode.DESKTOP)
         if self.cli is not None:
             modes.append(OpenMode.CLI)
@@ -894,6 +915,9 @@ class Provider:
             personal_only=d.personal_only,
             login_methods=list(d.login_methods),
             open_modes=list(self.open_modes),
+            proven_on={OpenMode.DESKTOP: sorted(self.desktop_on)}
+            if self.desktop is not None and self.desktop.unproven and self.desktop_on
+            else {},
             unproven={OpenMode.DESKTOP: reason(self.desktop.unproven)}
             if self.launch is not None and self.desktop is not None and self.desktop.unproven
             else {},

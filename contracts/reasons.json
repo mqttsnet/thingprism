@@ -385,6 +385,10 @@
     "params": [],
     "text": "这台电脑上还不能检查环境"
   },
+  "claude_desktop_sign_in": {
+    "params": [],
+    "text": "请在打开的窗口里用邮箱登录，选「用验证码登录」。不要点邮件里的链接，它可能打开另一个窗口"
+  },
   "claude_desktop_unproven": {
     "params": [],
     "text": "Claude 桌面版多开已经做好，还在等真机实测，测过就会打开"
@@ -631,6 +635,12 @@
   "default_not_possible": {
     "params": [],
     "text": "只有工作用的账号可以设为默认"
+  },
+  "desktop_data_ignored": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 没有用给它准备的数据文件夹，可能是官方改了启动方式。为了不开错账号，已经把它关掉"
   },
   "device.tool_install": {
     "params": [
@@ -1237,6 +1247,10 @@
   "hint/deepseek_dsh_desktop_unproven": {
     "params": [],
     "text": "现在先用命令行打开"
+  },
+  "hint/desktop_data_ignored": {
+    "params": [],
+    "text": "先用命令行打开，等 ThingPrism 更新"
   },
   "hint/device_code_off": {
     "params": [],
@@ -3032,6 +3046,14 @@
     ],
     "text": "管理员没有开启 {provider} 登录"
   },
+  "offer_no_https": {
+    "params": [],
+    "text": "链接里的地址不能用，要完整的 https:// 地址"
+  },
+  "offer_not_public": {
+    "params": [],
+    "text": "链接里的地址在内网，网页不能添加这样的地址。确实要用的话，请自己在「添加账号」里填"
+  },
   "opencode_desktop_unproven": {
     "params": [],
     "text": "官方没有说明 OpenCode 桌面版怎么按账号分开，还没有测过"
@@ -4512,6 +4534,12 @@
     "params": [],
     "text": "名字里只能用字母、数字、点、横线和下划线"
   },
+  "toolkit_changed_here": {
+    "params": [
+      "count"
+    ],
+    "text": "你改过其中 {count} 个文件，更新会换掉它们"
+  },
   "toolkit_edit_wrong": {
     "params": [],
     "text": "改动后的配置和预期不一样，已放弃，原文件没有变"
@@ -4549,6 +4577,10 @@
       "count"
     ],
     "text": "这里有 {count} 个，请选一个"
+  },
+  "toolkit_maybe_changed": {
+    "params": [],
+    "text": "看不出你有没有改过它，更新会换掉现在的文件"
   },
   "toolkit_name_taken": {
     "params": [],

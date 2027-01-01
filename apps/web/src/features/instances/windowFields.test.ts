@@ -86,6 +86,12 @@ describe('ways to open a tool', () => {
     expect(openModes(undefined)).toEqual([])
   })
 
+  it('offers one on the systems where it was tried', () => {
+    const provider = { id: 'claude', open_modes: ['desktop', 'cli'], unproven: { desktop: { code: 'x', text: 'x' } }, proven_on: { desktop: ['macos'] } } as unknown as Provider
+    const usable = (os: string) => openModes(provider, { tools: [], os }).find((m) => m.mode === 'desktop')?.usable
+    expect([usable('macOS 27.3'), usable('Windows 11'), openModes(provider)[0]?.mode]).toEqual([true, false, 'cli'])
+  })
+
   it('begins with the one the computer has', () => {
     const provider = { id: 'codex', open_modes: ['desktop', 'cli'], unproven: {} } as unknown as Provider
     const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null, active_managed: false, takes_service: true })
