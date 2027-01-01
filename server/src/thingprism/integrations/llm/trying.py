@@ -32,6 +32,8 @@ Fix = Literal["address", "key", "model", "format", "proxy"]
 
 PATIENCE = 45.0
 """Seconds for one question. Somebody is waiting."""
+GRACE = 8.0
+"""Seconds for the other formats, once one of them has done everything."""
 
 register_reasons(
     {
@@ -50,7 +52,7 @@ register_reasons(
         "try_model_unknown": "服务商没有叫「{model}」的模型",
         "try_other_format": "接口协议选错了，它用的是 {right}",
         "try_no_tools": "能聊天，但「{model}」不会用工具",
-        "try_format_fails": "「{model}」用 {right} 正常，用 {wrong} 会出错",
+        "try_format_fails": "「{model}」用 {right} 正常，这次用 {wrong} 出错了",
         "try_format_no_tools": "「{model}」用 {right} 正常，用 {wrong} 时不会用工具",
         "try_other_purpose": "「{model}」不是用来聊天的，这里测不了",
         "try_not_accepted": "服务商不接受这样的问题",
@@ -75,7 +77,10 @@ register_hints(
         "try_model_unknown": ("在上面换一个模型再测", None),
         "try_other_format": ("改过来就能用", None),
         "try_no_tools": ("聊天可以接着用。写代码的工具要换一个模型", None),
-        "try_format_fails": ("经过网关时会自动换成能用的。直接用这个 Key 的工具，换一个模型", None),
+        "try_format_fails": (
+            "经过网关时会自动换成能用的。再测还是这样的话，直接用这个 Key 的工具要换一个模型",
+            None,
+        ),
         "try_format_no_tools": ("聊天可以接着用。写代码的工具要是用这种格式，换一个模型", None),
         "try_other_purpose": ("在要用它的应用里试，比如画图、语音", None),
         "try_not_accepted": ("换一个模型再测", None),
@@ -231,8 +236,30 @@ async def _ask_around(
             return exc
 
     async def each(protocols: Sequence[Protocol]) -> dict[Protocol, _Heard | UpstreamFailure]:
-        """All at the same moment: somebody is waiting."""
-        heard = dict(zip(protocols, await asyncio.gather(*map(one, protocols)), strict=True))
+        """All at the same moment: somebody is waiting. When one does everything, the others are not waited
+        for much longer, and nothing is said of those that have not answered by then."""
+        tasks: dict[Protocol, asyncio.Task[_Heard | UpstreamFailure]] = {
+            protocol: asyncio.create_task(one(protocol)) for protocol in protocols
+        }
+        waiting, until = set(tasks.values()), None
+        try:
+            while waiting:
+                left = None if until is None else max(until - time.monotonic(), 0.0)
+                ready, waiting = await asyncio.wait(
+                    waiting, timeout=left, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not ready:
+                    break
+                results = [task.result() for task in ready]
+                if until is None and any(isinstance(r, _Heard) and r.uses_tools for r in results):
+                    until = time.monotonic() + GRACE
+        finally:
+            for task in tasks.values():
+                task.cancel()
+            await asyncio.gather(*tasks.values(), return_exceptions=True)
+        heard: dict[Protocol, _Heard | UpstreamFailure] = {
+            protocol: task.result() for protocol, task in tasks.items() if not task.cancelled()
+        }
         for protocol, found in heard.items():
             if len(protocols) > 1 and isinstance(found, UpstreamFailure) and found.kind in _NOT_ALONE:
                 heard[protocol] = again = await one(protocol)  # some take one question at a time

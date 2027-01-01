@@ -102,7 +102,10 @@ watch(
     smallModel.value = props.activeSmallModel ?? ''
     target.value = firstUsable(options.value)
   },
+  { immediate: true }, // another page shows it only once it is wanted
 )
+/** The pools may come after the sheet. */
+watch(options, (now) => open.value && !now.some((o) => o.value === target.value) && (target.value = firstUsable(now)))
 
 async function submit() {
   if (!props.provider || !complete.value || busy.value) return

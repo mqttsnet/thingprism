@@ -63,6 +63,7 @@ export default defineMessages({
       otherApp: '其他应用',
       addText: '把下面这段加进它的设置文件',
       addTo: '把下面这段加进 {file}',
+      keyFirst: '先生成一把密钥，再把给你的那段设置加进去',
       setUp: {
         do: '帮我设置好',
         hint: '直接改好这台电脑上 {tool} 的设置，先备份，随时能还原',
@@ -251,6 +252,7 @@ export default defineMessages({
       otherApp: 'Another app',
       addText: 'Add this to its settings file',
       addTo: 'Add this to {file}',
+      keyFirst: 'Make a key first. You get a piece of text for its settings with it',
       setUp: {
         do: 'Set it up for me',
         hint: 'Changes the settings of {tool} on this computer. They are backed up first and can be put back any time',

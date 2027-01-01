@@ -1740,7 +1740,7 @@
   },
   "hint/try_format_fails": {
     "params": [],
-    "text": "经过网关时会自动换成能用的。直接用这个 Key 的工具，换一个模型"
+    "text": "经过网关时会自动换成能用的。再测还是这样的话，直接用这个 Key 的工具要换一个模型"
   },
   "hint/try_format_no_tools": {
     "params": [],
@@ -4800,7 +4800,7 @@
       "right",
       "wrong"
     ],
-    "text": "「{model}」用 {right} 正常，用 {wrong} 会出错"
+    "text": "「{model}」用 {right} 正常，这次用 {wrong} 出错了"
   },
   "try_format_no_tools": {
     "params": [

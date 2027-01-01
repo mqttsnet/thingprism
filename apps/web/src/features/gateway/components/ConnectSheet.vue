@@ -74,6 +74,7 @@ const description = computed(() => {
   const to = client.value
   if (nothing.value || (to && !steps.value)) return undefined
   if (!to) return t('gateway.connectHint')
+  if (to.config && !created.value) return t('gateway.keyFirst')
   return to.file ? t('gateway.addTo', { file: to.file }) : t(to.config ? 'gateway.addText' : 'gateway.fillIn')
 })
 

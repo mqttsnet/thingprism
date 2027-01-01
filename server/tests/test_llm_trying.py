@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -299,6 +300,15 @@ def test_all_formats_are_asked_at_the_same_moment() -> None:
 
     assert says(asyncio.run(run())) == (None, None) and most == 3
     assert heard.count("question") == 6 and heard.count("answers") == 1 and heard.index("answers") <= 3
+
+
+def test_what_works_is_told_without_waiting_for_the_slowest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trying, "GRACE", 0.05)
+    started = time.monotonic()
+    silent = Script([30.0])
+    answers: Answers = {"models": LIST, "chat": calls("chat"), "responses": silent, "messages": silent}
+    found, _, _ = tried(answers, speaks="auto")
+    assert says(found) == (None, None) and time.monotonic() - started < 5, "of the others nothing is known"
 
 
 def test_one_question_at_a_time_is_no_fault_of_the_key() -> None:
