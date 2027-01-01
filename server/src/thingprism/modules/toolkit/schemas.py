@@ -58,6 +58,30 @@ class ToolkitItemOut(BaseModel):
     """It is on this computer. Otherwise it is the workspace's, and switching it on puts it there."""
 
 
+class ToolkitUpdate(BaseModel):
+    """What an update has changed in a skill, by the names of its files."""
+
+    version_before: str | None
+    version: str | None
+    at: datetime
+    added: list[str]
+    changed: list[str]
+    removed: list[str]
+    scripts: list[str]
+    """Of those added: what can run."""
+    backup: str | None
+    """Where the files from before are, on the computer."""
+
+
+class ToolkitRenewed(ToolkitItemOut):
+    last_update: ToolkitUpdate | None
+
+
+class ToolkitRenewIn(BaseModel):
+    replace: bool = False
+    """Also what somebody has changed since. It stays in the backups."""
+
+
 class ToolkitItemDetail(ToolkitItemOut):
     transport: Literal["remote", "local", "builtin"] | None
     address: str | None
@@ -67,6 +91,7 @@ class ToolkitItemDetail(ToolkitItemOut):
     content: str | None
     files: list[str]
     script_files: list[str]
+    last_update: ToolkitUpdate | None
 
 
 class ToolkitCheckIn(BaseModel):

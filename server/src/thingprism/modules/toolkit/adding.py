@@ -12,7 +12,7 @@ from thingprism.core.errors import AppError, Conflict
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.registry import registry
-from thingprism.integrations.toolkit import github
+from thingprism.integrations.toolkit import github, skills
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.mcp_paste import Pasted, read_paste
 from thingprism.integrations.toolkit.servers import NAME, Server
@@ -232,7 +232,13 @@ def _new_skill(
     name = _skill_name(data.name or found[0].name)
     row = _new(ctx, device_id, data, name, "github")
     _check_free(session, ctx, row)
-    row.origin = {"repo": place.repo, "path": found[0].path, "ref": place.ref, "commit": repository.commit}
+    row.origin = {
+        "repo": place.repo,
+        "path": found[0].path,
+        "ref": place.ref,
+        "commit": repository.commit,
+        "installed": skills.fingerprints(files),
+    }
     row.version = found[0].version or repository.commit[:7]
     row.description = found[0].description
     if data.share:
