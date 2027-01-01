@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { usePreferences } from '@/app/preferences'
 import { useAccounts } from '@/features/accounts/api'
 import { leftText } from '@/features/accounts/quota'
-import { useVendors } from '@/features/accounts/vendors'
+import { modeText, useVendors } from '@/features/accounts/vendors'
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
 import { usePools } from '@/features/pools/api'
@@ -156,7 +156,7 @@ async function save() {
       <Segmented
         v-model="mode"
         :label="t('windows.openWith')"
-        :options="modes.map((m) => ({ value: m.mode, label: t(`windows.mode.${m.mode}`), disabled: !m.usable }))"
+        :options="modes.map((m) => ({ value: m.mode, label: modeText(provider, m.mode), disabled: !m.usable }))"
       />
     </SettingRow>
     <p v-if="unproven" class="tp-sub tp-warn">{{ reasonText(unproven) }}</p>

@@ -6,14 +6,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import func, select
 
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason
-from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
-from thingprism.modules.accounts import service
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow, Resets
+from thingprism.modules.accounts import resetting, service
 from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.accounts.models import Account, QuotaState
-from thingprism.modules.accounts.quota import next_reading
+from thingprism.modules.accounts.quota import next_reading, resets_left
+from thingprism.modules.notifications.models import Notification
 
 from .hub import KEY_PROVIDER, TOOL, Hub
 
@@ -53,6 +55,99 @@ def test_a_failed_reading_keeps_the_numbers_and_says_why(hub: Hub) -> None:
     assert out["error"]["params"] == {"tool": "X"}
     read(hub, account, 60)
     assert shown(hub, account)["error"] is None
+
+
+def test_the_workspace_is_noted_with_the_first_reading_and_then_has_to_stay(hub: Hub) -> None:
+    """Accounts from before 0.2.0 have the address alone. Nobody is told that it is another account."""
+    account = hub.account(identity_key="p1", email="a@example.com")
+    read(hub, account, 62)
+    assert hub.row(account).identity_key == "p1"
+    read(hub, account, 60, workspace="w1")
+    assert (hub.row(account).identity_key, hub.row(account).status) == ("p1.w1", "ok")
+    read(hub, account, 58)  # an older version again
+    read(hub, account, 57, workspace="w1")
+    assert hub.row(account).status == "ok"
+    read(hub, account, 99, workspace="w2")
+    row, out = hub.row(account), shown(hub, account)
+    assert (row.status, row.identity_key) == ("needs_login", "p1.w1")
+    assert row.status_reason is not None and row.status_reason.code == "other_workspace"
+    assert out["windows"][0]["remaining"] == 57, "those are the numbers of another quota"
+    nobody = hub.account("无名", identity_key=None)
+    read(hub, nobody, 50, workspace="w1")
+    assert (hub.row(nobody).identity_key, hub.row(nobody).status) == (None, "ok")
+
+
+def resets(count: int, *days: float) -> Resets:
+    return Resets(count=count, until=[utcnow() + timedelta(days=d) for d in days])
+
+
+def test_resets_are_shown_as_long_as_they_last(hub: Hub) -> None:
+    account = hub.account()
+    read(hub, account, 62)
+    assert shown(hub, account)["resets"] is None
+    read(hub, account, 62, resets=resets(0))
+    assert shown(hub, account)["resets"] is None, "none is not worth a line"
+    read(hub, account, 62, resets=resets(2))
+    assert shown(hub, account)["resets"] == {"count": 2, "until": None}
+    both = resets(3, 20, 4)
+    read(hub, account, 62, resets=both)
+    assert shown(hub, account)["resets"]["count"] == 3
+    assert datetime.fromisoformat(shown(hub, account)["resets"]["until"]) == both.until[1]
+    read(hub, account, error=reason("tool_timeout", tool="X"))
+    assert shown(hub, account)["resets"]["count"] == 3, "like the numbers, it stays when a reading fails"
+    with hub.session() as session:
+        state = session.get_one(QuotaState, account)
+        later = resets_left(state, utcnow() + timedelta(days=5))
+        assert later is not None and (later.count, later.until) == (2, both.until[0])
+        state.resets = resets(1, -1).model_dump(mode="json")
+    assert shown(hub, account)["resets"] is None, "it has lapsed since"
+
+
+def test_resets_are_nothing_a_pool_counts(hub: Hub) -> None:
+    empty, other = hub.account("甲"), hub.account("乙")
+    read(hub, empty, 0, resets=resets(2, 5))
+    read(hub, other, 3)
+    made = hub.call(
+        "POST",
+        "/pools",
+        status=201,
+        json={"name": "x", "provider": TOOL, "account_ids": [str(empty), str(other)]},
+    )
+    assert made["next_account_id"] == str(other)
+    read(hub, other, 0)
+    [pool] = hub.call("GET", "/pools")
+    assert (pool["next_account_id"], pool["next_reason"]["code"], pool["remaining"]) == (
+        None,
+        "all_used_up",
+        0,
+    )
+
+
+def test_a_reset_that_is_about_to_lapse_is_said_twice_and_then_forgotten(hub: Hub) -> None:
+    account = hub.account("公司")
+    until = utcnow() + timedelta(days=10)
+    read(hub, account, 62, resets=Resets(count=1, until=[until]))
+
+    def told(before: timedelta) -> list[str]:
+        with hub.session() as session:
+            for _ in range(2):
+                resetting.tell(session, until - before)
+            rows = session.scalars(
+                select(Notification).where(Notification.ref_id == account, Notification.settled_at.is_(None))
+            ).all()
+            assert all(r.card is not None and r.card.line.code == "line_reset_lapses" for r in rows)
+            return [r.title_reason.code for r in rows if r.title_reason is not None]
+
+    assert told(timedelta(days=4)) == []
+    assert told(timedelta(days=3)) == told(timedelta(days=2)) == ["note_reset_lapses"]
+    assert told(timedelta(hours=20)) == told(timedelta(hours=1)) == ["note_reset_last_day"]
+    assert told(timedelta(0)) == [], "it has lapsed"
+    with hub.session() as session:
+        assert session.scalar(select(func.count()).select_from(Notification)) == 2
+    assert told(timedelta(hours=5)) == ["note_reset_last_day"]
+    for _ in range(2):  # used: the number jumps up, and is read once more before it is believed
+        read(hub, account, 100)
+    assert told(timedelta(hours=5)) == []
 
 
 def test_old_numbers_are_marked_and_so_are_windows_that_have_reset(hub: Hub) -> None:

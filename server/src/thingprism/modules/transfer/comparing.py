@@ -1,7 +1,7 @@
 """What is in a file, what is here already, and what a website would see of the accounts here."""
 
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from typing import Literal
@@ -13,6 +13,7 @@ from thingprism.core.db import utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.proxies import ProxyEndpoint, is_local
 from thingprism.integrations.proxies.device import CheckResult
@@ -53,9 +54,12 @@ def accounts_here(
     for row in rows:
         first.setdefault(row.identity_id, row)
     keys = {row.id: _key_of(session, box, row) for row in rows if row.secret_sealed is not None}
+    crowded = who.crowded(
+        [*(r.identity_key for r in rows), *(n.identity_key for a in incoming for n in a.logins)]
+    )
     found: dict[str, accounts.Account] = {}
     for account in incoming:
-        same = next((r for login in account.logins for r in rows if _same(login, r, keys)), None)
+        same = next((r for login in account.logins for r in rows if _same(login, r, keys, crowded)), None)
         if same is not None:
             found[account.key] = first[same.identity_id]
     return found
@@ -68,13 +72,15 @@ def _key_of(session: Session, box: SecretBox, row: accounts.Account) -> str | No
         return None
 
 
-def _same(login: Login, row: accounts.Account, keys: Mapping[uuid.UUID, str | None]) -> bool:
+def _same(
+    login: Login, row: accounts.Account, keys: Mapping[uuid.UUID, str | None], crowded: Collection[str]
+) -> bool:
     if login.provider != row.provider:
         return False
     if login.api_key is not None or row.id in keys:
         return login.api_key is not None and login.api_key == keys.get(row.id)
     if login.identity_key and row.identity_key:
-        return login.identity_key == row.identity_key
+        return who.same(login.identity_key, row.identity_key, crowded)
     return bool(login.email and row.email and login.email.lower() == row.email.lower())
 
 

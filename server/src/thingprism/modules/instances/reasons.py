@@ -66,6 +66,7 @@ FIXES: dict[str, Fix] = {
     "sign_in_missing": "sign_in",
     "sign_in_needed": "sign_in",
     "wrong_account": "sign_in",
+    "wrong_workspace": "sign_in",
     "account_elsewhere": "sign_in",
     "relay_not_started": "proxy",
     "relay_ended": "proxy",

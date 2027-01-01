@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from thingprism.core import live
 from thingprism.core.live_rows import follow, follow_with
 
-from .models import Account, Cooldown, QuotaState, SignIn
+from .models import Account, Cooldown, QuotaState, ResetUse, SignIn
 from .schemas import AccountQuota
 
 READ = "accounts.read"
@@ -25,7 +25,7 @@ follow(
 follow(SignIn, "sign_ins", permission="accounts.use", user_id=lambda row: row.started_by)
 
 
-def _resting(session: Session, row: Cooldown) -> None:
+def _resting(session: Session, row: Cooldown | ResetUse) -> None:
     account = session.get(Account, row.account_id)
     if account is not None:  # else it is being deleted, which is told above
         live.changed(
@@ -41,4 +41,5 @@ def _quota(session: Session, row: QuotaState) -> None:
 
 
 follow_with(Cooldown, _resting, quiet={"streak", "kind"})
+follow_with(ResetUse, _resting)
 follow_with(QuotaState, _quota, quiet={"asked_at", "next_at", "attempts", "confirm"})

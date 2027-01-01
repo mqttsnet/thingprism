@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { calledSo, groupVendors, ignoresProxy, isAdded, ownVendor, toolIcon, type Provider } from './vendors'
+import { calledSo, groupVendors, ignoresProxy, isAdded, modeText, openedText, ownVendor, toolIcon, type Provider } from './vendors'
 
 const vendors = new Map([
   ['openai', { icon: 'openai' }],
@@ -53,5 +53,16 @@ describe('looking for an AI', () => {
 
   it('says of a tool whether it keeps to a proxy, and nothing of a website', () => {
     expect([ignoresProxy(provider({ supports: [] })), ignoresProxy(provider({})), ignoresProxy(provider({ kind: 'web', supports: [] })), ignoresProxy(undefined)]).toEqual([true, false, false, false])
+  })
+})
+
+describe('what a tool is called when it opens as an app', () => {
+  const tool = { name: 'Tool', desktop_name: '' }
+  const renamed = { name: 'Tool', desktop_name: 'Other App' }
+
+  it('goes by the name of the app where that is another one', () => {
+    expect([openedText(tool, 'cli'), openedText(tool, 'desktop')]).toEqual(['Tool · 命令行', 'Tool · 桌面版'])
+    expect([openedText(renamed, 'cli'), openedText(renamed, 'desktop')]).toEqual(['Tool · 命令行', 'Other App 桌面版（Tool）'])
+    expect([modeText(renamed, 'desktop'), modeText(renamed, 'cli'), modeText(undefined, 'desktop')]).toEqual(['Other App 桌面版', '命令行', '桌面版'])
   })
 })

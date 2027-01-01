@@ -89,6 +89,16 @@ export function calledSo(vendor: VendorInfo, words: string): boolean {
   return names.some((name) => name.toLowerCase().includes(wanted))
 }
 
+type Named = Pick<Provider, 'name' | 'desktop_name'>
+/** How a tool is opened. A desktop app that is not called like its tool goes by its own name: 「ChatGPT 桌面版」. */
+export const modeText = (provider: Named | undefined, mode: string): string =>
+  mode === 'desktop' && provider?.desktop_name ? t('windows.app', { app: provider.desktop_name }) : t(`windows.mode.${mode}`)
+/** The tool and how it is opened: 「Codex · 命令行」, 「ChatGPT 桌面版（Codex）」. */
+export const openedText = (provider: Named, mode: string): string =>
+  mode === 'desktop' && provider.desktop_name
+    ? t('windows.appOf', { app: provider.desktop_name, tool: provider.name })
+    : `${provider.name} · ${modeText(provider, mode)}`
+
 /** A tool that connects directly whatever it is told, so an account with a proxy cannot be used with it. */
 export const ignoresProxy = (provider: Pick<Provider, 'kind' | 'supports'> | undefined) => provider?.kind === 'tool' && !provider.supports.includes('proxy')
 /** Said where a proxy is chosen, before a start is refused for it. */
@@ -119,6 +129,8 @@ export function useVendors() {
     providerById,
     /** A provider's name, or its id while the list is loading. */
     providerName: (id: string | null | undefined) => (id ? (providerById.value.get(id)?.name ?? id) : ''),
+    /** With which tool a window works, and how that is opened. */
+    openedWith: (id: string, mode: string) => openedText(providerById.value.get(id) ?? { name: id, desktop_name: '' }, mode),
     providerIcon: (id: string | null | undefined) => {
       const provider = id ? providerById.value.get(id) : undefined
       return provider && toolIcon(provider, byId.value)

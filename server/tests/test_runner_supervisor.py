@@ -1,5 +1,6 @@
 """Windows of official tools: starting, switching, stopping, finding them again. With fake tools."""
 
+import json
 import os
 import signal
 import threading
@@ -64,6 +65,39 @@ def test_a_start_uses_the_accounts_own_directory_and_a_clean_environment(
     # What described the environment is gone, and never was readable by others.
     left = [p.name for p in computer.profiles.run.iterdir() if p.suffix == ".sh"]
     assert left == []
+
+
+@pytest.mark.parametrize(
+    ("version", "typed", "expected"),
+    [
+        ("codex-cli 0.180.0", "", True),
+        ("codex-cli 0.156.0", "--flag", True),
+        ("codex-cli 0.155.1", "", False),
+        ("codex-cli 0.98.0", "", False),
+        ("codex-cli 1.0.0-alpha.2", "", True),
+        ("codex-cli", "", False),
+        ("codex-cli 0.180.0", "--no-daemon", False),
+        ("codex-cli 0.180.0", "--remote=ws://x", False),
+    ],
+)
+@pytest.mark.parametrize("existing", [True, False])
+def test_codex_does_its_work_in_the_window_itself(
+    computer: Computer, version: str, typed: str, expected: bool, existing: bool
+) -> None:
+    """Else it hands the work to a program in the background, which goes out through the proxy of whoever
+    started that first. Older ones refuse the argument, and every one refuses it twice."""
+    account = signed_in(computer, "codex")
+    if existing:
+        home = computer.home / ".codex"
+        home.mkdir(exist_ok=True)
+        (home / "auth.json").write_bytes((computer.homes(account).used / "auth.json").read_bytes())
+        account = computer.account("codex", existing=True, email="a@example.com")
+    computer.tools.set(version=version)
+    computer.supervisor.start(computer.spec(account, args=typed))
+    wait_until(lambda: computer.tools.started)
+    argv = computer.tools.started[-1]["argv"]
+    assert argv.count("--no-daemon") == (1 if expected or typed == "--no-daemon" else 0)
+    assert ("-c" in argv) is not existing
 
 
 @pytest.mark.parametrize("tool", TOOLS)
@@ -221,6 +255,65 @@ def test_somebody_else_signed_in_is_noticed(computer: Computer) -> None:
     computer.sign_in(account, "someone@example.com")
     assert failure(lambda: computer.supervisor.start(spec)) == "wrong_account"
     assert len(computer.tools.started) == 1
+
+
+def workspace(number: int, name: str | None = None, kind: str = "workspace") -> dict[str, str | None]:
+    return {"id": f"workspace-{number}", "name": name, "kind": kind}
+
+
+def test_another_workspace_of_the_same_address_is_another_account(computer: Computer) -> None:
+    computer.tools.set(workspace=workspace(1, "公司"))
+    account = signed_in(computer, "codex")
+    spec = computer.spec(account)
+    computer.supervisor.start(spec)
+    computer.supervisor.stop(spec.instance_id)
+    # A version that does not tell is no other workspace, and neither is the one that tells again.
+    for silent in (True, False):
+        computer.tools.set(no_workspaces=silent)
+        computer.supervisor.start(spec)
+        computer.supervisor.stop(spec.instance_id)
+    opened = len(computer.tools.started)
+    computer.tools.set(workspace=workspace(2, "另一家"))
+    computer.sign_in(account, "a@example.com")
+    assert failure(lambda: computer.supervisor.start(spec)) == "wrong_workspace"
+    assert len(computer.tools.started) == opened
+
+
+def test_a_sign_in_from_before_the_workspace_was_told_is_completed_quietly(computer: Computer) -> None:
+    computer.tools.set(workspace=workspace(1), no_workspaces=True)
+    account = signed_in(computer, "codex")
+    spec = computer.spec(account)
+    computer.supervisor.start(spec)
+    computer.supervisor.stop(spec.instance_id)
+    home = computer.homes(account).used
+    before = computer.profiles.known_identity(home)
+    assert before is not None and before.key is not None and "." not in before.key
+    computer.tools.set(no_workspaces=False)
+    computer.supervisor.start(spec)
+    computer.supervisor.stop(spec.instance_id)
+    after = computer.profiles.known_identity(home)
+    assert after is not None and after.key is not None and after.key.startswith(f"{before.key}.")
+    computer.tools.set(workspace=workspace(2))
+    computer.sign_in(account, "a@example.com")
+    assert failure(lambda: computer.supervisor.start(spec)) == "wrong_workspace"
+
+
+def test_the_sign_in_of_the_computer_itself_is_looked_at_as_well(computer: Computer) -> None:
+    computer.tools.set(workspace=workspace(1))
+    key = computer.sign_in(computer.account("codex"), "a@example.com").identity
+    assert key is not None
+    home = computer.home / ".codex"
+    home.mkdir(exist_ok=True)
+    for number, expected in ((1, None), (2, "wrong_workspace")):
+        auth = {"email": "a@example.com", "workspace": workspace(number)}
+        (home / "auth.json").write_text(json.dumps(auth))
+        account = computer.account("codex", existing=True, email="a@example.com", identity=key.key)
+        spec = computer.spec(account)
+        if expected:
+            assert failure(lambda spec=spec: computer.supervisor.start(spec)) == expected
+        else:
+            computer.supervisor.start(spec)
+            computer.supervisor.stop(spec.instance_id)
 
 
 def test_one_conversation_is_open_once(computer: Computer) -> None:

@@ -8,7 +8,7 @@ import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import KeyValue from '@/shared/ui/KeyValue.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import { useAccountModels, type Account } from '../../api'
+import { useAccountModels, useAccounts, type Account } from '../../api'
 import { colorName, useAccountColors } from '../../colors'
 import { enumOptionsOf } from '../../signInForm'
 import { accountHint } from '../../state'
@@ -22,6 +22,7 @@ const props = defineProps<{ account: Account; now: Date; editable: boolean }>()
 const actions = useAccountActions()
 const preferences = usePreferences()
 const hex = useAccountColors()
+const { shared } = useAccounts()
 const { providerById } = useVendors()
 const editingEndpoint = ref(false)
 
@@ -66,6 +67,7 @@ const protocolLabel = computed(() => {
       <KeyValue v-if="accountHint(account, true)" :name="t(account.email ? 'accounts.drawer.email' : 'accounts.drawer.key')">
         {{ accountHint(account, preferences.hideEmails) }}
       </KeyValue>
+      <KeyValue v-if="account.vendor_workspace && shared.has(account.id)" :name="t('accounts.drawer.vendorWorkspace')">{{ account.vendor_workspace }}</KeyValue>
       <KeyValue v-if="account.kind === 'api' || account.base_url" :name="t('accounts.drawer.address')">
         {{ account.base_url || t('accounts.drawer.officialAddress') }}
         <template v-if="editable && account.kind === 'api'" #action>

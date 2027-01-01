@@ -72,6 +72,8 @@ class Login(BaseModel):
     plan: str | None = Field(default=None, max_length=40)
     expires_on: date | None = None
     identity_key: str | None = Field(default=None, max_length=64)
+    workspace: str | None = Field(default=None, max_length=120)
+    """What the vendor calls the workspace it is for. Not in files from before 0.2.0."""
     api_key: str | None = Field(default=None, max_length=1000, repr=False)
     base_url: str | None = Field(default=None, max_length=2048)
     share: Share = Field(default_factory=Share)
