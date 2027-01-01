@@ -2,12 +2,15 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { mainWindows, metered, resetText, windowLabel, windowValue } from '@/features/accounts/quota'
-import { meterColor, type StateContext } from '@/features/accounts/state'
+import { expectedRemaining, mainWindows, metered, windowLabel, windowValue } from '@/features/accounts/quota'
+import type { StateContext } from '@/features/accounts/state'
 import { useVendors } from '@/features/accounts/vendors'
 import { useWorkspaceId } from '@/shared/api/workspace'
+import { tintOf } from '@/shared/icons/tints'
 import { t } from '@/shared/i18n/text'
-import Meter from '@/shared/ui/Meter.vue'
+import '@/shared/ui/card/card.css'
+import CardMeters from '@/shared/ui/card/blocks/CardMeters.vue'
+import type { CardBlockOf } from '@/shared/ui/card/types'
 import { RowOf } from '@/shared/ui/row'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -28,6 +31,20 @@ const limits = computed(() => {
   return mainWindows({ quota })
 })
 
+const tint = computed(() => tintOf(vendorIcon(props.entry.account.vendor_id)))
+const bars = computed<CardBlockOf<'meters'>>(() => ({
+  type: 'meters',
+  items: limits.value.map((limit) => ({
+    key: `${limit.kind}/${limit.scope}`,
+    label: windowLabel(props.entry.login.provider, limit, 'long'),
+    value: limit.remaining ?? null,
+    text: windowValue(limit),
+    until: limit.resets_at,
+    pace: expectedRemaining(limit, props.context.now),
+    low: props.context.lowPercent,
+  })),
+}))
+
 function change(windowId: string) {
   emit('done')
   form.switching = windowId
@@ -43,7 +60,7 @@ function details() {
 </script>
 
 <template>
-  <div class="card">
+  <div class="card tp-card-tinted" :style="{ '--tp-card-tint-light': tint.light, '--tp-card-tint-dark': tint.dark }">
     <div class="head">
       <Tile :icon="vendorIcon(entry.account.vendor_id)" />
       <span class="words">
@@ -51,18 +68,8 @@ function details() {
         <span class="tp-sub">{{ [vendorLabel(entry.account.vendor_id), entry.login.plan].filter(Boolean).join(' · ') }}</span>
       </span>
     </div>
-    <div v-for="limit in limits" :key="`${limit.kind}/${limit.scope}`" class="limit">
-      <span>{{ windowLabel(entry.login.provider, limit) }}</span>
-      <Meter
-        :value="limit.remaining"
-        :label="windowLabel(entry.login.provider, limit, 'long')"
-        :color="meterColor(entry.account, limit.remaining ?? null, context.lowPercent)"
-        :height="5"
-      />
-      <b class="tp-number">{{ windowValue(limit) }}</b>
-      <span class="tp-sub">{{ resetText(limit, context.now) }}</span>
-    </div>
-    <p v-if="!limits.length" class="tp-sub unknown">{{ t(metered({ kind: entry.account.kind, quota: entry.login.quota }) ? 'quota.metered' : 'quota.unknown') }}</p>
+    <CardMeters v-if="limits.length" :block="bars" :name="entry.account.name" />
+    <p v-else class="tp-sub unknown">{{ t(metered({ kind: entry.account.kind, quota: entry.login.quota }) ? 'quota.metered' : 'quota.unknown') }}</p>
     <hr />
     <div v-if="entry.chatView" class="window">
       <span class="words">
@@ -104,24 +111,6 @@ function details() {
   display: grid;
   flex: 1;
   min-width: 0;
-}
-
-.limit {
-  display: grid;
-  grid-template-columns: 40px minmax(40px, 1fr) 42px 88px;
-  gap: 8px;
-  align-items: center;
-  min-height: 26px;
-  font-size: 12.5px;
-}
-
-.limit b {
-  font-weight: 500;
-  text-align: right;
-}
-
-.limit .tp-sub {
-  text-align: right;
 }
 
 .window {

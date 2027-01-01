@@ -11,6 +11,7 @@ import { parsePinned, pinnedFirst } from '@/shared/lib/pinned'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
 import AsyncState from '@/shared/ui/AsyncState.vue'
+import CardGrid from '@/shared/ui/card/CardGrid.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import { FEW } from '@/shared/ui/listView'
 import PageHead from '@/shared/ui/PageHead.vue'
@@ -21,9 +22,9 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { usePoolApi, usePools } from '../api'
 import NewPoolSheet from '../components/NewPoolSheet.vue'
-import PoolCard from '../components/PoolCard.vue'
 import PoolDetails from '../components/PoolDetails.vue'
 import { poolSuggestions, type PoolSuggestion } from '../suggestions'
+import { usePoolCard } from '../usePoolCard'
 
 /** Accounts that stand in for each other: pick a pool at the left, see and change it at the right. */
 const { allowed } = useWorkspace()
@@ -41,6 +42,7 @@ const search = ref('')
 
 const list = computed(() => pools.data.value ?? [])
 const pinnedSet = computed(() => parsePinned(preferences.pinnedPools))
+const card = usePoolCard(() => pinnedSet.value)
 const suggestions = computed(() => poolSuggestions(accounts.data.value ?? [], providers.value))
 const shown = computed(() => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
@@ -98,7 +100,7 @@ async function createSuggested(suggestion: PoolSuggestion) {
         <SearchField v-if="list.length > FEW" v-model="search" :label="t('pools.search')" :placeholder="t('pools.searchHint')" class="pool-search" />
         <nav :aria-label="t('pools.title')" class="tp-scroll">
           <p v-if="!shown.length" class="tp-sub none">{{ t('pools.noMatch') }}</p>
-          <PoolCard v-for="pool in shown" :key="pool.id" :pool="pool" :current="pool.id === current?.id" :pinned="pinnedSet.has(pool.id)" @click="chosen = pool.id" />
+          <CardGrid v-else :items="shown" :card="card" :current="current?.id" opens @open="(pool) => (chosen = pool.id)" />
         </nav>
       </aside>
       <PoolDetails v-if="current" :key="current.id" :pool="current" :now="now" />

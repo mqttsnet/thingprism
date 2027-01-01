@@ -61,6 +61,16 @@ export function comesBackText(value: string | Date, now: Date): string {
   return toDate(value) < now ? momentText(value, now) : t('time.soon')
 }
 
+/** How long until then, down to the second in the last hour: for a text that is renewed. Null when it has passed. */
+export function countdownText(value: string | Date, now: Date): string | null {
+  const seconds = Math.round((toDate(value).getTime() - now.getTime()) / 1000)
+  if (!(seconds > 0)) return null
+  const [days, hours, minutes] = [Math.floor(seconds / 86_400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60]
+  if (days) return hours ? t('time.daysHours', { days, hours }) : t('time.days', { count: days })
+  if (hours) return minutes ? t('time.hoursMinutes', { hours, minutes }) : t('time.hours', { count: hours })
+  return t('time.minutesSeconds', { minutes, seconds: String(seconds % 60).padStart(2, '0') })
+}
+
 /** The same as a time of day, for words that stay as they are while time goes on: 「16:20」, 「明天 09:00」. */
 export function momentText(value: string | Date, now: Date): string {
   const days = calendarDays(value, now)
