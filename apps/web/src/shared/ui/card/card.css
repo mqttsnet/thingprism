@@ -322,7 +322,7 @@ button.tp-card-badge:hover {
   color: var(--tp-text);
 }
 
-/* The box to select it takes the place of the logo while it is wanted. */
+/* The box to select it takes the place of the logo while it is wanted: under the pointer, and once one is selected. */
 .tp-card-pick {
   position: absolute;
   left: 0;
@@ -337,7 +337,7 @@ button.tp-card-badge:hover {
   transition: opacity 0.14s;
 }
 
-.tp-card:hover .tp-card-pick,
+.tp-card-pick:hover,
 .tp-card-pick:focus-within,
 .picking .tp-card-pick {
   opacity: 1;
