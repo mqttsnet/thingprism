@@ -18,6 +18,10 @@ the savepoint it was told in, is rolled back. A page that asks at once therefore
 may have missed one is told so (``live.again``) and asks for everything once more. Nothing may depend on
 an event having been seen, and no event carries a secret or a word of a conversation.
 
+**From the first look on.** A page reads its lists and connects at the same time, and what changes in between
+would reach nobody. So every answer about a workspace says where the channel was before it was read
+(``PositionHeader``), and the page's first connection begins there.
+
 **Who hears it** is said with every event: the permission it takes, and where it applies the one person
 or the computer it is about.
 """
@@ -36,6 +40,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import event as db_events
 from sqlalchemy.orm import Session, SessionTransaction
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 KEEP_SECONDS = 120.0
 KEEP_MOST = 5000
@@ -292,6 +298,11 @@ class Channel:
         listener.again = False
         return news
 
+    def position(self) -> str:
+        """Where it is now: who listens ``after`` this hears everything that comes."""
+        with self._lock:
+            return f"{self._start}.{self._number}"
+
     def id_of(self, sent: Sent) -> str:
         return f"{self._start}.{sent.number}"
 
@@ -304,3 +315,34 @@ class Channel:
 
 
 channel = Channel()
+
+
+# ---------------------------------------------------------------- before the page listens
+
+POSITION_HEADER = "X-ThingPrism-Live"
+_ABOUT_WORKSPACES = "/api/workspaces"
+
+
+class PositionHeader:
+    """What a page reads says how far the channel was when it was asked for. Only to who may read it: the
+    number tells how much happens here."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "GET"
+            or not scope["path"].startswith(_ABOUT_WORKSPACES)
+        ):
+            await self.app(scope, receive, send)
+            return
+        before = channel.position()
+
+        async def send_with_position(message: Message) -> None:
+            if message["type"] == "http.response.start" and message["status"] == 200:
+                MutableHeaders(scope=message).append(POSITION_HEADER, before)
+            await send(message)
+
+        await self.app(scope, receive, send_with_position)

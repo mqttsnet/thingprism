@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session, sessionmaker
 
 from thingprism import __version__, backup
-from thingprism.core import health, logbuffer
+from thingprism.core import health, live, logbuffer
 from thingprism.core.config import Settings
 from thingprism.core.crypto import SecretBox
 from thingprism.core.db import create_db_engine, create_session_factory
@@ -254,6 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(health.VersionHeaderMiddleware)
+    app.add_middleware(live.PositionHeader)
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
     # and every response, errors included, carries the headers.
     app.add_middleware(ClientMiddleware)

@@ -3,6 +3,7 @@ import createClient, { type Middleware } from 'openapi-fetch'
 import { reasonText } from '../i18n/reasons'
 import { t } from '../i18n/text'
 import type { components, paths } from './generated/schema'
+import { positionMiddleware } from './livePosition'
 import { serverMiddleware } from './server'
 
 export type Schemas = components['schemas']
@@ -67,7 +68,7 @@ export function toApiError(status: number, body: unknown): ApiError {
 }
 
 export const api = createClient<paths>({ baseUrl: '/', credentials: 'same-origin' })
-api.use(csrfMiddleware, serverMiddleware)
+api.use(csrfMiddleware, serverMiddleware, positionMiddleware)
 
 /** Unwrap an openapi-fetch result: return data or throw ApiError. */
 export async function unwrap<T>(
