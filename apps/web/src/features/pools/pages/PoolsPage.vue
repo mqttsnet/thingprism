@@ -32,7 +32,7 @@ const canEdit = computed(() => allowed('pools.manage'))
 const pools = usePools()
 const poolApi = usePoolApi()
 const accounts = useAccounts()
-const { providers } = useVendors()
+const { providers, providerIcon } = useVendors()
 const now = useNow()
 const chosen = useQueryParam('id')
 const creating = ref(false)
@@ -54,7 +54,7 @@ const current = computed(() => shown.value.find((p) => p.id === chosen.value) ??
 
 const suggested = (suggestion: PoolSuggestion): CardModel => ({
   id: suggestion.key,
-  icon: suggestion.icon,
+  icon: providerIcon(suggestion.provider) ?? 'key',
   title: t('pools.defaultName', { tool: suggestion.providerName ?? 'API' }),
   sub: t('pools.quickMembers', { count: suggestion.count, use: t(`pools.use.${suggestion.use}`) }),
   actions: [{ icon: 'plus', label: t('pools.quickCreate'), kind: 'hot', loading: quickBusy.value === suggestion.key, press: () => void createSuggested(suggestion) }],

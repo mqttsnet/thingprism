@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { usePreferences } from '@/app/preferences'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
-import { leadWindow, windowValue } from '@/features/accounts/quota'
+import { leftText } from '@/features/accounts/quota'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
@@ -105,11 +105,11 @@ const workAccounts = computed(() =>
 /** Pools and accounts somebody can begin with at once. */
 const startable = computed<{ card: CardModel; start: () => void }[]>(() => [
   ...launchPools.value.map((pool) => ({
-    card: { id: pool.id, icon: providerIcon(pool.provider) ?? 'pool', title: pool.name, sub: pool.remaining !== null ? `${pool.remaining}%` : t('pools.poolSizeShort', { count: pool.members.length }) },
+    card: { id: pool.id, icon: providerIcon(pool.provider) ?? 'pool', title: pool.name, sub: pool.remaining !== null ? t('quota.left', { percent: pool.remaining }) : t('pools.poolSizeShort', { count: pool.members.length }) },
     start: () => void launchPool(pool),
   })),
   ...workAccounts.value.map((account) => ({
-    card: { id: account.id, icon: vendorIcon(account.vendor_id) ?? 'users', title: account.name, sub: windowValue(leadWindow(account)) },
+    card: { id: account.id, icon: vendorIcon(account.vendor_id) ?? 'users', title: account.name, sub: leftText(account) },
     start: () => void launchAccount(account),
   })),
 ])

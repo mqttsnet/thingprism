@@ -85,7 +85,7 @@ const RADIUS = 19.6
     </CardBlocks>
 
     <div v-if="model.state || actions.length || $slots.state || $slots.actions" class="tp-card-foot">
-      <div class="tp-card-state" :title="model.state?.title">
+      <div v-if="model.state || $slots.state" class="tp-card-state" :title="model.state?.title">
         <slot name="state">
           <template v-if="model.state">
             <i v-if="model.state.live" class="tp-card-live"><StatusDot :tone="model.state.tone" /></i>

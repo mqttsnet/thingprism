@@ -267,7 +267,7 @@
 
 .tp-card-badge {
   flex: none;
-  max-width: 9em;
+  max-width: 15em;
   overflow: hidden;
   padding: 1px 7px;
   border-radius: 999px;
@@ -734,4 +734,13 @@ button.tp-card-badge:hover {
   align-items: center;
   gap: 2px;
   margin-right: -4px;
+}
+
+/* With nothing beside them there is room for more than one line of buttons. */
+.tp-card-actions:only-child {
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  min-width: 0;
 }

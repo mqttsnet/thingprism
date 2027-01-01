@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest'
 const KNOWN = new Set([
   'app/auth/AuthLayout.vue', // the page around signing in
   'features/board/surface/BoardCard.vue', // the floating board: sizes and glass of its own, as the system's widgets have
-  'features/devices/components/DeviceToolsSection.vue', // rows with their own controls in the drawer of a computer
 ])
 
 const files = import.meta.glob<string>(['../../../{app,features,providers}/**/*.{vue,ts,css}', '!../../../**/*.test.ts'], { eager: true, query: '?raw', import: 'default' })
