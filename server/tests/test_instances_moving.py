@@ -42,8 +42,17 @@ def talked(world: World, tool: str, account: str) -> dict[str, Any]:
             out.write(json.dumps({"type": "note", "words": WORDS}, ensure_ascii=False) + "\n")
     world.keeper._done.clear()
     world.keeper.tick(utcnow())
-    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
-    return world.client.get(f"{world.url}/conversations").json()[0]
+
+    def listed() -> dict[str, Any] | None:
+        """With its window. The computer is also asked when it has just come, and that answer may be from
+        before the window knew its conversation: then the one to wait for is still on its way."""
+        rows = world.client.get(f"{world.url}/conversations").json()
+        return next((row for row in rows if row["instance_id"] == made["id"]), None)
+
+    wait_until(listed)
+    found = listed()
+    assert found is not None
+    return found
 
 
 def files_of(home: Path, conversation: str) -> list[Path]:
