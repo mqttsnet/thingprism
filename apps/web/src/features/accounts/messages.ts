@@ -59,6 +59,14 @@ export default defineMessages({
         addAnyway: '写上模型的名字，仍然添加',
         saved: '模型的名字已保存',
       },
+      card: {
+        tightest: '最紧的一项还剩 {percent}%',
+        windows: '{count} 个窗口在用',
+        chatting: '正在对话',
+        today: '今天 {tokens}',
+        inUse: '正在用',
+        use: { work: '工作', chat: '对话', gateway: '网关' },
+      },
       test: {
         title: '测试「{name}」',
         hint: '问它一句话，让它用一次工具，看能不能用。会用掉几百个 token',
@@ -561,6 +569,14 @@ export default defineMessages({
         type: 'Enter the names of its models',
         addAnyway: 'Enter its models and add it anyway',
         saved: 'The names are saved',
+      },
+      card: {
+        tightest: '{percent}% left of the tightest limit',
+        windows: 'Used by {count} window | Used by {count} windows',
+        chatting: 'Chat is open',
+        today: '{tokens} today',
+        inUse: 'In use',
+        use: { work: 'Work', chat: 'Chat', gateway: 'Gateway' },
       },
       test: {
         title: 'Test “{name}”',

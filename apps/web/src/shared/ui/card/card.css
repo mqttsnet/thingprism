@@ -1,0 +1,729 @@
+/*
+ * How every card looks. Change it here and it changes on every page; no page has styles of its own for it.
+ * Sizes and strengths are the variables at the top.
+ */
+:root {
+  --tp-card-radius: calc(16px * var(--tp-corner));
+  --tp-card-pad: 16px;
+  --tp-card-gap: 13px;
+  --tp-card-min: 300px;
+  /* The logo, and the ring around it. */
+  --tp-card-mark: 42px;
+  --tp-card-bar: 7px;
+  /* How strong the light of the logo's colour is. */
+  --tp-card-light: 0.17;
+  --tp-card-edge: color-mix(in srgb, var(--tp-text) 8.5%, transparent);
+  --tp-card-shine: transparent;
+  --tp-card-shadow: 0 1px 2px rgba(17, 20, 45, 0.05), 0 8px 20px -14px rgba(17, 20, 45, 0.2);
+  --tp-card-shadow-up: 0 2px 4px rgba(17, 20, 45, 0.05), 0 18px 34px -18px rgba(17, 20, 45, 0.34);
+}
+
+[data-theme='dark'] {
+  --tp-card-light: 0.28;
+  --tp-card-edge: rgba(255, 255, 255, 0.085);
+  --tp-card-shine: rgba(255, 255, 255, 0.07);
+  --tp-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --tp-card-shadow-up: 0 16px 34px -16px rgba(0, 0, 0, 0.75);
+}
+
+[data-density='tight'] {
+  --tp-card-pad: 12px;
+  --tp-card-gap: 10px;
+  --tp-card-mark: 38px;
+}
+
+.tp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--tp-card-min), 100%), 1fr));
+  gap: 14px;
+  padding: 6px 2px 18px;
+}
+
+/* ------------------------------------------------------------------ the card */
+
+/* `tinted`: the blocks of a card in some other place, such as a panel. */
+.tp-card,
+.tp-card-tinted {
+  --tp-card-tint: var(--tp-card-tint-light);
+  /* What its bars are drawn in, unless one of them has little left. */
+  --tp-card-level: var(--tp-card-tint);
+}
+
+.tp-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tp-card-gap);
+  min-width: 0;
+  padding: var(--tp-card-pad);
+  border-radius: var(--tp-card-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-card-shadow);
+  text-align: left;
+  transition:
+    transform var(--tp-spring-time) var(--tp-spring),
+    box-shadow 0.22s;
+}
+
+[data-theme='dark'] :is(.tp-card, .tp-card-tinted) {
+  --tp-card-tint: var(--tp-card-tint-dark);
+}
+
+/* The light of its logo, from the corner where that stands. */
+.tp-card::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(118% 128% at 0 0, var(--tp-card-tint), color-mix(in srgb, var(--tp-card-tint) 38%, transparent) 26%, transparent 60%);
+  opacity: var(--tp-card-light);
+  content: '';
+  transition: opacity 0.25s;
+}
+
+/* The edge lies on top, so that it is as sharp over the light as beside it. */
+.tp-card::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--tp-card-edge),
+    inset 0 1px 0 var(--tp-card-shine);
+  content: '';
+  pointer-events: none;
+  transition: box-shadow 0.2s;
+}
+
+.tp-card.opens {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tp-card.opens:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--tp-card-shadow-up);
+  }
+
+  .tp-card.opens:hover::before {
+    opacity: calc(var(--tp-card-light) * 1.5);
+  }
+}
+
+/* It answers the finger at once, and settles by itself. */
+.tp-card.opens:active:not(:has(:is(button:not(.tp-card-open), label, input):active)) {
+  transform: scale(0.985);
+  transition-duration: 0.06s;
+}
+
+.tp-card.warn {
+  --tp-card-edge: color-mix(in srgb, var(--tp-tint-wait) 46%, transparent);
+}
+
+.tp-card.bad {
+  --tp-card-edge: color-mix(in srgb, var(--tp-tint-bad) 42%, transparent);
+}
+
+.tp-card.current::after {
+  box-shadow: inset 0 0 0 2px var(--tp-secondary);
+}
+
+.tp-card:has(.tp-card-open:focus-visible)::after {
+  box-shadow: inset 0 0 0 2px var(--tp-focus);
+}
+
+.tp-card.off {
+  --tp-card-light: 0.05;
+}
+
+/* Pictures fade; words turn grey, and can still be read. */
+.tp-card.off :is(.tp-card-face, .tp-card-bar, .tp-card-trend, .tp-card-logos i) {
+  opacity: 0.5;
+}
+
+.tp-card.off :is(.tp-card-open, .tp-card-number, .tp-card-facts b) {
+  color: var(--tp-text-muted);
+}
+
+@media (prefers-contrast: more) {
+  .tp-card {
+    --tp-card-edge: var(--tp-text-muted);
+  }
+}
+
+/* ------------------------------------------------------------------ who it is */
+
+.tp-card-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tp-card-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tp-card-mark);
+  height: var(--tp-card-mark);
+}
+
+.tp-card-face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--tp-card-radius) * 0.7);
+  background: var(--tp-surface);
+  box-shadow:
+    0 0 0 1px var(--tp-card-edge),
+    0 4px 10px -5px color-mix(in srgb, var(--tp-card-tint) 70%, transparent);
+}
+
+[data-theme='dark'] .tp-card-face {
+  background: var(--tp-soft-strong);
+}
+
+.ringed .tp-card-face {
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  border-radius: 50%;
+}
+
+.tp-card-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.tp-card-ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--tp-card-level) 20%, transparent);
+  stroke-width: 3.4;
+}
+
+.tp-card-ring .left {
+  stroke: var(--tp-card-level);
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+  transition:
+    stroke-dashoffset 0.9s var(--tp-spring),
+    stroke 0.25s;
+}
+
+.low {
+  --tp-card-level: var(--tp-tint-wait);
+}
+
+.out {
+  --tp-card-level: var(--tp-tint-bad);
+}
+
+.tp-card-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.tp-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tp-card-open {
+  overflow: hidden;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole card shows where the keyboard is. */
+.tp-card-open:focus-visible {
+  outline: none;
+}
+
+.tp-card-sub {
+  overflow: hidden;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-card-sub.code {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-card-badge {
+  flex: none;
+  max-width: 9em;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tp-text) 7%, transparent);
+  color: var(--tp-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.tp-card-badge:hover {
+  background: color-mix(in srgb, var(--tp-text) 13%, transparent);
+  color: var(--tp-text);
+}
+
+.tp-card-badge.plan {
+  background: color-mix(in srgb, var(--tp-card-tint) 16%, transparent);
+  color: color-mix(in srgb, var(--tp-card-tint) 58%, var(--tp-text));
+}
+
+.tp-card-badge.warn {
+  background: color-mix(in srgb, var(--tp-tint-wait) 16%, transparent);
+  color: var(--tp-warning);
+}
+
+.tp-card-badge.new {
+  background: color-mix(in srgb, var(--tp-tint-info) 13%, transparent);
+  color: var(--tp-info);
+}
+
+.tp-card-corner {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.tp-card-pin {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--tp-radius-s);
+  color: var(--tp-text-faint);
+}
+
+.tp-card-pin:hover {
+  background: color-mix(in srgb, var(--tp-text) 8%, transparent);
+  color: var(--tp-text);
+}
+
+/* The box to select it takes the place of the logo while it is wanted: under the pointer, and once one is selected. */
+.tp-card-pick {
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--tp-card-mark);
+  height: var(--tp-card-mark);
+  border-radius: calc(var(--tp-card-radius) * 0.7);
+  background: var(--tp-surface);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s;
+}
+
+.tp-card-pick:hover,
+.tp-card-pick:focus-within,
+.picking .tp-card-pick {
+  opacity: 1;
+}
+
+/* A finger has nothing to hover with: there it stands at the end of the line. */
+@media (hover: none) {
+  .tp-card-pick {
+    position: static;
+    order: 1;
+    width: 32px;
+    margin: -4px -6px -4px 0;
+    background: none;
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ what it has to say */
+
+.tp-card-block {
+  min-width: 0;
+}
+
+.tp-card-label {
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+}
+
+.tp-card-number {
+  font-family: var(--tp-round);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.tp-card-meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+  gap: 11px 18px;
+}
+
+.tp-card-meters > div {
+  min-width: 0;
+}
+
+:is(.tp-card-meters, .tp-card-shares) .line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:is(.tp-card-meters, .tp-card-shares) .tp-card-number {
+  flex: none;
+  font-size: 14.5px;
+  letter-spacing: -0.01em;
+}
+
+.low > .line .tp-card-number {
+  color: var(--tp-warning);
+}
+
+.out > .line .tp-card-number {
+  color: var(--tp-error);
+}
+
+.tp-card-bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: var(--tp-card-bar);
+  margin: 5px 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tp-card-level) 17%, var(--tp-track));
+}
+
+.tp-card-bar.unknown {
+  background: repeating-linear-gradient(135deg, var(--tp-track) 0 5px, transparent 5px 9px);
+}
+
+.tp-card-bar.stale {
+  opacity: 0.5;
+  filter: saturate(0.3);
+}
+
+.tp-card-bar > i {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tp-card-level) 70%, var(--tp-surface)), var(--tp-card-level));
+  transition:
+    width 0.9s var(--tp-spring),
+    background-color 0.25s;
+
+  @starting-style {
+    width: 0 !important;
+  }
+}
+
+/* Something flows, as long as somebody works with it. */
+.tp-card.live .tp-card-bar > i::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  content: '';
+  transform: translateX(-100%);
+  animation: tp-card-flow 2.6s ease-in-out infinite;
+}
+
+@keyframes tp-card-flow {
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.tp-card-bar > u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--tp-text);
+  opacity: 0.4;
+  transform: translateX(-1px);
+}
+
+.tp-card-note {
+  display: block;
+  overflow: hidden;
+  min-height: 1.45em;
+  color: var(--tp-text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-card-figure {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tp-card-figure .tp-card-number {
+  display: block;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.tp-card-figure .warn .tp-card-number {
+  color: var(--tp-warning);
+}
+
+.tp-card-figure .unit {
+  margin-left: 3px;
+  color: var(--tp-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.tp-card-trend {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 3px;
+  height: 36px;
+}
+
+.tp-card-trend i {
+  width: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tp-card-tint) 32%, var(--tp-track));
+  transition: height 0.5s var(--tp-spring);
+}
+
+.tp-card-trend i:last-child {
+  background: var(--tp-card-tint);
+}
+
+.tp-card-trend i.slow {
+  background: var(--tp-tint-wait);
+}
+
+.tp-card-trend i.failed {
+  background: var(--tp-tint-bad);
+}
+
+.tp-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+}
+
+.tp-card-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tp-card-facts :is(svg, img) {
+  flex: none;
+  color: var(--tp-text-faint);
+}
+
+.tp-card-facts b {
+  overflow: hidden;
+  color: var(--tp-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-card-facts em {
+  flex: none;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-card-facts .warn :is(b, svg) {
+  color: var(--tp-warning);
+}
+
+.tp-card-logos {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+}
+
+.tp-card-logos > span:first-child {
+  display: flex;
+  flex: none;
+}
+
+.tp-card-logos i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tp-surface);
+  box-shadow: 0 0 0 1px var(--tp-card-edge);
+  color: var(--tp-text);
+  font-size: 11px;
+  font-style: normal;
+}
+
+[data-theme='dark'] .tp-card-logos i {
+  background: var(--tp-soft-strong);
+}
+
+.tp-card-logos i + i {
+  margin-left: -6px;
+}
+
+.tp-card-shares .line {
+  margin-bottom: 5px;
+}
+
+.tp-card-shares .parts {
+  display: flex;
+  gap: 3px;
+  height: calc(var(--tp-card-bar) + 2px);
+}
+
+.tp-card-shares .parts span {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color) 18%, var(--tp-track));
+}
+
+.tp-card-shares .parts i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color);
+  transition: width 0.9s var(--tp-spring);
+
+  @starting-style {
+    width: 0 !important;
+  }
+}
+
+.tp-card-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  /* Its corners run along those of the card. */
+  border-radius: calc(var(--tp-card-radius) - 5px);
+  background: color-mix(in srgb, var(--tp-tint-wait) 12%, transparent);
+  color: var(--tp-warning);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.tp-card-alert.bad {
+  background: color-mix(in srgb, var(--tp-tint-bad) 10%, transparent);
+  color: var(--tp-error);
+}
+
+.tp-card-alert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tp-card-words {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ------------------------------------------------------------------ how it is, and what to do */
+
+.tp-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  margin: auto 0 -5px;
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, var(--tp-text) 7%, transparent);
+}
+
+.tp-card-state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
+}
+
+.tp-card-state > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-card-live {
+  position: relative;
+  display: inline-flex;
+}
+
+.tp-card-live::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--tp-success);
+  content: '';
+  animation: tp-card-pulse 2s ease-out infinite;
+}
+
+@keyframes tp-card-pulse {
+  from {
+    opacity: 0.55;
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.7);
+  }
+}
+
+.tp-card-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: -4px;
+}

@@ -8,6 +8,7 @@ import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import ActionMenu, { type MenuAction } from '@/shared/ui/ActionMenu.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { RowOf } from '@/shared/ui/row'
+import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account } from '../api'
 import { useCustomToolFlow } from '@/features/customTools/flow'
@@ -22,7 +23,7 @@ import { useOtp } from '../useOtp'
 import { isAdded } from '../vendors'
 
 /** The buttons at the end of a row: one per login, and everything else in a menu. */
-const props = defineProps<{ account: Account }>()
+const props = defineProps<{ account: Account; /** With words on the first one: there is room on a card. */ named?: boolean }>()
 
 const { allowed } = useWorkspace()
 const preferences = usePreferences()
@@ -85,7 +86,10 @@ const menu = computed<MenuAction[]>(() => {
   <div class="buttons" @click.stop>
     <RowOf :name="account.name">
       <template v-if="rights.mayChange(account)">
-        <IconButton v-for="use in uses" :key="use.use" :icon="use.icon" :label="use.label" accent @click="use.run" />
+        <template v-for="(use, n) in uses" :key="use.use">
+          <UiButton v-if="named && n === 0" size="s" :kind="use.ready ? 'soft' : 'primary'" :icon="use.icon" :title="use.label" @click="use.run">{{ t(use.ready ? `accounts.card.use.${use.use}` : 'accounts.signInAgain') }}</UiButton>
+          <IconButton v-else :icon="use.icon" :label="use.label" accent @click="use.run" />
+        </template>
         <ActionMenu :actions="menu" :label="t('accounts.moreFor', { name: account.name })" />
       </template>
     </RowOf>
