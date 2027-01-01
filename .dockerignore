@@ -7,6 +7,7 @@
 **/.data
 .git
 .claude
+.agents
 docs
 e2e
 **/target

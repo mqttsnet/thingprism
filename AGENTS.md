@@ -4,6 +4,32 @@ ThingPrism is a hub for AI accounts: quota, pools, a proxy and a separate space 
 
 Read [docs/architecture.md](docs/architecture.md) before changing behavior, and [docs/release-maintenance.md](docs/release-maintenance.md) before touching releases, upgrades or migrations.
 
+## Read before you change something
+
+`.agents/` holds what has been learnt about working here ([what goes where](.agents/README.md)). Open what fits your task first; it is short.
+
+| You change | Read |
+| --- | --- |
+| what people see, can do or read | [rules/product.md](.agents/rules/product.md), [rules/words.md](.agents/rules/words.md) |
+| anything in `apps/web` | [rules/web.md](.agents/rules/web.md), [lessons/web.md](.agents/lessons/web.md) |
+| how something looks or moves | [rules/look.md](.agents/rules/look.md) |
+| anything in `server` | [rules/server.md](.agents/rules/server.md), [lessons/server.md](.agents/lessons/server.md) |
+| an AI vendor, an official tool or the gateway | [rules/vendors.md](.agents/rules/vendors.md), [lessons/vendors.md](.agents/lessons/vendors.md) |
+| `apps/desktop` or `apps/mobile` | [rules/desktop.md](.agents/rules/desktop.md), [lessons/desktop.md](.agents/lessons/desktop.md) |
+| tests | [lessons/tests.md](.agents/lessons/tests.md) |
+| containers, generated files, a release | [lessons/tools-and-machines.md](.agents/lessons/tools-and-machines.md), [rules/releases.md](.agents/rules/releases.md) |
+| anything, while others work here too | [rules/working-together.md](.agents/rules/working-together.md) |
+| anything at all, before you call it done | [rules/checking.md](.agents/rules/checking.md) |
+
+| You want to | Follow |
+| --- | --- |
+| show something as a card, or change cards | [change-a-card](.agents/skills/change-a-card/SKILL.md) |
+| check a page by eye | [look-at-a-page](.agents/skills/look-at-a-page/SKILL.md) |
+| add or change an API route | [add-a-route](.agents/skills/add-a-route/SKILL.md) |
+| try the desktop app on a real computer | [try-the-desktop-app](.agents/skills/try-the-desktop-app/SKILL.md) |
+| understand a test that fails now and then | [find-why-a-test-sometimes-fails](.agents/skills/find-why-a-test-sometimes-fails/SKILL.md) |
+| write down a rule or a lesson | [keep-what-was-learnt](.agents/skills/keep-what-was-learnt/SKILL.md) |
+
 ## Layout
 
 | Path | What lives there |
@@ -16,6 +42,7 @@ Read [docs/architecture.md](docs/architecture.md) before changing behavior, and 
 | `contracts/` | `openapi.json` and `reasons.json` generated from the server. Never edit them by hand: run `make openapi`. |
 | `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
 | `scripts/` | Version sync, image smoke test, upgrade rehearsals (`upgrade.sh`, `upgrade-release.sh` with the published images in `upgrade-from.txt`), released-migration check. |
+| `.agents/` | Rules, skills and lessons for AI tools, and for people. `.claude/skills/` only links to it. |
 | `docs/` | Architecture and release/upgrade docs (Chinese), release notes, README images. |
 
 ## Rules that tests enforce
@@ -31,28 +58,16 @@ Read [docs/architecture.md](docs/architecture.md) before changing behavior, and 
 - **Version is in sync**: `VERSION` is the single source of truth. Run `make version-sync` after editing it.
 - **Commit before responding** (`test_sessions_commit_before_the_response_is_sent`): routes take the database session as `thingprism.core.db.DB`, never `Depends(get_session)`. FastAPI's default dependency scope would commit after the response is sent.
 
-## Conventions
+## What must never happen
 
-- Every workspace-scoped table has a `workspace_id`. Every workspace-scoped route lives under `/api/workspaces/{workspace_id}/…` and checks a permission. Its router declares the workspace feature it belongs to, `dependencies=[Depends(requires_feature(Feature.X))]` (`test_workspace_routes_declare_their_feature`); MCP tools carry the same `feature`. Roles are owner, admin, member and viewer. The permission catalogue (`<domain>.<action>`, risk, minimum role) is `modules/workspace/permissions.py`; a new kind of action gets a key there.
-- A computer belongs to the person who paired it. Everything that acts on a computer (start, stop, sign in, apply a skill) goes through the one check in `modules/devices/service.py`.
-- Platform roles (`users.platform_role`: superadmin, admin, user) are about the installation: users, sign-up, and each workspace's features and limits. They never open a workspace's content; platform-admin routes live in `modules/admin` and depend on `identity.PlatformAdmin` or `identity.SuperAdmin`.
-- IDs are UUIDv7 (`thingprism.core.ids.uuid7`). Timestamps are timezone-aware UTC (`thingprism.core.db.utcnow`).
-- Errors are raised as `AppError` subclasses and returned as `{"error": {"code", "message", "details"}}`. User-facing messages are in Chinese. Codes are snake_case English.
-- Interface languages: everything people read exists in Simplified Chinese and English: pages, errors, notifications, logs, the tray. An area's texts live in a `messages.ts` next to it (`defineMessages` from `shared/i18n`, every language in `LOCALES`), used through vue-i18n's `useI18n().t`; tests fail on a missing key. The setting is 设置 → 通用 → 界面语言 and follows the system by default. Never build a sentence from fragments.
-- Cookie-authenticated, state-changing requests must send `X-CSRF-Token`. The web client adds it automatically.
-- Frontend: Naive UI components; server state goes through TanStack Vue Query or the session store. Use the generated types (`Schemas['…']`) and never hand-write API types.
-- Look and feel: colours, radius and fonts are defined once (`apps/web/src/app/theme.ts` and `src/app/styles/`); components use the `--tp-*` variables, never hard-coded colours. Icons of vendors, applications and countries are files under `src/assets/icons/`, one per name, used through `shared/ui/Icon.vue` and `Flag.vue`. Motion follows `src/shared/motion/` and respects reduced motion. A feature plugs into the shell without editing it: `meta.nav` places a page in the rail, `meta.settings` in the settings menu, `meta.open` mounts it outside any workspace. The rail holds only what is used every day; everything else goes into the settings menu. System features (notifications, badge) go through `src/shared/native/`.
-- Stay on TypeScript 5.9. vue-tsc 3.4 crashes on TypeScript 7, and typescript-eslint 8 supports only TS < 6.1.
-- Outbound HTTP goes through `integrations/`. A user-supplied address is reached only through `integrations/web/addresses.py`: public addresses always, the installation's own network only where its setting allows it (one's own computer, never by default on a team server), link-local and cloud metadata addresses never. API keys, proxy passwords and two-step secrets are sealed with `core/crypto.py` (`SecretBox`) and shown only as a hint.
+These hold everywhere, whatever is being changed.
+
 - Sign-ins of subscriptions are made and kept by the official programs, in a directory of their own per account. ThingPrism never reads, copies, sends or logs a token or a cookie, and never sends a subscription's sign-in through the gateway: the gateway uses API keys. The one exception: people can move a sign-in of their own to another of their computers (`modules/transfer`). It is moved, not copied: set aside at the source first and deleted there after the handover, sealed on the computer so that the server cannot open it, never logged.
 - An account with a proxy never connects directly. When the proxy is down or its country changed, the start or request fails with a reason.
 - Usage is counted in tokens as the vendor reported them, in separate classes, never estimated and never as money.
-- Every action a user starts is one `trace` (`core/trace.py`): steps, reason, and what helps. Text goes through `core/redact.py` before it is stored or shown; code that handles a secret wraps it in `hiding`. Conversations are never logged.
-- Files written by others (settings of Codex, Claude Code, CC Switch) are changed only where we own the entry, atomically, after a backup, and never overwritten when they changed meanwhile.
 - Do not add fingerprint spoofing, anti-detection, captcha solving, scraping, private chat protocols, or sharing one person's subscription with others.
-- Tests never use a real account, a real AI service or the developer's own `~/.codex`, `~/.claude` and the like. `server/tests/fake_tools` has stand-ins for the official programs.
+- Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized. Tests never use a real account, a real AI service or the developer's own `~/.codex`, `~/.claude` and the like.
 - Code or data adapted from another project is named in the file and in `THIRD_PARTY_NOTICES.md`. Only MIT, BSD, Apache-2.0 and similar licences.
-- Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized.
 
 ## Finishing a change
 

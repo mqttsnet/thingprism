@@ -1,0 +1,12 @@
+# Lessons: tools, containers and machines
+
+- **The wrong version in the contract.** In a container whose package was installed long ago, the generated `contracts/openapi.json` had that old version in it, and the contract check failed. Look at the difference after generating; only your change may be in it.
+- **A computer that was not offline.** A container on Docker Desktop reached a site although its name pointed nowhere, because of the proxy of the host. To try something without a network, use one made with `docker network create --internal`, and show that the site cannot be reached before trusting the result.
+- **Files that are not what they seem.** In a folder that a cloud service keeps in step, there can be copies called `name 2.ext`, and files just edited may be read cut off inside a container. Never commit such copies; keep a checkout outside of such folders.
+- **Ten times slower.** Several agents ran whole test suites and builds at once until the computer swapped, and then healthy tests failed by their own time limits. Run the files that belong to the change, one whole suite or browser run at a time, and leave the rest to GitHub.
+- **Somebody else's containers.** Several checkouts share one Docker. Look at the labels and mounts of a container or a volume before removing it.
+- **A release that waited.** While its pull request was in the checks, two others were merged into `dev` and brought migrations that were not in `released.txt`. The release stopped. What to do is in [rules/releases.md](../rules/releases.md).
+- **Green, and nothing had run.** A wrong file name, a wrong number of the part, or a shell that does not split a variable (zsh): the command ended well, or showed an old result. Read how many tests ran, not only whether it is green, and use the commands of the `Makefile` instead of your own.
+- **The same port twice.** A browser test met the server of another checkout, which answered as well. Take ports of your own, and look first whether something answers there.
+- **Downloads that do not answer.** A package server stood still for 45 seconds and ended a build of twenty minutes. Retries are set in `.github/workflows/ci.yml`; do the same in a new workflow.
+- **A secret on the command line.** A key that is handed to a program as an argument can be read by every other program at that moment. Hand it over on standard input or in a file only you can read, also in a quick trial.
