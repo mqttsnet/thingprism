@@ -38,12 +38,13 @@ export function useWindowCard(now: () => Date) {
     const detail = windowDetail(window, now(), cut)
     // A reason is a sentence and has a place of its own; how long it runs stands beside the state.
     const told = window.state_reason ? reasonText(window.state_reason) : held ? detail : ''
+    const left = login ? tightest({ quota: login.quota }) : null
     return {
       id: window.id,
       icon: providerIcon(window.provider) ?? 'window',
       title: window.theirs ? t('terminal.theirs') : window.name,
       sub: [openedWith(window.provider, window.open_mode), window.space === 'original' && t('windows.originalShort')].filter(Boolean).join(' · '),
-      ring: login ? tightest({ quota: login.quota }) : null,
+      ring: left === null ? null : { left, label: t('accounts.card.tightest', { percent: left }) },
       blocks: [
         told ? { type: 'note', text: told, bad: window.state === 'failed' } : null,
         window.theirs ? { type: 'words', text: t('windows.theirAccount') } : { type: 'slot', name: 'binding' },

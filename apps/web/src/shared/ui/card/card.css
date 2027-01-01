@@ -382,14 +382,14 @@ button.tp-card-badge:hover {
   min-width: 0;
 }
 
-.tp-card-meters .line {
+:is(.tp-card-meters, .tp-card-shares) .line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
 }
 
-.tp-card-meters .tp-card-number {
+:is(.tp-card-meters, .tp-card-shares) .tp-card-number {
   flex: none;
   font-size: 14.5px;
   letter-spacing: -0.01em;
@@ -603,13 +603,17 @@ button.tp-card-badge:hover {
   margin-left: -6px;
 }
 
-.tp-card-shares {
+.tp-card-shares .line {
+  margin-bottom: 5px;
+}
+
+.tp-card-shares .parts {
   display: flex;
   gap: 3px;
   height: calc(var(--tp-card-bar) + 2px);
 }
 
-.tp-card-shares span {
+.tp-card-shares .parts span {
   position: relative;
   flex: 1;
   overflow: hidden;
@@ -617,7 +621,7 @@ button.tp-card-badge:hover {
   background: color-mix(in srgb, var(--color) 18%, var(--tp-track));
 }
 
-.tp-card-shares i {
+.tp-card-shares .parts i {
   display: block;
   height: 100%;
   border-radius: inherit;

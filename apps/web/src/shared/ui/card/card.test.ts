@@ -27,8 +27,22 @@ describe('a card', () => {
   it('warns of little and of nothing in the same colours on every page', () => {
     expect([null, 100, 20, 19, 1, 0].map((left) => levelOf(left))).toEqual(['fine', 'fine', 'fine', 'low', 'low', 'out'])
     expect(levelOf(55, 60), 'where a page has another limit').toBe('low')
-    expect(card({ ring: 14 }).get('.tp-card-mark').classes()).toContain('low')
+    expect(card({ ring: { left: 14, label: '还剩 14%' } }).get('.tp-card-mark').classes()).toContain('low')
     expect(card({ blocks: [meter(0)] }).get('.tp-card-meters > div').classes()).toContain('out')
+  })
+
+  it('says in words what its ring is', () => {
+    const mark = card({ ring: { left: 63, label: '最紧的一项还剩 63%' } }).get('.tp-card-mark')
+    expect(mark.attributes('title')).toBe('最紧的一项还剩 63%')
+    expect(mark.text(), 'for who cannot see it').toBe('最紧的一项还剩 63%')
+  })
+
+  it('tells what several have together, and not only how full each is', () => {
+    const items = [{ key: 'a', label: '工作 63%', size: 63, color: '#123456' }, { key: 'b', label: '备用 0%', size: 0, color: '#654321' }]
+    const shares = card({ blocks: [{ type: 'shares', items, label: '「写代码」的剩余', total: { label: '合计剩余', left: 18 } }] }).get('.tp-card-shares')
+    expect(shares.text()).toBe('合计剩余18%')
+    expect(shares.classes()).toContain('low')
+    expect(shares.findAll('.parts > span')).toHaveLength(2)
   })
 
   it('draws a limit as a meter with its value, and an unknown one as not known', () => {

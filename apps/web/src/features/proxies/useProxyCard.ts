@@ -50,9 +50,7 @@ export function useProxyCard(about: () => { now: Date; defaultProxyId?: string |
       sub: addressText(proxy),
       code: true,
       badges: proxy.id === defaultProxyId ? [{ text: t('proxies.defaultTag') }] : [],
-      ring: proxy.state === 'down' ? 0 : score,
-      ringLow: CLEAN,
-      ringLabel: score === null || proxy.state === 'down' ? undefined : t('proxies.card.clean', { score }),
+      ring: proxy.state === 'down' ? { left: 0, label: t('proxies.state.down') } : score === null ? null : { left: score, low: CLEAN, label: t('proxies.card.clean', { score }) },
       blocks: [
         {
           type: 'figure',

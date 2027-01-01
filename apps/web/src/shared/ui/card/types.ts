@@ -18,12 +18,8 @@ export interface CardModel {
   /** `sub` is an address, a path or a key. */
   code?: boolean
   badges?: CardBadge[]
-  /** What is left in percent, as a ring around the logo. Nothing: no ring, and the logo on a square. */
-  ring?: number | null
-  /** From here on down the ring warns; 20 if nothing is said. */
-  ringLow?: number
-  /** Words for the ring. */
-  ringLabel?: string
+  /** What is left, as a ring around the logo. Nothing: no ring, and the logo on a square. */
+  ring?: CardRing | null
   /** Kept at the top, and the button that lets it go. */
   pin?: { label: string; press: () => void }
   /** On or off, at the corner. */
@@ -35,6 +31,15 @@ export interface CardModel {
   tone?: 'warn' | 'bad' | 'off'
   /** It is at work right now: its bars show that something flows. */
   live?: boolean
+}
+
+export interface CardRing {
+  /** In percent. */
+  left: number
+  /** Below this it warns; 20 if nothing is said. */
+  low?: number
+  /** What it is that is left: a ring alone says nothing to anybody. */
+  label: string
 }
 
 export interface CardBadge {
@@ -105,7 +110,7 @@ export type CardBlock =
   | { type: 'figure'; label: string; value: string; unit?: string; title?: string; trend?: readonly number[]; trendKind?: 'amount' | 'checks'; warn?: boolean }
   | { type: 'facts'; items: (CardFact | false | null | undefined)[] }
   | { type: 'logos'; items: CardLogo[]; text?: string; shown?: number }
-  | { type: 'shares'; items: readonly Share[]; label: string }
+  | { type: 'shares'; items: readonly Share[]; label: string; /** What they have together, in percent. */ total?: { label: string; left: number } }
   | { type: 'note'; text: string; bad?: boolean; title?: string }
   | { type: 'words'; text: string }
   | { type: 'slot'; name: string }

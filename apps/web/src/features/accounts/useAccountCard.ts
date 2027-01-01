@@ -99,9 +99,7 @@ export function useAccountCard({ context, switchDefault }: { context: () => Stat
       icon: vendorIcon(account.vendor_id) ?? 'users',
       title: account.name,
       sub: [vendorLabel(account.vendor_id), accountHint(account, preferences.hideEmails, shared.value)].filter((text) => text && text !== account.name).join(' · '),
-      ring: left,
-      ringLow: context().lowPercent,
-      ringLabel: left === null ? undefined : t('accounts.card.tightest', { percent: left }),
+      ring: left === null ? null : { left, low: context().lowPercent, label: t('accounts.card.tightest', { percent: left }) },
       badges: [
         ...(account.plan ? [{ text: account.plan, kind: 'plan' as const }] : []),
         ...(account.is_default && account.kind === 'tool'

@@ -24,7 +24,7 @@ export function useAppCard(about: () => { now: Date; editable: boolean }) {
       ...limit('day', t('gateway.card.leftToday'), app.used_tokens_today ?? 0, app.daily_token_limit),
       ...limit('month', t('gateway.card.leftMonth'), app.used_tokens, app.monthly_token_limit),
     ]
-    const tightest = limits.length ? Math.min(...limits.map((m) => m.value ?? 100)) : null
+    const [tightest] = [...limits].sort((a, b) => (a.value ?? 100) - (b.value ?? 100))
     const note = app.expired ? t('gateway.appExpired') : !on ? t('gateway.appPaused') : app.last_used_at ? sinceText(app.last_used_at, now) : t('gateway.neverUsed')
     return {
       id: app.id,
@@ -32,7 +32,7 @@ export function useAppCard(about: () => { now: Date; editable: boolean }) {
       title: labelText(app.name),
       sub: app.key_hint,
       code: true,
-      ring: on && !app.expired ? tightest : null,
+      ring: on && !app.expired && tightest ? { left: tightest.value ?? 100, label: `${tightest.label} ${tightest.value}%` } : null,
       toggle: editable ? { on, label: t('gateway.appEnabled', { name: labelText(app.name) }), change: (enabled) => void actions.changeApp(app, { enabled }) } : undefined,
       blocks: [
         app.pool_gone && { type: 'note', text: t('gateway.poolGone') },

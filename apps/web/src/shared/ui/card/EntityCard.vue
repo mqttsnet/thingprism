@@ -34,7 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{ open: []; select: [on: boolean] }>()
 
 const tint = computed(() => tintOf(props.model.tint ?? props.model.icon))
-const ringed = computed(() => typeof props.model.ring === 'number')
+const ring = computed(() => props.model.ring ?? null)
 const blocks = computed(() => (props.model.blocks ?? []).filter((block): block is CardBlock => !!block))
 const actions = computed(() => (props.model.actions ?? []).filter((action): action is CardAction => !!action))
 const RADIUS = 19.6
@@ -48,13 +48,14 @@ const RADIUS = 19.6
     @click="opens && emit('open')"
   >
     <div class="tp-card-head">
-      <span class="tp-card-mark" :class="[{ ringed }, ringed && levelOf(model.ring, model.ringLow)]" :title="model.ringLabel">
-        <svg v-if="ringed" class="tp-card-ring" viewBox="0 0 44 44" aria-hidden="true">
+      <span class="tp-card-mark" :class="ring && ['ringed', levelOf(ring.left, ring.low)]" :title="ring?.label">
+        <svg v-if="ring" class="tp-card-ring" viewBox="0 0 44 44" aria-hidden="true">
           <circle cx="22" cy="22" :r="RADIUS" />
-          <circle v-if="model.ring! > 0" class="left" cx="22" cy="22" :r="RADIUS" pathLength="100" :stroke-dashoffset="100 - model.ring!" />
+          <circle v-if="ring.left > 0" class="left" cx="22" cy="22" :r="RADIUS" pathLength="100" :stroke-dashoffset="100 - ring.left" />
         </svg>
+        <span v-if="ring" class="tp-visually-hidden">{{ ring.label }}</span>
         <span class="tp-card-face">
-          <slot name="face"><Flag v-if="model.flag" :country="model.flag" :size="ringed ? 's' : 'l'" /><Icon v-else :name="model.icon" :size="ringed ? 18 : 22" /></slot>
+          <slot name="face"><Flag v-if="model.flag" :country="model.flag" :size="ring ? 's' : 'l'" /><Icon v-else :name="model.icon" :size="ring ? 18 : 22" /></slot>
         </span>
       </span>
       <label v-if="selected !== undefined" class="tp-card-pick" @click.stop>
