@@ -11,6 +11,9 @@ test('an application is connected, asks through the gateway and is counted', asy
 
   await page.locator('.page-head').getByRole('button', { name: '连接应用' }).click()
   await dialog(page).getByRole('button', { name: 'Dify' }).click()
+  await expect(dialog(page).getByText('它只用这一把，随时能断开')).toBeVisible()
+  expect(await owner.api.get(`/workspaces/${owner.workspace}/gateway/apps`), 'looking makes no key').toEqual([])
+  await dialog(page).getByRole('button', { name: '生成密钥' }).click()
   await expect(dialog(page).getByText('密钥只在这里显示这一次')).toBeVisible()
   const secret = (await dialog(page).locator('code').filter({ hasText: /^tpg_/ }).innerText()).trim()
   await expect(dialog(page).getByText('等它发来第一个请求')).toBeVisible()

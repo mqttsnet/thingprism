@@ -15,18 +15,19 @@ import { baseAddress, curlSnippet, lacksAlias, mcpAddress, modelAddress, type Cl
 import { useGatewayActions } from '../useGatewayActions'
 
 /** What to enter in the application, until its first request arrives. */
-const props = defineProps<{ app: Schemas['GatewayAppCreated']; client: Client; gateway: Gateway; connected: boolean }>()
-const emit = defineEmits<{ alias: [name: string] }>()
+const props = defineProps<{ /** Once it has a key. */ app: Schemas['GatewayAppCreated'] | null; client: Client; gateway: Gateway; connected: boolean; busy: boolean }>()
+const emit = defineEmits<{ alias: [name: string]; key: [] }>()
 
 const apps = useGatewayApps()
 const models = useGatewayModels()
 const actions = useGatewayActions()
 
 const LOOK_EVERY_MS = 2_000
-useIntervalFn(() => !props.connected && void apps.refetch(), LOOK_EVERY_MS)
+useIntervalFn(() => props.app && !props.connected && void apps.refetch(), LOOK_EVERY_MS)
 
-const mcp = ref(props.app.mcp)
+const mcp = ref(false)
 async function setMcp(on: boolean) {
+  if (!props.app) return
   mcp.value = on
   if (!(await actions.changeApp(props.app, { mcp: on }))) mcp.value = !on
 }
@@ -36,25 +37,27 @@ const needsAlias = () => !!models.data.value && lacksAlias(props.client, models.
 </script>
 
 <template>
-  <template v-if="client.config">
-    <CopyRow :name="t('gateway.config')" :value="client.config(baseAddress(gateway), app.key)" multiline />
-    <CopyRow :name="t('gateway.key')" :value="app.key" />
-  </template>
-  <template v-else>
+  <template v-if="!client.config">
     <CopyRow :name="t('gateway.address')" :value="modelAddress(gateway)" />
-    <CopyRow :name="t('gateway.key')" :value="app.key" />
     <CopyRow v-if="example()" :name="t('gateway.column.model')" :value="example()!" />
-    <CopyRow :name="t('gateway.curlTest')" :value="curlSnippet(modelAddress(gateway), app.key, example())" multiline />
   </template>
-  <p class="tp-sub once">{{ t('gateway.keyOnce') }}</p>
-  <SettingRow :title="t('gateway.offerMcp')" :description="mcp ? mcpAddress(gateway) : t('gateway.offerMcpHint')" dense>
-    <UiSwitch :model-value="mcp" :label="t('gateway.offerMcp')" @update:model-value="setMcp" />
+  <SettingRow v-if="!app" :title="t('gateway.key')" :description="t('gateway.ownKey')" dense>
+    <UiButton kind="primary" size="s" :loading="busy" @click="emit('key')">{{ t('gateway.makeKey') }}</UiButton>
   </SettingRow>
+  <template v-else>
+    <CopyRow v-if="client.config" :name="t('gateway.config')" :value="client.config(baseAddress(gateway), app.key)" multiline />
+    <CopyRow :name="t('gateway.key')" :value="app.key" />
+    <CopyRow v-if="!client.config" :name="t('gateway.curlTest')" :value="curlSnippet(modelAddress(gateway), app.key, example())" multiline />
+    <p class="tp-sub once">{{ t('gateway.keyOnce') }}</p>
+    <SettingRow :title="t('gateway.offerMcp')" :description="mcp ? mcpAddress(gateway) : t('gateway.offerMcpHint')" dense>
+      <UiSwitch :model-value="mcp" :label="t('gateway.offerMcp')" @update:model-value="setMcp" />
+    </SettingRow>
+  </template>
   <SettingRow v-if="needsAlias()" :title="t('gateway.aliasNeeded', { name: client.alias! })" :description="t('gateway.aliasNeededHint')" dense>
     <UiButton size="s" @click="emit('alias', client.alias!)">{{ t('gateway.alias') }}</UiButton>
   </SettingRow>
   <p v-if="!gateway.enabled" class="tp-sub tp-warn once">{{ t('gateway.offHint') }}</p>
-  <p class="waiting" :class="{ connected }" role="status">
+  <p v-if="app" class="waiting" :class="{ connected }" role="status">
     <Icon v-if="connected" name="check" :size="16" />
     <StatusDot v-else tone="busy" />
     {{ t(connected ? 'gateway.connected' : 'gateway.waiting') }}

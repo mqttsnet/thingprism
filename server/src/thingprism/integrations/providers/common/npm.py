@@ -7,6 +7,7 @@ then on depends on the order of the folders. So only npm's own copy is upgraded 
 """
 
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 from ..base import CliProgram, System
@@ -21,6 +22,14 @@ def package(cli: CliProgram | None) -> str | None:
             name, at, _version = argv[3].rpartition("@")
             return name if at and name else argv[3]  # the @ in front of a scope is none
     return None
+
+
+def in_place_of(argv: Sequence[str]) -> tuple[str, ...]:
+    """The same command for a computer that has the package under its old name. Without ``--force`` npm
+    refuses, because the command is there already. It is replaced only when everything is ready, so the old
+    one stays usable when this fails. The old package is left where it is: removing it would take the command
+    with it, although that leads to the new one by then."""
+    return (*argv[:3], "--force", *argv[3:])
 
 
 def puts_there(program: Path, name: str, prefix: Path, system: System) -> bool:

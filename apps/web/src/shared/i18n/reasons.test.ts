@@ -43,6 +43,7 @@ describe("the server's reasons", () => {
     applyLanguage('en')
     expect(reasonText(reason)).toContain('This server')
     expect([labelText('@this_server'), labelText('@home'), labelText('mac')]).toEqual(['This server', '@home', 'mac'])
+    expect([labelText('Codex · @this_server'), labelText('me@this_server')], 'what a tool is connected as').toEqual(['Codex · This server', 'me@this_server'])
   })
 
   it("say a moment in the reader's zone, in every language", () => {

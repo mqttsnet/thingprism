@@ -25,7 +25,7 @@ from thingprism.core.schemas import TokenCount
 from .chat import ChatCodec
 from .codec import Codec, StreamBroken
 from .conversation import Event, Finished, Reply, Request, Started, collect
-from .errors import UpstreamFailure, connection_failure
+from .errors import RequestError, UpstreamFailure, connection_failure
 from .forms import Part
 from .generate import FOLDER, GenerateCodec, bare, place
 from .messages import MessagesCodec
@@ -270,11 +270,69 @@ async def send(
     Raises ``RequestError`` when the request cannot be carried over, ``UpstreamFailure`` when the
     account did not answer it.
     """
-    vendor = target.vendor
     given = {
         k: v for k, v in (headers or {}).items() if v.isascii() and v.isprintable()
     }  # the rest cannot go out
-    spoken = vendor.protocol(protocol, target.model)
+    usual = target.vendor.protocol(protocol, target.model)
+    others: list[Protocol] = [each for each in target.vendor.addresses if each != usual]
+    if not others or not target.vendor.supposed:
+        return await _send_in(client, target, protocol, usual, body, given)
+    about = (target.base_url or "", target.model, usual)
+    failed, until = _BREAKS.get(about, (0, 0.0))
+    started = time.monotonic()
+    if failed < OFTEN or time.monotonic() > until:
+        try:
+            answer = await _send_in(client, target, protocol, usual, body, given)
+        except UpstreamFailure as exc:
+            if not _may_be_the_format(exc) or time.monotonic() - started > QUICKLY:
+                raise
+            first = exc
+        else:
+            _BREAKS.pop(about, None)
+            return answer
+    else:
+        first = None
+    try:
+        answer = await _send_in(client, target, protocol, others[0], body, given)
+    except (UpstreamFailure, RequestError):
+        _BREAKS.pop(about, None)  # then it was not the format, or not everything can be said in the other
+        if first is not None:
+            raise first from None
+        return await _send_in(client, target, protocol, usual, body, given)
+    if first is not None:
+        if len(_BREAKS) >= 1000:
+            _BREAKS.clear()
+        _BREAKS[about] = failed + 1, time.monotonic() + INSTEAD
+        log.info("a model fails in %s and answers in %s", usual, others[0])
+    return answer
+
+
+_BREAKS: dict[tuple[str, str, Protocol], tuple[int, float]] = {}
+"""Address, model and format -> how often in a row it has failed where another format worked at once, and
+until when that one is asked first."""
+OFTEN = 2
+"""Once may be chance: a service that is overloaded for a moment answers the second question as well."""
+QUICKLY = 20.0
+"""Seconds. Whoever has waited longer for a failure is given to another account, not to a second question."""
+INSTEAD = 3600.0
+"""Seconds. Something is lost whenever a request is written in another format, so its own is tried again."""
+
+
+def _may_be_the_format(exc: UpstreamFailure) -> bool:
+    """The service broke over it. Refusals have a reason that would be the same in every format."""
+    return exc.kind == "upstream_error" and exc.status is not None and exc.status >= 500 and not exc.page
+
+
+async def _send_in(
+    client: httpx2.AsyncClient,
+    target: Target,
+    protocol: Protocol,
+    spoken: Protocol,
+    body: dict[str, Any],
+    given: Mapping[str, str],
+) -> Answer:
+    """``protocol``: what the client speaks, ``spoken``: what the service is asked in."""
+    vendor = target.vendor
     there, back = CODECS[spoken], vendor.reasons_back(target.model)
     outcome = Outcome(spoken)
     if spoken == protocol:

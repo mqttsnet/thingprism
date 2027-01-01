@@ -92,4 +92,4 @@ def revert_env_block(path: Path, backups: Path) -> Path | None:
     """Without our block again; None when there was none."""
     if not path.is_file():
         return None
-    return path if editing.change(path, _strip_block, backups) else None
+    return path if editing.change(path, _strip_block, backups, leaving=True) else None

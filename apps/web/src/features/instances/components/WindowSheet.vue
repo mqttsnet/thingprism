@@ -23,7 +23,7 @@ import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useInstanceApi, useInstances, type Instance } from '../api'
-import { bindingChoices, bindingKey, usableTools } from '../bindings'
+import { bindingChoices, bindingKey, firstUsable, isEmptyPool, usableTools } from '../bindings'
 import { useServices } from '../services'
 import { createBody, fieldsFor, openModes, problemOf, updateBody, usualTerminal, type WindowFields } from '../windowFields'
 import { useWindowForm } from '../windowForm'
@@ -65,16 +65,20 @@ const others = computed(() => (windows.data.value ?? []).filter((w) => w.provide
 const offered = computed(() => services.choicesFor(provider.value))
 /** What it works with instead of an account, if that is chosen. */
 const service = computed(() => offered.value.find((choice) => bindingKey(choice) === fields.value.binding))
-const needs = computed(() => ({ service: !!service.value, needsModel: !!provider.value?.cli_switch_needs_model }))
+const nobody = computed(() => isEmptyPool(service.value))
+const needs = computed(() => ({ service: !!service.value, needsModel: !!provider.value?.cli_switch_needs_model, nobody: nobody.value && !editing.value }))
 const bindings = computed(() => [
   ...bindingChoices(fields.value.provider, pools.data.value ?? [], accounts.data.value ?? []).map((choice) => ({
     value: bindingKey(choice),
     label: choice.kind === 'pool' ? t('windows.poolNamed', { name: choice.pool.name }) : `${choice.account.name} · ${leftText({ quota: choice.login.quota })}`,
+    hint: isEmptyPool(choice) ? t('pools.noMembers') : undefined,
+    empty: isEmptyPool(choice),
   })),
   ...offered.value.map((choice) => ({
     value: bindingKey(choice),
     label: choice.kind === 'pool' ? t('windows.gatewayNamed', { name: choice.pool.name }) : choice.account.name,
-    hint: choice.kind === 'account' ? providerName(choice.account.provider) : undefined,
+    hint: choice.kind === 'account' ? providerName(choice.account.provider) : isEmptyPool(choice) ? t('pools.noMembers') : undefined,
+    empty: isEmptyPool(choice),
     group: t('windows.services'),
   })),
 ])
@@ -123,7 +127,7 @@ watch([() => fields.value.provider, bindings, modes], ([tool], [before]) => {
   if (!open.value) return
   if (tool !== before && !editing.value) fields.value.openMode = modes.value[0]?.mode ?? 'cli'
   const another = tool !== before && !editing.value && fields.value.binding !== given
-  if (another || !bindings.value.some((b) => b.value === fields.value.binding)) fields.value.binding = bindings.value[0]?.value ?? ''
+  if (another || !bindings.value.some((b) => b.value === fields.value.binding)) fields.value.binding = firstUsable(bindings.value)
   if (!modes.value.some((m) => m.mode === fields.value.openMode && m.usable)) fields.value.openMode = modes.value[0]?.mode ?? 'cli'
 })
 // The name of a model is good for the service it was typed for, and only a terminal can be opened with one.
@@ -175,6 +179,7 @@ async function save() {
       v-model:small="fields.smallModel"
       :tool="provider"
       :known="services.modelsFor(service)"
+      :nobody="nobody"
       :error="problem === 'model' ? t('windows.modelMissing', { tool: provider.name }) : null"
     />
     <p v-if="service" class="tp-sub service">{{ t('windows.serviceHint', { tool: providerName(fields.provider) }) }}</p>

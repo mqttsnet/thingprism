@@ -567,6 +567,10 @@ def test_a_list_that_cannot_be_read_leaves_the_last_one(desk: Desk, monkeypatch:
     with desk.hub.session() as session:
         assert catalog.outdated(session, utcnow(), desk.hub.ws) == []
         assert catalog.outdated(session, utcnow() + timedelta(days=2), desk.hub.ws) == [account]
+        # The server was started again later, perhaps with other rules for what a model is for.
+        later = utcnow() + timedelta(hours=2)
+        assert catalog.outdated(session, later, desk.hub.ws, since=later) == [account]
+        assert catalog.outdated(session, later, desk.hub.ws, since=utcnow()) == []
         session.execute(update(GatewayCatalog).values(fetched_at=utcnow() - timedelta(days=2)))
     monkeypatch.setattr(desk.vendors, "handle", lambda _: httpx2.Response(500))
     desk.hub.app.state.gateway.transport = httpx2.MockTransport(lambda _: httpx2.Response(500))

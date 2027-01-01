@@ -1,3 +1,4 @@
+import type { Pool } from '@/features/pools/api'
 import { gatewayClients } from '@/providers/registry'
 
 import type { Gateway, GatewayApp } from './api'
@@ -9,6 +10,8 @@ export interface Client {
   icon: string
   /** The text for its configuration file. */
   config?: (address: string, key: string) => string
+  /** The file it goes into. */
+  file?: string
   /** A model name it insists on, which needs an alias here. */
   alias?: string
 }
@@ -58,6 +61,15 @@ export function freeName(name: string, apps: readonly Pick<GatewayApp, 'name'>[]
   let n = 1
   while (taken.has(n === 1 ? name : `${name} ${n}`)) n += 1
   return n === 1 ? name : `${name} ${n}`
+}
+
+/**
+ * The pool a new application is connected to: the first that somebody is in, for with an empty one nothing would
+ * answer it. `manages`: every key of the workspace is theirs to give, which is what no pool means.
+ */
+export function poolFor<P extends Pick<Pool, 'use' | 'members'>>(pools: readonly P[], manages: boolean): P | undefined {
+  const all = pools.filter((pool) => pool.use === 'gateway')
+  return all.find((pool) => pool.members.length) ?? (manages ? undefined : all[0])
 }
 
 const MILLION = 1_000_000

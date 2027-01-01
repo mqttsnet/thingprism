@@ -6,6 +6,7 @@ import { useWorkspace } from '@/app/useWorkspace'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { usePools } from '@/features/pools/api'
 import { attempt } from '@/shared/api/attempt'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useNow } from '@/shared/lib/useNow'
 import { useQueryParam } from '@/shared/lib/useQueryParam'
@@ -87,7 +88,7 @@ const shownApps = computed(() => {
     if (appStatus.value === 'inactive' && active) return false
     if (!words.length) return true
     const poolName = app.pool_id ? (pools.byId.value.get(app.pool_id)?.name ?? '') : ''
-    const text = [app.name, app.key_hint, poolName].join(' ').toLowerCase()
+    const text = [labelText(app.name), app.key_hint, poolName].join(' ').toLowerCase()
     return words.every((w) => text.includes(w))
   })
 })
@@ -103,7 +104,7 @@ const { nameOf, iconOf } = useMakers()
 const modelMaker = ref('')
 const makers = computed(() => makersOf(allModels.value))
 const makerPills = computed(() => [
-  { value: '', label: t('common.all'), count: allModels.value.length },
+  { value: '', label: t('gateway.pick.allMakers') },
   ...makers.value.map((m) => ({ value: m.id, label: nameOf(m.id), icon: iconOf(m.id), count: m.count })),
 ])
 /** By name and maker as everywhere; here also by who answers, and by what stands in. */
@@ -247,7 +248,7 @@ function nameModel(name = '') {
               ]"
             />
           </div>
-          <PillFilter v-if="allModels.length > FEW && makers.length > 1" v-model="modelMaker" :label="t('gateway.pick.maker')" :options="makerPills" names class="makers" />
+          <PillFilter v-if="allModels.length > FEW && makers.length > 1" v-model="modelMaker" :label="t('gateway.pick.maker')" :options="makerPills" names line class="makers" />
           <EmptyState v-if="!shownModels.length && hasModelFilters" icon="search" :title="t('gateway.noModelsMatch')">
             <UiButton kind="link" @click="modelSearch = ''; modelStatus = 'all'; modelMaker = ''">{{ t('gateway.clearFilters') }}</UiButton>
           </EmptyState>

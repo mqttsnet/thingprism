@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { baseAddress, CLIENTS, curlSnippet, freeName, lacksAlias, limitFromText, limitToText, mcpAddress, modelAddress } from './clients'
+import { baseAddress, CLIENTS, curlSnippet, freeName, lacksAlias, limitFromText, limitToText, mcpAddress, modelAddress, poolFor } from './clients'
 
 const addresses = { local: 'http://127.0.0.1:8736', lan: 'http://192.0.2.20:8736', server: null }
 
@@ -22,6 +22,7 @@ describe('applications', () => {
     for (const client of CLIENTS.filter((c) => c.config)) {
       const text = client.config!('http://127.0.0.1:8736', 'tpg_test')
       expect(text, client.id).toContain('http://127.0.0.1:8736')
+      expect(text, 'nothing else has to be set').toContain('tpg_test')
     }
   })
 
@@ -36,6 +37,14 @@ describe('applications', () => {
   it('get a name that is free', () => {
     expect(freeName('Dify', [])).toBe('Dify')
     expect(freeName('Dify', [{ name: 'Dify' }, { name: 'Dify 2' }])).toBe('Dify 3')
+  })
+
+  it('are connected to a pool that somebody is in', () => {
+    const [work, empty, full] = [{ use: 'launch', members: [{}] }, { use: 'gateway', members: [] }, { use: 'gateway', members: [{}] }] as unknown as Parameters<typeof poolFor>[0]
+    expect(poolFor([work!, empty!, full!], true)).toBe(full)
+    expect(poolFor([work!, empty!], true), 'then every key of the workspace').toBeUndefined()
+    expect(poolFor([work!, empty!], false), 'there is nothing else they may give').toBe(empty)
+    expect(poolFor([work!], false)).toBeUndefined()
   })
 
   it('take a monthly limit in millions of tokens', () => {

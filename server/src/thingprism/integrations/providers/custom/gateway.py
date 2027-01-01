@@ -27,6 +27,7 @@ class Custom(Upstream):
     def __init__(self, speaks: Protocol | Literal["auto"] = "chat") -> None:
         # There is no address of its own: an account without one cannot be used.
         self.addresses = {"chat": "", "messages": "", "responses": ""} if speaks == "auto" else {speaks: ""}
+        self.supposed = speaks == "auto"
 
     def configured(self, options: Mapping[str, Any]) -> Upstream:
         speaks = options.get("speaks")

@@ -28,6 +28,8 @@ from urllib.parse import quote, urlsplit
 
 from thingprism.integrations.llm.shapes import Protocol
 
+from .editing import GATEWAY_KEY
+
 ID = "cc_switch"
 MOST = 2000
 """More rows than anybody has."""
@@ -39,8 +41,6 @@ OTHER_FORMAT = "cc_switch_other_format"
 OTHER_TOOL = "cc_switch_other_tool"
 OURS = "cc_switch_ours"
 
-OUR_KEYS = "tpg_"
-"""How the keys of our own gateway begin (``modules/gateway/apps.py``)."""
 TOKENS = ("sk-ant-oat", "sk-ant-ort", "ghu_", "gho_", "ya29.")
 """How the tokens of sign-ins begin: Claude, GitHub, Google."""
 HOSTS_OF_SIGN_INS = ("githubcopilot.com", "chatgpt.com")
@@ -172,7 +172,7 @@ def _checked(kept: Kept, *, official: bool) -> Kept:
         raise NotAKey(SIGN_IN if official else NO_KEY)
     if key.startswith(TOKENS) or _is_token(key):
         raise NotAKey(SIGN_IN)
-    if key.startswith(OUR_KEYS):
+    if key.startswith(GATEWAY_KEY):
         raise NotAKey(OURS)
     odd = not key.isascii() or not key.isprintable() or " " in key or len(key) > LONGEST_KEY
     if odd or key.startswith(STAND_INS) or not address:

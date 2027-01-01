@@ -23,6 +23,8 @@ const props = defineProps<{
   placeholder?: string
   /** Any name can be given, also one the list does not have. */
   free?: boolean
+  /** The maker whose models come first: that of the tool they are for. */
+  first?: string | null
   /** It can be left empty again. */
   optional?: boolean
   disabled?: boolean
@@ -84,7 +86,7 @@ function choose(name: string) {
     </div>
     <p v-if="error || hint" :id="`${id}-note`" class="tp-sub" :class="{ 'tp-warn': error }" :role="error ? 'alert' : undefined">{{ error || hint }}</p>
     <Popover v-model:open="open" :anchor="field" :label="label" :width="480">
-      <ModelList ref="list" :models="models" :label="label" :chosen="model" :free="free" recent :focused="types" :style="{ '--tp-models-height': room }" @choose="choose" />
+      <ModelList ref="list" :models="models" :label="label" :chosen="model" :first="first" :free="free" recent :focused="types" :style="{ '--tp-models-height': room }" @choose="choose" />
     </Popover>
   </div>
 </template>

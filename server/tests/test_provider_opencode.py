@@ -2,6 +2,8 @@
 the window, and its settings file keeps the form it has."""
 
 import json
+import os
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,14 +11,19 @@ from typing import Any
 
 import pytest
 
-from thingprism.integrations.providers.base import Homes, Machine, OpenMode
+from thingprism.integrations.providers.base import Homes, Machine, OpenMode, ToolFailed
 from thingprism.integrations.providers.opencode import PROVIDER
 from thingprism.integrations.providers.opencode.toolkit import TOOLKIT
+from thingprism.modules.instances.reasons import fix_for
+from thingprism.runner.host import Host
+from thingprism.runner.instances.profiles import Profiles
+from thingprism.runner.protocol import Command, Kind
 
 from .computer import Computer, wait_until
 from .hub import Hub
 
 TOOL = "opencode"
+posix = pytest.mark.skipif(sys.platform == "win32", reason="uses small shell scripts")
 
 
 @pytest.fixture
@@ -150,3 +157,92 @@ def test_what_is_no_server_is_left_alone() -> None:
     for odd in ({"mcp": []}, {"mcp": {"servers": []}}, {"mcp": {"timeout": 5, "x": {"enabled": False}}}, {}):
         assert servers(json.dumps(odd)) == {}
     assert servers(json.dumps({"mcp": {"servers": {**LOCAL}}})) == {"servers": LOCAL}
+
+
+# ------------------------------------------------------------------ version 1
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_version_1_is_not_started(computer: Computer, existing: bool) -> None:
+    """It does not know ``--standalone``: it would show its help and end, and nobody would know why."""
+    computer.tools.set(version="1.19.6")
+    with pytest.raises(ToolFailed) as failed:
+        computer.supervisor.start(computer.spec(computer.account(TOOL, existing=existing)))
+    why = failed.value.reason
+    assert (why.code, why.params) == (
+        "tool_needs_newer",
+        {"tool": "OpenCode", "here": "1.19.6", "needed": "2"},
+    )
+    assert fix_for(why.code) == "tool_update"
+    assert computer.tools.started == []
+
+
+NPM = """#!/bin/sh
+case "$1" in
+  prefix) echo "{prefix}" ;;
+  *) echo "ran $*" ;;
+esac
+"""
+
+
+def by_npm(tmp_path: Path, *packages: str, leads_to: str) -> tuple[Host, Path]:
+    """A computer with npm and these packages. The command leads to the program of ``leads_to``."""
+    prefix, home = tmp_path / "npm", tmp_path / "home"
+    (prefix / "bin").mkdir(parents=True)
+    home.mkdir()
+    for package in packages:
+        folder = prefix / "lib" / "node_modules" / package
+        folder.mkdir(parents=True)
+        (folder / "package.json").write_text("{}")
+        (folder / "opencode").write_text("#!/bin/sh\necho 1.19.6\n")
+        (folder / "opencode").chmod(0o755)
+    program = prefix / "bin" / "opencode"
+    program.symlink_to(prefix / "lib" / "node_modules" / leads_to / "opencode")
+    npm = tmp_path / "npm-program"
+    npm.write_text(NPM.replace("{prefix}", str(prefix)))
+    npm.chmod(0o755)
+    machine = Machine(
+        system="linux",
+        home=home,
+        environ={"PATH": os.pathsep.join((str(prefix / "bin"), os.environ["PATH"]))},
+        find_command=lambda name: {"npm": npm}.get(name),
+    )
+    return Host(Profiles(tmp_path / "profiles"), machine=lambda: machine), program
+
+
+def upgraded(host: Host) -> tuple[dict[str, Any], Any]:
+    answers: list[tuple[dict[str, Any], Any]] = []
+
+    def reply(result: dict[str, Any], *, final: bool = True, ok: bool = True, reason: Any = None) -> None:
+        answers.append((result, reason))
+
+    host.handle(Command(id=uuid.uuid4(), kind=Kind.TOOL_UPGRADE, payload={"provider": TOOL}), reply)
+    return answers[-1]
+
+
+@posix
+def test_the_old_package_is_replaced_by_the_new_one(tmp_path: Path) -> None:
+    """Both bring the command ``opencode``, and npm refuses the second unless it is told to."""
+    host, _ = by_npm(tmp_path, "opencode-ai", leads_to="opencode-ai")
+    result, why = upgraded(host)
+    assert why is None and result["tool"]["installed_by"] == "command", "so the page offers the update"
+    assert result["output"] == "ran install -g --force @opencode/cli@latest"
+
+
+@posix
+@pytest.mark.parametrize("packages", [("@opencode/cli",), ("opencode-ai", "@opencode/cli")])
+def test_the_new_package_is_upgraded_without_force(tmp_path: Path, packages: tuple[str, ...]) -> None:
+    host, _ = by_npm(tmp_path, *packages, leads_to="@opencode/cli")
+    result, _ = upgraded(host)
+    assert result["output"] == "ran install -g @opencode/cli@latest"
+
+
+@posix
+def test_a_copy_that_came_another_way_is_left_alone(tmp_path: Path) -> None:
+    """Also where the old package is there as well: the command does not lead to it."""
+    host, program = by_npm(tmp_path, "opencode-ai", leads_to="opencode-ai")
+    program.unlink()
+    program.write_text("#!/bin/sh\necho 1.19.6\n")
+    program.chmod(0o755)
+    _, why = upgraded(host)
+    assert why.code == "tool_upgrade_another_way"

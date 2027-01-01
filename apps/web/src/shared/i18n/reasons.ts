@@ -10,11 +10,12 @@ export interface ReasonLike {
   params?: Record<string, unknown> | null
 }
 
-/** Values that are a word of ours themselves: `@this_server` for a computer nobody has named. */
+/** Values that are a word of ours themselves, or end with one: `@this_server` for a computer nobody has named, `Codex · @this_server` for a tool on it. */
 const WORDS: Record<string, string> = { '@this_server': 'devices.thisServer' }
 export function labelText(value: string): string {
-  const key = WORDS[value]
-  if (key) return t(key)
+  const at = value.lastIndexOf('@')
+  const key = at === 0 || value.slice(0, Math.max(at, 0)).endsWith(' · ') ? WORDS[value.slice(at)] : undefined
+  if (key) return value.slice(0, at) + t(key)
   // A role in the middle of a sentence. Its Chinese word is in the server's sentence already.
   return /^@role_/.test(value) ? (REASONS_EN[value.slice(1)] ?? value) : value
 }

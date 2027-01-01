@@ -44,6 +44,12 @@ describe('choosing among many models', () => {
     expect(names(groups[1]!.models)).toEqual(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-5.5', 'gpt-4o'])
   })
 
+  it('begins with the maker of the tool that will use it', () => {
+    expect(groupModels(all, 'anthropic').map((g) => g.id)).toEqual(['alias', 'anthropic', 'openai', 'other'])
+    expect(makersOf(all, 'openai').map((m) => m.id)).toEqual(['openai', 'anthropic', 'other'])
+    expect(makersOf(all, 'nobody').map((m) => m.id)).toEqual(['anthropic', 'openai', 'other'])
+  })
+
   it('has pictures and embeddings after those one talks with', () => {
     const [group] = groupModels([{ name: 'text-embedding-3', maker: 'openai', makes: 'embeddings' }, { name: 'gpt-4o', maker: 'openai' }])
     expect(names(group!.models)).toEqual(['gpt-4o', 'text-embedding-3'])

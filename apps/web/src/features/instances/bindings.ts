@@ -23,6 +23,12 @@ export function bindingChoices(provider: string, pools: readonly Pool[], account
   ]
 }
 
+/** A pool nobody is in. It can be chosen, but nothing would work with it. */
+export const isEmptyPool = (choice: { kind: 'account' } | { kind: 'pool'; pool: Pick<Pool, 'members'> } | undefined) => choice?.kind === 'pool' && !choice.pool.members.length
+
+/** What is chosen when nobody has chosen yet: the first that works. */
+export const firstUsable = (options: readonly { value: string; empty?: boolean }[]): string => (options.find((o) => !o.empty) ?? options[0])?.value ?? ''
+
 /** Tools a window can be made for: those with something to run with, and the one that is chosen already. */
 export function usableTools(
   providers: readonly Provider[],

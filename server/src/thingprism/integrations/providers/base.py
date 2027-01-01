@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason, TokenCount
+from thingprism.integrations.toolkit import editing
 
 from .vendors import vendor
 
@@ -221,9 +222,10 @@ class CliApiSwitch:
         backups: Path,
         small_model: str | None = None,
     ) -> Path:
-        if self.apply_both is None:
-            return self.apply(machine, protocol, base_url, api_key, model, backups)
-        return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)
+        with editing.putting(api_key):
+            if self.apply_both is None:
+                return self.apply(machine, protocol, base_url, api_key, model, backups)
+            return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -242,6 +244,9 @@ class CliProgram:
     """Fixed official argv per OS to upgrade this CLI."""
     homepage: str = ""
     """Official installation or documentation link."""
+    package_before: str = ""
+    """What its npm package was called before. The new one brings the same command, and npm puts it in the
+    place of the old one only when it is told to (``npm.in_place_of``)."""
     api_switch: CliApiSwitch | None = None
     """Optional one-click writer for switching this CLI onto an API key / custom gateway account."""
 

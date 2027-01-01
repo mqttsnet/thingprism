@@ -30,6 +30,10 @@ register_reasons(
         "tool_ended": "{tool} 意外退出，请看日志里它的输出",
         "tool_answer": "{tool} 的回答读不懂，请看日志",
         "tool_too_old": "这个版本的 {tool} 太旧，请先更新",
+        "tool_needs_newer": (
+            "这台电脑上的 {tool} 是 {here}，要更新到 {needed} 才能打开",
+            "{tool} on this computer is version {here}. Update it to {needed} to open it",
+        ),
         "tool_ignores_proxy": "{tool} 不会完全走代理，会露出这台电脑的真实 IP，所以有代理的账号不能用它",
         "tool_switch_shell_first": "终端里已经设置了 {name}，{tool} 会先用它，写进配置文件的不会生效",
         "vendor_unreachable": "连不上 {vendor}，请检查网络或这个账号的代理",
@@ -69,6 +73,7 @@ register_hints(
         "tool_ended": ("看看下面它自己的输出，多数时候更新一下就好", None),
         "tool_answer": ("更新这个工具再试；还不行就导出日志", "export_logs"),
         "tool_too_old": ("更新这个工具之后再试", None),
+        "tool_needs_newer": ("点「更新」，装好后再打开", None),
         "tool_ignores_proxy": ("等官方修好；或者给它用一个没有代理的账号", None),
         "tool_switch_shell_first": ("从 ~/.zshrc 这类文件里去掉这一行，重启 ThingPrism 再切换", None),
         "vendor_unreachable": ("检查网络，或者给这个账号换一个代理", "change_proxy"),

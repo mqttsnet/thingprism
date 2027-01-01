@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict
@@ -21,6 +22,7 @@ from thingprism.integrations.web import AddressRule
 from thingprism.modules.accounts import otp, service, sign_ins, transfer
 from thingprism.modules.accounts.cooldown import ErrorKind, rest
 from thingprism.modules.accounts.schemas import AccountStatus
+from thingprism.modules.logs.models import LogEventRow
 from thingprism.modules.workspace import service as workspace
 
 from .conftest import add_member, login_as
@@ -326,6 +328,10 @@ def test_an_account_that_rests_for_one_model_says_which(hub: Hub) -> None:
     out = hub.call("GET", f"/accounts/{account}")
     assert (out["status"], out["cooldown_until"]) == ("ok", None)
     assert [(m["model"], m["reason"]["code"]) for m in out["resting_models"]] == [("big", "rate_limited")]
+    hub.app.state.log_keeper.flush()
+    with hub.session() as session:
+        [said] = session.scalars(select(LogEventRow.text).where(LogEventRow.code.like("account.%resting")))
+    assert said == "「公司」的 big 先休息一会儿", "the log does not say that the account itself rests"
 
     hub.with_session(lambda s: service.succeeded(s, account, "big"))
     assert hub.call("GET", f"/accounts/{account}")["resting_models"] == []

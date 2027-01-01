@@ -33,6 +33,8 @@ IN_USE = timedelta(minutes=10)
 
 register_reasons(
     {
+        "account.resting": "「{name}」先休息一会儿",
+        "account.model_resting": "「{name}」的 {model} 先休息一会儿",
         "account_paused": ("已停用", "Paused"),
         "needs_login": ("需要登录", "Needs to sign in"),
         "never_signed_in": ("还没有登录", "Never signed in"),
@@ -315,10 +317,15 @@ def failed(
     if row.until is not None and row.until > result.until:
         return row.until
     if row.until is None or row.until <= now:
+        said = (
+            reason("account.model_resting", name=account.name, model=scope)
+            if scope
+            else reason("account.resting", name=account.name)
+        )
         event(
-            "account.resting",
-            f"「{account.name}」先休息一会儿",
-            params={"name": account.name},
+            said.code,
+            said.text,
+            params=said.params,
             reason=result.reason,
             level="warn",
             workspace_id=account.workspace_id,

@@ -329,13 +329,17 @@ def all_api_account_ids(session: Session, workspace_id: uuid.UUID) -> list[uuid.
     return [row.id for row in accounts.api_accounts(session, workspace_id)]
 
 
-def outdated(session: Session, now: datetime, workspace_id: uuid.UUID) -> list[uuid.UUID]:
-    """API key accounts whose list is missing or old."""
+def outdated(
+    session: Session, now: datetime, workspace_id: uuid.UUID, *, since: datetime | None = None
+) -> list[uuid.UUID]:
+    """API key accounts whose list is missing or old. ``since``: when this server was started. It may have
+    been updated before and sort models in another way now, so a list from earlier is read once more."""
     out = []
     for row in accounts.api_accounts(session, workspace_id):
         known = session.get(GatewayCatalog, row.id)
         wait = AGAIN if known is not None and known.error_code else FRESH
-        if known is None or known.fetched_at is None or known.fetched_at < now - wait:
+        read = known.fetched_at if known is not None else None
+        if read is None or read < now - wait or (since is not None and read < since - AGAIN):
             out.append(row.id)
     return out
 

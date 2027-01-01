@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePools } from '@/features/pools/api'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
@@ -53,13 +54,13 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
       <div class="head">
         <Tile :icon="app.icon" />
         <component :is="editable ? 'button' : 'div'" class="open title-block" @click.stop="editable && emit('open', app)">
-          <b class="tp-strong tp-ellipsis">{{ app.name }}</b>
+          <b class="tp-strong tp-ellipsis">{{ labelText(app.name) }}</b>
           <span class="tp-sub tp-ellipsis">{{ app.key_hint }}</span>
         </component>
         <div v-if="editable" @click.stop>
           <UiSwitch
             :model-value="app.enabled ?? true"
-            :label="t('gateway.appEnabled', { name: app.name })"
+            :label="t('gateway.appEnabled', { name: labelText(app.name) })"
             @update:model-value="(enabled) => actions.changeApp(app, { enabled })"
           />
         </div>
@@ -87,7 +88,7 @@ const used = (app: GatewayApp) => (app.monthly_token_limit ? Math.min(100, (app.
         </div>
         <span v-if="noteOf(app)" class="tp-sub" :class="{ 'tp-warn': app.expired }">{{ noteOf(app) }}</span>
         <div v-if="editable" @click.stop>
-          <RowOf :name="app.name"><IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" /></RowOf>
+          <RowOf :name="labelText(app.name)"><IconButton icon="trash" :label="t('gateway.disconnect')" @click="actions.disconnect(app)" /></RowOf>
         </div>
       </div>
     </li>

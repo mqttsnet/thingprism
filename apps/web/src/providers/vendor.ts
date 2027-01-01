@@ -36,6 +36,8 @@ export interface Vendor {
   quotaLabels?: Partial<Record<QuotaKind, { short: string; long: string }>>
   /** What is different while its program on a computer uses a key or the gateway. */
   switchNote?: string
+  /** Whose models it works with by itself, where that is not the vendor it is listed under (`GatewayModel.maker`). */
+  maker?: string
   /** What to know before several windows of its desktop app are open. */
   desktopNote?: string
   /** How its program is pointed at our gateway, when it takes more than an address and a key. */
@@ -43,6 +45,8 @@ export interface Vendor {
     name: string
     icon: string
     config: (address: string, key: string) => string
+    /** The settings file that text goes into, where the text does not say it itself. */
+    file?: string
     /** A model name it insists on: the gateway needs an alias for it. */
     alias?: string
   }

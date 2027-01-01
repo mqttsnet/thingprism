@@ -45,11 +45,15 @@ def word(code: str) -> str:
 
 
 def _said(params: Mapping[str, str | int], texts: Mapping[str, str]) -> dict[str, str | int]:
-    """The values with every ``@code`` as its text. Anything else stays: a name may begin with @."""
-    return {
-        name: texts.get(value[1:], value) if isinstance(value, str) and value.startswith("@") else value
-        for name, value in params.items()
-    }
+    """The values with every ``@code`` as its text, also at the end of a name (``Codex · @this_server``).
+    Anything else stays: a name may begin with @."""
+
+    def said(value: str) -> str:
+        before, at, code = value.rpartition("@")
+        ours = at and (not before or before.endswith(" · ")) and code in texts
+        return before + texts[code] if ours else value
+
+    return {name: said(value) if isinstance(value, str) else value for name, value in params.items()}
 
 
 def reason(code: str, **params: str | int) -> Reason:

@@ -18,6 +18,8 @@ const props = defineProps<{
   models: readonly ModelChoice[]
   label: string
   chosen?: string | ReadonlySet<string>
+  /** The maker whose models come first. */
+  first?: string | null
   /** A name that is not in the list can be taken as well: a service may know more than it lists. */
   free?: boolean
   /** The last ones chosen in this browser come first. */
@@ -39,7 +41,7 @@ const list = ref<HTMLElement | null>(null)
 const several = computed(() => typeof props.chosen === 'object')
 const isChosen = (name: string) => (typeof props.chosen === 'object' ? props.chosen.has(name) : props.chosen === name)
 
-const makers = computed(() => makersOf(props.models))
+const makers = computed(() => makersOf(props.models, props.first))
 /** Counted among what is found; the chosen one stays, so that it can be left again. */
 const pills = computed(() => {
   const found = searchModels(props.models, query.value, nameOf)
@@ -57,7 +59,7 @@ const shown = computed(() => {
   const some = maker.value ? props.models.filter((m) => makerOf(m) === maker.value) : props.models
   if (query.value.trim()) return [{ id: 'found', title: '', models: searchModels(some, query.value, nameOf) }]
   const last = props.recent && !maker.value ? recentModels(preferences.recentModels).flatMap((name) => some.filter((m) => m.name === name)) : []
-  const groups = groupModels(some).map((g) => ({ ...g, title: g.id === 'alias' ? t('gateway.pick.alias') : nameOf(g.id) }))
+  const groups = groupModels(some, props.first).map((g) => ({ ...g, title: g.id === 'alias' ? t('gateway.pick.alias') : nameOf(g.id) }))
   return [
     ...(last.length && some.length > FEW ? [{ id: 'recent', title: t('gateway.pick.recent'), models: last }] : []),
     ...(groups.length > 1 ? groups : groups.map((g) => ({ ...g, title: '' }))),
@@ -126,7 +128,7 @@ function onKey(event: KeyboardEvent) {
           :data-autofocus="focused || undefined"
         />
       </div>
-      <PillFilter v-if="makers.length > 1 && models.length >= FEW" v-model="maker" :options="pills" :label="t('gateway.pick.maker')" names class="makers" />
+      <PillFilter v-if="makers.length > 1 && models.length >= FEW" v-model="maker" :options="pills" :label="t('gateway.pick.maker')" names line class="makers" />
       <UiButton v-if="left.length > 1" kind="link" size="s" class="all" @click="emit('all', left)">{{ t('gateway.pick.all', { count: left.length }) }}</UiButton>
     </div>
     <div :id="`${id}-list`" ref="list" class="list" role="listbox" :aria-label="label" :aria-multiselectable="several || undefined">
@@ -216,15 +218,6 @@ function onKey(event: KeyboardEvent) {
 
 .all {
   justify-self: start;
-}
-
-/* In one line that can be moved: the models themselves need the room. */
-@media (max-width: 560px) {
-  .makers {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
 }
 
 .list {

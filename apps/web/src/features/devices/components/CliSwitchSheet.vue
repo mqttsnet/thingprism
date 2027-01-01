@@ -6,6 +6,7 @@ import { useAccounts } from '@/features/accounts/api'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { useGatewayModels } from '@/features/gateway/api'
 import { answeredBy, listedBy, type ModelChoice } from '@/features/gateway/models'
+import { firstUsable } from '@/features/instances/bindings'
 import { usePools } from '@/features/pools/api'
 import { vendor } from '@/providers/registry'
 import { attempt } from '@/shared/api/attempt'
@@ -27,6 +28,7 @@ const props = defineProps<{
   activeSmallModel?: string | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ switched: [] }>()
 
 const { allowed, workspace } = useWorkspace()
 const api = useDeviceApi()
@@ -51,22 +53,25 @@ const matchingAccounts = computed(() =>
 const note = computed(() => vendor(props.provider?.id).switchNote)
 const hasSmall = computed(() => !!props.provider?.cli_switch_small_model)
 const needsModel = computed(() => !!props.provider?.cli_switch_needs_model)
-const complete = computed(() => !!target.value && (!needsModel.value || !!model.value.trim()))
+const nobody = computed(() => !!options.value.find((o) => o.value === target.value)?.empty)
+const complete = computed(() => !!target.value && !nobody.value && (!needsModel.value || !!model.value.trim()))
 
 const options = computed(() => {
-  const list: { value: string; label: string; hint?: string }[] = []
+  const list: { value: string; label: string; hint?: string; empty?: boolean }[] = []
   if (canGateway.value) {
     for (const pool of gatewayPools.value) {
       list.push({
         value: `pool:${pool.id}`,
         label: t('devices.cli.gatewayPoolOption', { name: pool.name }),
-        hint: t('devices.cli.gatewayPoolHint', { count: pool.members.length }),
+        hint: pool.members.length ? t('devices.cli.gatewayPoolHint', { count: pool.members.length }) : t('pools.noMembers'),
+        empty: !pool.members.length,
       })
     }
     list.push({
       value: 'pool:all',
       label: t('devices.cli.gatewayAllOption'),
       hint: t('devices.cli.gatewayAllHint'),
+      empty: !(accounts.data.value ?? []).some((a) => a.kind === 'api'),
     })
   }
   for (const acc of matchingAccounts.value) {
@@ -95,9 +100,12 @@ watch(
     if (!isOpen) return
     model.value = props.activeModel ?? ''
     smallModel.value = props.activeSmallModel ?? ''
-    target.value = options.value[0]?.value ?? ''
+    target.value = firstUsable(options.value)
   },
+  { immediate: true }, // another page shows it only once it is wanted
 )
+/** The pools may come after the sheet. */
+watch(options, (now) => open.value && !now.some((o) => o.value === target.value) && (target.value = firstUsable(now)))
 
 async function submit() {
   if (!props.provider || !complete.value || busy.value) return
@@ -122,6 +130,7 @@ async function submit() {
     if (res) {
       toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: props.provider.name, path: res.value.config_path }))
       open.value = false
+      emit('switched')
     }
   } finally {
     busy.value = false
@@ -139,7 +148,7 @@ async function submit() {
     <p v-if="!options.length" class="tp-sub">{{ provider ? t('devices.cli.noCompatibleAccount', { tool: provider.name }) : '' }}</p>
     <template v-else>
       <SelectField v-model="target" :label="t('devices.cli.targetLabel')" :options="options" />
-      <ModelFields v-if="provider && open" v-model:model="model" v-model:small="smallModel" :tool="provider" :known="known" />
+      <ModelFields v-if="provider && open" v-model:model="model" v-model:small="smallModel" :tool="provider" :known="known" :nobody="nobody" />
       <p v-if="note" class="tp-sub">{{ t(note) }}</p>
     </template>
     <template #footer>

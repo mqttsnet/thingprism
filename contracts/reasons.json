@@ -29,6 +29,13 @@
     ],
     "text": "「{name}」的登录失效了"
   },
+  "account.model_resting": {
+    "params": [
+      "model",
+      "name"
+    ],
+    "text": "「{name}」的 {model} 先休息一会儿"
+  },
   "account.move": {
     "params": [],
     "text": "把登录搬到另一台电脑"
@@ -1643,6 +1650,10 @@
     "params": [],
     "text": "等官方修好；或者给它用一个没有代理的账号"
   },
+  "hint/tool_needs_newer": {
+    "params": [],
+    "text": "点「更新」，装好后再打开"
+  },
   "hint/tool_not_found": {
     "params": [],
     "text": "安装它，或者告诉我装在哪里"
@@ -1731,6 +1742,14 @@
     "params": [],
     "text": "过一会儿再测。一直这样，就问问服务商"
   },
+  "hint/try_format_fails": {
+    "params": [],
+    "text": "经过网关时会自动换成能用的。再测还是这样的话，直接用这个 Key 的工具要换一个模型"
+  },
+  "hint/try_format_no_tools": {
+    "params": [],
+    "text": "聊天可以接着用。写代码的工具要是用这种格式，换一个模型"
+  },
   "hint/try_key_refused": {
     "params": [],
     "text": "到服务商那里重新复制一个，再换上"
@@ -1766,6 +1785,10 @@
   "hint/try_other_format": {
     "params": [],
     "text": "改过来就能用"
+  },
+  "hint/try_other_purpose": {
+    "params": [],
+    "text": "在要用它的应用里试，比如画图、语音"
   },
   "hint/try_place_refused": {
     "params": [],
@@ -4406,6 +4429,14 @@
     ],
     "text": "这台电脑上找不到 {command}，请先安装后再试"
   },
+  "tool_needs_newer": {
+    "params": [
+      "here",
+      "needed",
+      "tool"
+    ],
+    "text": "这台电脑上的 {tool} 是 {here}，要更新到 {needed} 才能打开"
+  },
   "tool_not_found": {
     "params": [
       "tool"
@@ -4777,6 +4808,22 @@
     "params": [],
     "text": "服务商那边出错了"
   },
+  "try_format_fails": {
+    "params": [
+      "model",
+      "right",
+      "wrong"
+    ],
+    "text": "「{model}」用 {right} 正常，这次用 {wrong} 出错了"
+  },
+  "try_format_no_tools": {
+    "params": [
+      "model",
+      "right",
+      "wrong"
+    ],
+    "text": "「{model}」用 {right} 正常，用 {wrong} 时不会用工具"
+  },
   "try_key_refused": {
     "params": [],
     "text": "服务商不认这个 Key"
@@ -4820,6 +4867,12 @@
       "right"
     ],
     "text": "接口协议选错了，它用的是 {right}"
+  },
+  "try_other_purpose": {
+    "params": [
+      "model"
+    ],
+    "text": "「{model}」不是用来聊天的，这里测不了"
   },
   "try_place_refused": {
     "params": [],

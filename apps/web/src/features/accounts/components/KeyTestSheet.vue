@@ -35,12 +35,14 @@ const byAccount = computed(() => request.value?.kind === 'account')
 const model = ref('')
 const busy = ref(false)
 const out = ref<GatewayTestOut | null>(null)
+/** It has answered, after so many milliseconds; the rest is still being tried. */
+const answers = ref<number | null>(null)
 const editing = ref(false)
 
 const accountId = computed(() => (request.value?.kind === 'account' ? request.value.accountId : out.value?.account_id) ?? null)
 const account = computed(() => (accountId.value ? accounts.byId.value.get(accountId.value) : undefined))
 const mayChange = computed(() => !!account.value && rights.mayChange(account.value))
-const choices = computed(() => (models.data.value ?? []).filter((m) => !m.alias_of && m.order.some((s) => s.account_id === accountId.value)))
+const choices = computed(() => (models.data.value ?? []).filter((m) => !m.alias_of && (!m.makes || m.makes === 'embeddings') && m.order.some((s) => s.account_id === accountId.value)))
 const names = computed(() => choices.value.map((m) => m.name))
 
 let round = 0
@@ -72,8 +74,10 @@ async function run() {
   const mine = round
   busy.value = true
   out.value = null
+  answers.value = null
   const name = model.value.trim() || null
-  const answer = await attempt(api.testModel({ model: name, account_id: byAccount.value ? accountId.value : null }), t('common.failed'))
+  const heard = (afterMs: number) => mine === round && (answers.value = afterMs)
+  const answer = await attempt(api.testModel({ model: name, account_id: byAccount.value ? accountId.value : null }, heard), t('common.failed'))
   if (mine !== round) return // closed, or opened for another one
   busy.value = false
   out.value = answer?.value ?? null
@@ -103,6 +107,8 @@ const way = computed(() => {
   if (found.fix === 'proxy') return { label: t('accounts.test.change.proxy'), run: changeProxy }
   return null
 })
+/** Something is to be said, and nothing is broken. */
+const partly = computed(() => !!out.value && (out.value.works || out.value.problem?.code === 'try_other_purpose') && !out.value.fix)
 const answered = computed(() => out.value && [out.value.model, byAccount.value ? '' : out.value.account_name, elapsedText(out.value.latency_ms ?? 0)].filter(Boolean).join(' · '))
 </script>
 
@@ -112,9 +118,10 @@ const answered = computed(() => out.value && [out.value.model, byAccount.value ?
       <ModelPicker v-if="names.length" :model-value="model" :label="t('gateway.column.model')" :models="choices" :disabled="busy" free @update:model-value="choose" />
       <TextField v-else :model-value="model" :label="t('accounts.test.model')" :hint="out ? undefined : t('accounts.test.modelHint')" autocomplete="off" mono @update:model-value="choose" />
     </template>
-    <Halo v-if="busy" icon="chat" state="running" :title="t('accounts.test.asking')" />
-    <Halo v-else-if="out && !out.problem" icon="check" state="good" :title="t('accounts.test.works')" :description="answered ?? undefined" />
-    <Halo v-else-if="out" icon="warn" state="bad" :title="reasonText(out.problem)" :description="reasonText(out.help)">
+    <Halo v-if="busy && answers !== null" icon="chat" state="running" :title="t('accounts.test.answers')" :description="elapsedText(answers)" />
+    <Halo v-else-if="busy" icon="chat" state="running" :title="t('accounts.test.asking')" />
+    <Halo v-else-if="out && !out.problem" icon="check" state="good" :title="t(out.makes ? 'accounts.test.worksEmbeddings' : 'accounts.test.works')" :description="answered ?? undefined" />
+    <Halo v-else-if="out" :icon="partly ? 'chat' : 'warn'" :state="partly ? undefined : 'bad'" :title="reasonText(out.problem)" :description="reasonText(out.help)">
       <p v-if="out.said" class="said tp-sub" :title="out.said">{{ t('accounts.test.said', { words: out.said }) }}</p>
     </Halo>
     <template #footer>

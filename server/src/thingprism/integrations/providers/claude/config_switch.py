@@ -97,7 +97,7 @@ def revert_api_config(machine: Machine, backups: Path) -> Path | None:
                 text = _put(text, name, before.values.get(name))
         return text
 
-    changed = editing.change(path, edit, backups)
+    changed = editing.change(path, edit, backups, leaving=True)
     before.forget()
     return path if changed else None
 

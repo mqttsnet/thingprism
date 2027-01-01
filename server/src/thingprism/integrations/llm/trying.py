@@ -23,15 +23,17 @@ from thingprism.core.trace import register_hints
 
 from .conversation import Message, Request, Text, Tool, ToolCall, ToolResult
 from .errors import UpstreamFailure
-from .exchange import Outcome, Target, ask, list_models
+from .exchange import Outcome, Target, ask, list_models, send_endpoint
 from .shapes import Protocol
-from .upstream import Model, Upstream
+from .upstream import Kind, Model, Upstream
 
 Fix = Literal["address", "key", "model", "format", "proxy"]
 """What of the account a person can change to make it work."""
 
 PATIENCE = 45.0
 """Seconds for one question. Somebody is waiting."""
+GRACE = 8.0
+"""Seconds for the other formats, once one of them has done everything."""
 
 register_reasons(
     {
@@ -50,6 +52,9 @@ register_reasons(
         "try_model_unknown": "服务商没有叫「{model}」的模型",
         "try_other_format": "接口协议选错了，它用的是 {right}",
         "try_no_tools": "能聊天，但「{model}」不会用工具",
+        "try_format_fails": "「{model}」用 {right} 正常，这次用 {wrong} 出错了",
+        "try_format_no_tools": "「{model}」用 {right} 正常，用 {wrong} 时不会用工具",
+        "try_other_purpose": "「{model}」不是用来聊天的，这里测不了",
         "try_not_accepted": "服务商不接受这样的问题",
         "try_no_model": "不知道它有哪些模型",
         "try_no_list": "它没有给出模型列表",
@@ -72,6 +77,12 @@ register_hints(
         "try_model_unknown": ("在上面换一个模型再测", None),
         "try_other_format": ("改过来就能用", None),
         "try_no_tools": ("聊天可以接着用。写代码的工具要换一个模型", None),
+        "try_format_fails": (
+            "经过网关时会自动换成能用的。再测还是这样的话，直接用这个 Key 的工具要换一个模型",
+            None,
+        ),
+        "try_format_no_tools": ("聊天可以接着用。写代码的工具要是用这种格式，换一个模型", None),
+        "try_other_purpose": ("在要用它的应用里试，比如画图、语音", None),
         "try_not_accepted": ("换一个模型再测", None),
         "try_no_model": ("在上面写一个模型的名字再测", None),
         "try_no_list": ("写上模型的名字，应用才看得到它们", None),
@@ -106,6 +117,8 @@ class Found:
     said: str = ""
     """The service's own words, without secrets."""
     took_ms: int | None = None
+    makes: Kind | None = None
+    """What was tried is no conversation: embeddings."""
     models: list[Model] | None = field(default=None, repr=False)
     """Its list, when it gave one."""
 
@@ -132,6 +145,8 @@ _ENDS_IT = frozenset(
 """Whatever else is asked, the answer would be the same."""
 
 Told = Callable[[Outcome, int], Awaitable[None]]
+Answers = Callable[[int], Awaitable[None]]
+"""Called once: it has answered, after so many milliseconds. Whether it can use tools comes later."""
 
 
 async def try_out(
@@ -141,6 +156,7 @@ async def try_out(
     formats: Mapping[Protocol, Upstream],
     known: Sequence[str] = (),
     told: Told,
+    answers: Answers | None = None,
 ) -> Found:
     """``target.model`` may be empty: then the service's own list decides. ``formats``: what can be chosen
     for this account (``Upstream.formats``). ``told`` hears of every answer that took tokens."""
@@ -157,10 +173,40 @@ async def try_out(
         if not names:
             return Found(reason("try_no_model"), "model", models=listed)
         target = replace(target, model=cheapest(names))
-    found = await _ask_around(client, target, formats, names, told)
+    listing = next((m for m in listed or () if target.model in (m.id, m.name)), None)
+    talks = listing.talks if listing is not None else vendor.converses(target.model)
+    if talks:
+        found = await _ask_around(client, target, formats, names, told, answers)
+    else:
+        makes = listing.makes if listing is not None else vendor.makes(target.model)
+        found = await _ask_other(client, target, makes, told)
     found.models, found.model = listed, vendor.name_of(target.model)
     found.near = vendor.name_of(found.near) if found.near else None
     return found
+
+
+async def _ask_other(client: httpx2.AsyncClient, target: Target, makes: Kind | None, told: Told) -> Found:
+    """A model one does not talk with. Embeddings cost next to nothing; a picture or a film does not, and
+    nothing here could tell whether it is any good."""
+    model = target.vendor.name_of(target.model)
+    if makes != "embeddings":
+        return Found(reason("try_other_purpose", model=model))
+    started = time.monotonic()
+    try:
+        async with asyncio.timeout(PATIENCE):
+            answer = await send_endpoint(client, target, "/embeddings", body={"input": "ok"})
+    except TimeoutError:
+        return Found(reason("try_slow"), makes=makes)
+    except UpstreamFailure as exc:
+        found = _wrong(exc, model, target.base_url is not None)
+        found.makes = makes
+        return found
+    took = round((time.monotonic() - started) * 1000)
+    await told(answer.outcome, took)
+    return Found(works=True, took_ms=took, makes=makes)
+
+
+_NOT_ALONE = frozenset({"rate_limited", "too_many_parallel"})
 
 
 async def _ask_around(
@@ -169,36 +215,112 @@ async def _ask_around(
     formats: Mapping[Protocol, Upstream],
     names: Sequence[str],
     told: Told,
+    answers: Answers | None,
 ) -> Found:
     """In every format the account is set to; when none of them is understood, in the others."""
     set_to: list[Protocol] = list(target.vendor.addresses)
     if not formats:
         set_to = set_to[:1]  # it is known what the service speaks
-    good: dict[Protocol, _Heard] = {}
-    failures: list[UpstreamFailure] = []
     others: list[Protocol] = [p for p in formats if p not in set_to]
-    for protocol in (*set_to, *others):
-        if protocol not in set_to and good:
-            break
+    first = [answers] if answers is not None else []
+
+    async def answered(took: int) -> None:
+        if first:
+            await first.pop()(took)
+
+    async def one(protocol: Protocol) -> _Heard | UpstreamFailure:
         there = replace(target, vendor=formats.get(protocol, target.vendor))
         try:
-            good[protocol] = await _ask_one(client, there, protocol, told)
+            return await _ask_one(client, there, protocol, told, answered)
         except UpstreamFailure as exc:
-            failures.append(exc)
-            if exc.kind == "unauthorized" and formats:
-                continue  # each format sends the key in its own place
-            if exc.kind in _ENDS_IT or exc.unreached or exc.about_model:
-                break
+            return exc
+
+    async def each(protocols: Sequence[Protocol]) -> dict[Protocol, _Heard | UpstreamFailure]:
+        """All at the same moment: somebody is waiting. When one does everything, the others are not waited
+        for much longer, and nothing is said of those that have not answered by then."""
+        tasks: dict[Protocol, asyncio.Task[_Heard | UpstreamFailure]] = {
+            protocol: asyncio.create_task(one(protocol)) for protocol in protocols
+        }
+        waiting, until = set(tasks.values()), None
+        try:
+            while waiting:
+                left = None if until is None else max(until - time.monotonic(), 0.0)
+                ready, waiting = await asyncio.wait(
+                    waiting, timeout=left, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not ready:
+                    break
+                results = [task.result() for task in ready]
+                if until is None and any(isinstance(r, _Heard) and r.uses_tools for r in results):
+                    until = time.monotonic() + GRACE
+        finally:
+            for task in tasks.values():
+                task.cancel()
+            await asyncio.gather(*tasks.values(), return_exceptions=True)
+        heard: dict[Protocol, _Heard | UpstreamFailure] = {
+            protocol: task.result() for protocol, task in tasks.items() if not task.cancelled()
+        }
+        for protocol, found in heard.items():
+            if len(protocols) > 1 and isinstance(found, UpstreamFailure) and found.kind in _NOT_ALONE:
+                heard[protocol] = again = await one(protocol)  # some take one question at a time
+                if isinstance(again, UpstreamFailure) and again.kind in _NOT_ALONE:
+                    break
+        return heard
+
+    heard = await each(set_to)
+    if others and all(isinstance(found, UpstreamFailure) and _elsewhere(found) for found in heard.values()):
+        heard |= await each(others)
+    good: dict[Protocol, _Heard] = {p: found for p, found in heard.items() if isinstance(found, _Heard)}
+    failures: dict[Protocol, UpstreamFailure] = {
+        p: found for p, found in heard.items() if isinstance(found, UpstreamFailure)
+    }
     if not good:
-        return _nothing(failures, target, names)
-    protocol, heard = next(iter(good.items()))
-    out = Found(works=True, took_ms=heard.took_ms, said=heard.said)
-    if any(p not in good for p in set_to):
-        out.problem = reason("try_other_format", right=NAMES[protocol])
-        out.fix, out.format = "format", protocol
-    elif not all(one.uses_tools for one in good.values()):
-        out.problem, out.fix = reason("try_no_tools", model=target.vendor.name_of(target.model)), "model"
+        return _nothing(list(failures.values()), target, names)
+    return _works(good, {p: exc for p, exc in failures.items() if p in set_to}, target)
+
+
+def _elsewhere(exc: UpstreamFailure) -> bool:
+    """Another format may still do. Each sends the key in its own place."""
+    return exc.kind == "unauthorized" or not (exc.kind in _ENDS_IT or exc.unreached or exc.about_model)
+
+
+def _works(
+    good: Mapping[Protocol, "_Heard"], failures: Mapping[Protocol, UpstreamFailure], target: Target
+) -> Found:
+    """It answers in some of the formats it is set to, or only in another one."""
+    by_use: list[Protocol] = sorted(good, key=lambda p: not good[p].uses_tools)
+    right = by_use[0]
+    out = Found(works=True, took_ms=good[right].took_ms, said=good[right].said)
+    model = target.vendor.name_of(target.model)
+    # What was only too much at once says nothing about the format.
+    wrong: dict[Protocol, UpstreamFailure] = {
+        p: exc for p, exc in failures.items() if exc.kind not in _ENDS_IT or exc.kind == "unauthorized"
+    }
+    breaks: list[Protocol] = [p for p, one in good.items() if one.broke and not one.uses_tools]
+    without: list[Protocol] = [p for p, one in good.items() if not one.uses_tools]
+
+    def about(code: str, formats: Sequence[Protocol], said: str) -> Found:
+        names = " / ".join(NAMES[p] for p in formats)
+        out.problem, out.said = reason(code, model=model, right=NAMES[right], wrong=names), said
+        return out
+
+    if wrong and (right not in target.vendor.addresses or not all(map(_over_the_model, wrong.values()))):
+        out.problem, out.fix, out.format = reason("try_other_format", right=NAMES[right]), "format", right
+    elif good[right].uses_tools and (wrong or breaks):
+        said = next(iter([*map(_quote, wrong.values()), *(good[p].said for p in breaks)]))
+        return about("try_format_fails", [*wrong, *breaks], said)
+    elif good[right].uses_tools and without:
+        return about("try_format_no_tools", without, good[without[0]].said)
+    elif without:
+        out.problem, out.fix = reason("try_no_tools", model=model), "model"
     return out
+
+
+def _over_the_model(exc: UpstreamFailure) -> bool:
+    """The format is there, and this model fails in it. Others may do, so the account is set right."""
+    if exc.unreached == "slow":
+        return True
+    return not exc.page and exc.status not in (None, 401, 404, 405)
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,9 +329,13 @@ class _Heard:
     took_ms: int
     said: str = ""
     """Why it does not, in the service's words."""
+    broke: bool = False
+    """The service broke over the tool, instead of refusing it."""
 
 
-async def _ask_one(client: httpx2.AsyncClient, target: Target, protocol: Protocol, told: Told) -> _Heard:
+async def _ask_one(
+    client: httpx2.AsyncClient, target: Target, protocol: Protocol, told: Told, answered: Answers
+) -> _Heard:
     """Raises ``UpstreamFailure`` when it does not even answer without a tool."""
 
     async def once(request: Request) -> tuple[Any, int]:
@@ -230,7 +356,8 @@ async def _ask_one(client: httpx2.AsyncClient, target: Target, protocol: Protoco
             raise
         # It may be the tool that it does not take.
         _, took = await once(_HELLO)
-        return _Heard(False, took, _quote(exc))
+        return _Heard(False, took, _quote(exc), broke=exc.kind == "upstream_error")
+    await answered(took)
     call = next((part for part in reply.parts if isinstance(part, ToolCall)), None)
     if call is None:
         return _Heard(False, took)
@@ -241,11 +368,11 @@ async def _ask_one(client: httpx2.AsyncClient, target: Target, protocol: Protoco
     except UpstreamFailure as exc:
         if exc.kind in _ENDS_IT:
             raise
-        return _Heard(False, took, _quote(exc))
+        return _Heard(False, took, _quote(exc), broke=exc.kind == "upstream_error")
     return _Heard(True, took)
 
 
-def _nothing(failures: list[UpstreamFailure], target: Target, names: Sequence[str]) -> Found:
+def _nothing(failures: Sequence[UpstreamFailure], target: Target, names: Sequence[str]) -> Found:
     """Nobody has answered: the failure that says most."""
     last, own_address = failures[-1], target.base_url is not None
     model = target.vendor.name_of(target.model)

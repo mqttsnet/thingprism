@@ -16,6 +16,7 @@ import { toastDone, toastUndo } from '@/shared/ui/toast'
 
 import { useInstanceApi, type Conversation, type Instance } from './api'
 import type { Fix } from './state'
+import { isUpdating, stepFor } from './toolUpdate'
 import { createBody, fieldsFor, openModes, usualTerminal } from './windowFields'
 import { bindingOf, useWindowForm } from './windowForm'
 
@@ -122,6 +123,14 @@ export function useWindowActions() {
     else form.switching = window.id
   }
 
+  /** It takes minutes. The button turns while it goes on, and starts the window when it is done. */
+  async function updateTool(window: Instance) {
+    if (!window.device_id) return
+    if (await attempt(devices.upgradeTool(window.device_id, window.provider), t('common.failed'))) {
+      toastDone(t('windows.toolUpdating', { tool: providerName(window.provider) }))
+    }
+  }
+
   async function newConversation(window: Instance) {
     const binding = bindingOf(window)
     const body = { account_id: binding?.kind === 'account' ? binding.id : null, pool_id: binding?.kind === 'pool' ? binding.id : null }
@@ -139,9 +148,13 @@ export function useWindowActions() {
     space_busy: start,
     close_original: start,
     new_conversation: newConversation,
+    tool_update: updateTool,
     retry: start,
   }
-  const fix = (window: Instance) => window.fix && FIXES[window.fix](window)
+  const computerOf = (window: Instance) => (window.device_id ? computers.byId.value.get(window.device_id) : undefined)
+  const step = (window: Instance) => stepFor(window, computerOf(window))
+  const updating = (window: Instance) => isUpdating(window, computerOf(window))
+  const fix = (window: Instance) => FIXES[step(window)](window)
 
-  return { keep, openTemporary, start, stop, stopAll, focus, duplicate, remove, resume, fix, locate: choosePath }
+  return { keep, openTemporary, start, stop, stopAll, focus, duplicate, remove, resume, fix, step, updating, computerOf, locate: choosePath }
 }
