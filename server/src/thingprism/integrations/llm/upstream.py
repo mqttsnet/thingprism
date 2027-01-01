@@ -25,8 +25,16 @@ ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOKENS = 8192
 """For services that insist on a limit when the client gives none."""
 
+_PICTURES = (
+    r"image|imagen|dall-?e|\bflux|kolors|cogview|seedream|seededit|diffusion|\bsd(xl|3)|midjourney|ideogram|"
+    r"nano-banana|recraft"
+)
+_FILMS = r"video|sora|\bveo\b|seedance|\bkling|\bvidu|hailuo|happyhorse|runway|\bpika"
+_VECTORS = r"embed|\b(bge|gte|m3e|e5|voyage)-"
 _NOT_FOR_TALKING = re.compile(
-    r"embed|whisper|tts|speech|transcri|dall-?e|image|moderation|rerank|realtime|sora|video|audio|ocr", re.I
+    rf"{_VECTORS}|whisper|tts|speech|cosyvoice|transcri|sensevoice|[-_]asr\b|moderation|rerank|realtime|audio|ocr|"
+    rf"{_PICTURES}|{_FILMS}",
+    re.I,
 )
 
 
@@ -35,14 +43,11 @@ KINDS: tuple[Kind, ...] = ("embeddings", "image", "speech", "transcription")
 """What a model makes that holds no conversation, in OpenRouter's words. For each there is an endpoint."""
 
 _KINDS: tuple[tuple[re.Pattern[str], Kind | None], ...] = (
-    (re.compile(r"rerank|moderation|realtime|video", re.I), None),
-    (re.compile(r"embed|\b(bge|gte|m3e|e5|voyage)-", re.I), "embeddings"),
+    (re.compile(rf"rerank|moderation|realtime|{_FILMS}", re.I), None),
+    (re.compile(_VECTORS, re.I), "embeddings"),
     (re.compile(r"whisper|transcri|sensevoice|[-_]asr\b", re.I), "transcription"),
     (re.compile(r"[-_]tts|\btts|speech|cosyvoice", re.I), "speech"),
-    (
-        re.compile(r"image|imagen|dall-?e|\bflux|kolors|cogview|seedream|stable-diffusion|\bsd(xl|3)", re.I),
-        "image",
-    ),
+    (re.compile(_PICTURES, re.I), "image"),
 )
 """By the name, which is all that most lists give. The first that fits."""
 

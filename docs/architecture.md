@@ -190,6 +190,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 - **协议转换**（`integrations/llm/`）：四种对话协议各自读写同一个中间形状，两两转换不用单独写。应用和厂商用同一种协议时原样转发，只在旁边读取用量和错误。各家的差别写在厂商目录的 `gateway.py`。Google 的格式里没有地方放别家的思考签名，它挂在下一个部分的 `thoughtSignature` 上带回来，换了厂商就去掉。`countTokens` 只问真的会数的服务，别家答「不会数」，不估算。
 - **地址里的密钥**：给 Gemini 写的程序可能把密钥放在 `?key=`。网关读完就从请求里去掉，请求日志本来也不写查询参数，回答带 `Referrer-Policy: no-referrer` 和 `no-store`。
+- **哪家的模型**：中转站一把 Key 有上百个模型，名单里只有名字。厂商按名字认（`integrations/providers/vendors.py` 的 `maker_of`），认不出就归到「其他」；能不能对话、做什么也按名字分（`integrations/llm/upstream.py`），画图和视频模型不会出现在选模型的地方。页面上凡是选模型都用同一个控件（`features/gateway/components/ModelPicker.vue`、`ModelList.vue`）：搜名字、按厂商筛、没列出的名字也能填。不经过网关时，用的是那家服务自己的叫法（`GatewayModelStep.model`）
 - **换下一个账号与跨模型回退**（`gateway/routing.py`、`serving.py`）：先按用户给模型排的顺序，再问号池。限流、余额不足或出错时先在同模型其他账号间切换，全部不可用时按配置的跨模型回退链依次尝试（仅在应用还没收到任何内容时）；请求记录写下走了谁、来源范围/IP（`local` / `lan` / `remote`）和原因，支持按状态/来源/模型筛选与 CSV 导出。
 - **谁能连**：默认只有这台电脑；「同一网络」另开一个只有 `/v1`、`/v1beta` 和 `/mcp` 的端口（端口号加一）；「通过服务器」需要 `THINGPRISM_PUBLIC_URL`。
 - 只保存时间、来源、模型、走了谁和 Token 数，不保存对话内容。

@@ -5,7 +5,6 @@ import { usePools } from '@/features/pools/api'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import CopyRow from '@/shared/ui/CopyRow.vue'
-import SearchField from '@/shared/ui/SearchField.vue'
 import Segmented from '@/shared/ui/Segmented.vue'
 import SelectField from '@/shared/ui/SelectField.vue'
 import SettingRow from '@/shared/ui/SettingRow.vue'
@@ -16,7 +15,9 @@ import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { useGatewayModels, type GatewayApp } from '../api'
 import { limitFromText, limitToText } from '../clients'
+import type { ModelChoice } from '../models'
 import { useGatewayActions } from '../useGatewayActions'
+import ModelList from './ModelList.vue'
 
 /** What one application may use and how much; and a new key when the old one got out. */
 defineProps<{ /** Only who manages the gateway can give every key of the workspace. */ manages: boolean }>()
@@ -41,12 +42,10 @@ const form = reactive({
   mcp: false,
 })
 const newKey = ref<string | null>(null)
-const modelQuery = ref('')
 
 watch(app, (a) => {
   if (!a) return
   newKey.value = null
-  modelQuery.value = ''
   Object.assign(form, {
     name: a.name,
     poolId: a.pool_gone ? GONE : (a.pool_id ?? ''),
@@ -68,12 +67,11 @@ const rpmLimit = computed<number | null | undefined>(() => {
   const num = Number(raw)
   return Number.isInteger(num) && num >= 1 && num <= 10_000 ? num : undefined
 })
-/** Names it may use already stay in the list, even when the model is off now. */
-const names = computed(() => [...new Set([...(models.data.value ?? []).filter((m) => m.enabled).map((m) => m.name), ...form.models])])
-const shownNames = computed(() => {
-  const words = modelQuery.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return names.value
-  return names.value.filter((n) => words.every((w) => n.toLowerCase().includes(w)))
+/** Names it may use already stay in the list, even when the model is off now or gone. */
+const choices = computed<ModelChoice[]>(() => {
+  const known = (models.data.value ?? []).filter((m) => m.enabled || form.models.has(m.name))
+  const names = new Set(known.map((m) => m.name))
+  return [...known, ...[...form.models].filter((name) => !names.has(name)).map((name) => ({ name }))]
 })
 const which = computed({ get: () => form.which, set: (value) => value && (form.which = value) })
 const none = computed(() => form.which === 'some' && form.models.size === 0)
@@ -161,15 +159,11 @@ async function rotate() {
       />
     </SettingRow>
     <div v-if="form.which === 'some'" class="model-box" role="group" :aria-label="t('gateway.whichModels')">
-      <div v-if="names.length >= 6" class="model-bar">
-        <SearchField v-model="modelQuery" :label="t('ui.searchOptions')" :placeholder="t('ui.searchOptions')" class="model-search" />
-        <span class="tp-sub">{{ t('ui.selectedCount', { count: form.models.size }) }}</span>
-      </div>
-      <div class="names">
-        <label v-for="name in shownNames" :key="name"><input type="checkbox" class="tp-checkbox" :checked="form.models.has(name)" @change="toggle(name)" /><span>{{ name }}</span></label>
-        <p v-if="!shownNames.length" class="tp-sub">{{ t('ui.noMatchingOptions') }}</p>
-      </div>
-      <p v-if="none" class="tp-sub tp-warn">{{ t('gateway.chooseOne') }}</p>
+      <ModelList :models="choices" :chosen="form.models" :label="t('gateway.whichModels')" @choose="toggle" @all="(names) => names.forEach((name) => form.models.add(name))" />
+      <p class="tp-sub chosen" :class="{ 'tp-warn': none }">
+        {{ none ? t('gateway.chooseOne') : t('ui.selectedCount', { count: form.models.size }) }}
+        <UiButton v-if="!none" kind="link" size="s" @click="form.models.clear()">{{ t('gateway.pick.clear') }}</UiButton>
+      </p>
     </div>
     <SettingRow :title="t('gateway.offerMcp')" dense><UiSwitch v-model="form.mcp" :label="t('gateway.offerMcp')" /></SettingRow>
     <SettingRow :title="t('gateway.leaked')" dense><UiButton size="s" @click="rotate">{{ t('gateway.rotate') }}</UiButton></SettingRow>
@@ -201,40 +195,15 @@ async function rotate() {
   background: var(--tp-soft);
 }
 
-.model-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.model-box :deep(.models) {
+  --tp-models-height: 260px;
+  --tp-models-ground: var(--tp-soft);
 }
 
-.model-search {
-  flex: 1 1 200px;
-}
-
-.names {
-  display: grid;
-  overflow-y: auto;
-  max-height: 220px;
-  gap: 2px;
-}
-
-label {
+.chosen {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 32px;
-  padding: 4px 6px;
-  border-radius: var(--tp-radius-s);
-  cursor: pointer;
-}
-
-label:hover {
-  background: var(--tp-surface);
-}
-
-label span {
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 560px) {

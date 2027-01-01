@@ -4,27 +4,26 @@ import { computed, ref, watch } from 'vue'
 import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import IconButton from '@/shared/ui/IconButton.vue'
-import SearchField from '@/shared/ui/SearchField.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useGatewayApi, type GatewayModel } from '../api'
+import ModelList from './ModelList.vue'
 
 /** Configure ordered cross-model fallbacks tried when every account offering a model fails or rests. */
 const props = defineProps<{ models: readonly GatewayModel[] }>()
 const target = defineModel<GatewayModel | null>('target', { required: true })
 
 const api = useGatewayApi()
+const MOST = 10
 const chosen = ref<string[]>([])
-const query = ref('')
 const busy = ref(false)
 const open = computed({ get: () => target.value !== null, set: (is) => is || (target.value = null) })
 
 watch(target, (next) => {
   if (next) {
     chosen.value = [...(next.fallbacks ?? [])]
-    query.value = ''
   }
 })
 
@@ -34,14 +33,8 @@ const candidates = computed(() => {
   const excluded = new Set([cur.name, cur.alias_of ?? '', ...chosen.value])
   return props.models.filter((m) => m.enabled && !m.name.endsWith('*') && !excluded.has(m.name))
 })
-const shownCandidates = computed(() => {
-  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return candidates.value
-  return candidates.value.filter((m) => words.every((w) => m.name.toLowerCase().includes(w)))
-})
-
 function add(name: string) {
-  if (chosen.value.length < 10 && !chosen.value.includes(name)) chosen.value.push(name)
+  if (chosen.value.length < MOST && !chosen.value.includes(name)) chosen.value.push(name)
 }
 
 function remove(name: string) {
@@ -91,19 +84,7 @@ async function save() {
 
     <div class="section">
       <p class="label">{{ t('gateway.fallbackAdd') }}</p>
-      <SearchField
-        v-if="candidates.length >= 6"
-        v-model="query"
-        :label="t('ui.searchOptions')"
-        :placeholder="t('ui.searchOptions')"
-        class="search"
-      />
-      <div v-if="shownCandidates.length" class="pool">
-        <button v-for="m in shownCandidates" :key="m.name" type="button" class="chip" @click="add(m.name)">
-          + {{ m.name }}
-        </button>
-      </div>
-      <p v-else class="tp-sub">{{ t('ui.noMatchingOptions') }}</p>
+      <ModelList v-if="chosen.length < MOST" :models="candidates" :label="t('gateway.fallbackAdd')" @choose="add" />
     </div>
 
     <template #footer>
@@ -153,33 +134,5 @@ async function save() {
 .index {
   color: var(--tp-text-muted);
   font-size: 0.8rem;
-}
-
-.search {
-  width: 100%;
-}
-
-.pool {
-  display: flex;
-  flex-wrap: wrap;
-  overflow-y: auto;
-  max-height: 240px;
-  gap: 6px;
-}
-
-.chip {
-  padding: 5px 11px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius);
-  background: var(--tp-surface);
-  color: var(--tp-text);
-  font-size: 0.82rem;
-  text-align: left;
-  overflow-wrap: anywhere;
-  transition: border-color 0.15s;
-}
-
-.chip:hover {
-  border-color: var(--tp-secondary);
 }
 </style>

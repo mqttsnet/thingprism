@@ -107,7 +107,7 @@ async function openNow() {
 
 <template>
   <Sheet v-model:open="open" v-bind="head" :label="t('signIn.addTitle')" :width="onSite ? 1080 : step === 'vendor' ? 860 : step === 'form' ? 720 : 640">
-    <VendorStep v-if="step === 'vendor'" :use="flow.request?.kind === 'add' ? flow.request.use : undefined" @vendor="go.chooseVendor" @key="go.chooseKey" />
+    <VendorStep v-if="step === 'vendor'" :use="flow.request?.kind === 'add' ? flow.request.use : undefined" @vendor="go.chooseVendor" @key="(id) => go.chooseKey(id)" />
     <FormStep
       v-else-if="step === 'form' && provider"
       v-model="form"

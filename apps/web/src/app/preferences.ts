@@ -41,6 +41,8 @@ export const usePreferences = defineStore('preferences', () => ({
   /** Comma-separated pinned account and pool IDs shown at the top of lists. */
   pinnedAccounts: stored<string>('pinned-accounts', ''),
   pinnedPools: stored<string>('pinned-pools', ''),
+  /** Names of models, one in a line: the last ones chosen (features/gateway/models.ts). */
+  recentModels: stored<string>('recent-models', ''),
   /** The terminal new windows open in; empty: the system's own. */
   terminal: stored<string>('terminal', ''),
   /** Ask for the fingerprint or system password before showing a one-time code (desktop app). */

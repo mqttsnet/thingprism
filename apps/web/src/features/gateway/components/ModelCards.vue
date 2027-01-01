@@ -3,11 +3,13 @@ import { ref } from 'vue'
 
 import { useKeyTest } from '@/features/accounts/keyTest'
 import { t } from '@/shared/i18n/text'
+import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { RowOf } from '@/shared/ui/row'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
 import { isTyped, type GatewayModel } from '../api'
+import { useMakers } from '../makers'
 import { useGatewayActions } from '../useGatewayActions'
 import FallbackSheet from './FallbackSheet.vue'
 import RouteSteps from './RouteSteps.vue'
@@ -16,6 +18,7 @@ import RouteSteps from './RouteSteps.vue'
 defineProps<{ models: readonly GatewayModel[]; allModels: readonly GatewayModel[]; editable: boolean }>()
 const actions = useGatewayActions()
 const keyTest = useKeyTest()
+const { iconOf } = useMakers()
 
 const editingFallbacks = ref<GatewayModel | null>(null)
 </script>
@@ -24,6 +27,7 @@ const editingFallbacks = ref<GatewayModel | null>(null)
   <ul class="cards">
     <li v-for="model in models" :key="model.name" class="card" :class="{ off: !model.enabled }">
       <div class="head">
+        <Icon v-if="iconOf(model.maker)" :name="iconOf(model.maker)!" :size="20" class="maker" />
         <div class="title-block">
           <b class="tp-strong tp-ellipsis" :title="model.name">{{ model.name }}</b>
           <span v-if="model.alias_of" class="tp-sub tp-ellipsis sub">{{ t('gateway.aliasOf', { model: model.alias_of }) }}</span>
@@ -60,6 +64,10 @@ const editingFallbacks = ref<GatewayModel | null>(null)
 </template>
 
 <style scoped>
+.maker {
+  flex: none;
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));

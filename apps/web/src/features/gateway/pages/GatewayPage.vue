@@ -36,6 +36,8 @@ import ModelTable from '../components/ModelTable.vue'
 import OtherModels from '../components/OtherModels.vue'
 import RequestTable from '../components/RequestTable.vue'
 import ScopePicker from '../components/ScopePicker.vue'
+import { useMakers } from '../makers'
+import { makerOf, makersOf, searchModels } from '../models'
 import { useGatewayActions } from '../useGatewayActions'
 
 /** 网关: one address that gives the API keys and tools of this workspace to other programs. */
@@ -97,20 +99,24 @@ const allModels = computed(() => models.data.value ?? [])
 const enabledModelCount = computed(() => allModels.value.filter((m) => m.enabled).length)
 const disabledModelCount = computed(() => allModels.value.length - enabledModelCount.value)
 const aliasModelCount = computed(() => allModels.value.filter((m) => !!m.alias_of).length)
-function searched(models: readonly GatewayModel[]) {
+const { nameOf, iconOf } = useMakers()
+const modelMaker = ref('')
+const makers = computed(() => makersOf(allModels.value))
+const makerPills = computed(() => [
+  { value: '', label: t('common.all'), count: allModels.value.length },
+  ...makers.value.map((m) => ({ value: m.id, label: nameOf(m.id), icon: iconOf(m.id), count: m.count })),
+])
+/** By name and maker as everywhere; here also by who answers, and by what stands in. */
+function searched(all: readonly GatewayModel[]) {
+  const some = modelMaker.value ? all.filter((m) => makerOf(m) === modelMaker.value) : all
   const words = modelSearch.value.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return models
-  return models.filter((model) => {
-    const text = [
-      model.name,
-      model.alias_of ?? '',
-      ...(model.fallbacks ?? []),
-      ...model.order.flatMap((s) => [s.provider, s.account_name]),
-    ]
-      .join(' ')
-      .toLowerCase()
+  if (!words.length) return some
+  const named = searchModels(some, modelSearch.value, nameOf)
+  const answered = some.filter((model) => {
+    const text = [...(model.fallbacks ?? []), ...model.order.flatMap((s) => [s.provider, s.account_name])].join(' ').toLowerCase()
     return words.every((w) => text.includes(w))
   })
+  return [...new Set([...named, ...answered])]
 }
 const shownModels = computed(() =>
   searched(allModels.value).filter((model) => {
@@ -120,7 +126,7 @@ const shownModels = computed(() =>
   }),
 )
 const shownOthers = computed(() => (modelStatus.value === 'all' ? searched(others.data.value ?? []) : []))
-const hasModelFilters = computed(() => !!modelSearch.value.trim() || modelStatus.value !== 'all')
+const hasModelFilters = computed(() => !!modelSearch.value.trim() || modelStatus.value !== 'all' || !!modelMaker.value)
 
 const state = computed(() => {
   const g = gateway.data.value
@@ -241,11 +247,12 @@ function nameModel(name = '') {
               ]"
             />
           </div>
+          <PillFilter v-if="allModels.length > FEW && makers.length > 1" v-model="modelMaker" :label="t('gateway.pick.maker')" :options="makerPills" names class="makers" />
           <EmptyState v-if="!shownModels.length && hasModelFilters" icon="search" :title="t('gateway.noModelsMatch')">
-            <UiButton kind="link" @click="modelSearch = ''; modelStatus = 'all'">{{ t('gateway.clearFilters') }}</UiButton>
+            <UiButton kind="link" @click="modelSearch = ''; modelStatus = 'all'; modelMaker = ''">{{ t('gateway.clearFilters') }}</UiButton>
           </EmptyState>
           <ModelCards v-else-if="preferences.gatewayView === 'cards'" :models="shownModels" :all-models="allModels" :editable="manages" />
-          <ModelTable v-else :models="shownModels" :editable="manages" />
+          <ModelTable v-else :models="shownModels" :all-models="allModels" :editable="manages" />
         </template>
         <OtherModels v-if="shownOthers.length" :models="shownOthers" />
       </AsyncState>
@@ -288,6 +295,12 @@ function nameModel(name = '') {
   align-items: center;
   gap: 8px;
   margin: 6px 0 10px;
+}
+
+.makers {
+  --tp-pill-height: 32px;
+
+  margin: 0 0 10px;
 }
 
 .empty-actions {

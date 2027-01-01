@@ -14,7 +14,7 @@ import { calledSo, useVendors, vendorName, type Use, type VendorInfo } from '../
 
 /** Whose account it is. API keys come last, behind one entry: they are for the gateway only. */
 const props = defineProps<{ /** What the account is wanted for, where that is known already. */ use?: Use }>()
-const emit = defineEmits<{ vendor: [vendor: VendorInfo]; key: [] }>()
+const emit = defineEmits<{ vendor: [vendor: VendorInfo]; key: [vendorId?: string] }>()
 
 const { vendors } = useVendors()
 /** Said before anything is chosen: on a server, tools and sign-ins need a computer of one's own. */
@@ -40,12 +40,14 @@ const added = computed(() => (forWork.value ? found.value.filter((v) => v.added)
 const adds = computed(() => forWork.value && ready.value.some((d) => d.own))
 /** Keys are the workspace's, so only who looks after its accounts adds them. */
 const keys = computed(() => manages.value && !wanted.value && vendors.value.some((v) => v.gateway))
+/** Whoever looks for a service by its name does not know that it stands behind 「API Key」. */
+const keyVendors = computed(() => (keys.value && words.value.trim() ? found.value.filter((v) => v.gateway) : []))
 </script>
 
 <template>
   <NeedsComputer v-if="lacks === 'computer'" class="first" />
   <SearchField v-model="words" class="find" :label="t('signIn.find')" :placeholder="t('signIn.find')" />
-  <EmptyState v-if="!groups.length && !added.length" icon="search" :title="t('signIn.notFound', { words: words.trim() })" :description="adds ? t('signIn.notFoundHint') : undefined" />
+  <EmptyState v-if="!groups.length && !added.length && !keyVendors.length" icon="search" :title="t('signIn.notFound', { words: words.trim() })" :description="adds ? t('signIn.notFoundHint') : undefined" />
   <section v-for="group in groups" :key="group.region">
     <h3 class="tp-heading">{{ t(`signIn.region.${group.region}`) }}</h3>
     <div class="grid">
@@ -53,6 +55,16 @@ const keys = computed(() => manages.value && !wanted.value && vendors.value.some
         <Tile :icon="vendor.icon" size="l" />
         <b>{{ vendorName(vendor) }}</b>
         <span class="tp-sub">{{ usesOf(vendor).join(' · ') }}</span>
+      </button>
+    </div>
+  </section>
+  <section v-if="keyVendors.length">
+    <h3 class="tp-heading">{{ t('signIn.apiKey') }}</h3>
+    <div class="grid">
+      <button v-for="vendor in keyVendors" :key="vendor.id" type="button" @click="emit('key', vendor.id)">
+        <Tile :icon="vendor.icon" size="l" />
+        <b>{{ vendorName(vendor) }}</b>
+        <span class="tp-sub">{{ t('signIn.useGateway') }}</span>
       </button>
     </div>
   </section>

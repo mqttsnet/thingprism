@@ -100,6 +100,8 @@ class GatewayModelStep(BaseModel):
     account_name: str
     typed: bool = False
     """Somebody has typed the name for this account; its service does not list it."""
+    model: str | None = None
+    """What its service calls it. That is the name for whoever asks the service without the gateway."""
 
 
 class GatewayModelOut(BaseModel):
@@ -113,6 +115,9 @@ class GatewayModelOut(BaseModel):
     makes: Kind | None = None
     """What it makes when it holds no conversation. Such a model is asked by its name at an endpoint of its
     own, and is never offered for a conversation."""
+    maker: str | None = None
+    """The vendor whose model it is, as far as the name tells. Who answers is in ``order``: a service that
+    passes on requests offers the models of many."""
 
 
 class GatewayModelUpdate(BaseModel):
