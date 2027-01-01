@@ -19,8 +19,29 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import LaunchSpec, ProxySpec
 from thingprism.runner.terminals import OURS as OUR_TERMINAL
 
+from . import serving
 from .models import Instance
+from .owning import LOGIN
 from .reasons import reason
+from .serving import Used
+
+
+def choose(session: Session, ctx: WorkspaceContext, row: Instance, now: datetime) -> Used:
+    """What to start with, as the window is set. Raises with the reason when it does not work now."""
+    if row.via == LOGIN:
+        return Used(choose_account(session, ctx, row, now))
+    service = serving.service_of(row, row.via)  # type: ignore[arg-type]
+    if row.via == "gateway" and row.pool_id is not None:
+        pools.require_use(session, ctx, row.pool_id)
+        serving.check(session, ctx, row, "gateway", None)
+        return Used(None, service)
+    if row.via != "key" or row.account_id is None:
+        raise Conflict.because(reason("window_no_account"))
+    account = accounts.get(session, ctx, row.account_id)
+    serving.check(session, ctx, row, "key", account)
+    if (why := accounts.usable(session, row.workspace_id, account.id)) is not None:
+        raise Conflict.because(why)
+    return Used(account, service)
 
 
 def choose_account(session: Session, ctx: WorkspaceContext | None, row: Instance, now: datetime) -> Account:
@@ -78,14 +99,23 @@ def spec(
     session: Session,
     box: SecretBox,
     row: Instance,
-    account: Account,
+    used: Used,
     run_id: uuid.UUID,
     *,
+    ctx: WorkspaceContext | None = None,
     person: uuid.UUID | None = None,
     resume: str | None = None,
+    again: bool = False,
 ) -> LaunchSpec:
-    """``person``: who starts it. A proxy of the window's own has to be shared with them still."""
-    tool = accounts.tool_spec(session, box, account.id)
+    """``person``: who starts it. A proxy of the window's own has to be shared with them still. ``again``: the
+    window is open, and keeps the key it has from the gateway."""
+    service = None
+    if used.service is not None:
+        tool, service = serving.spec(session, box, row, used, ctx, again=again)
+    elif used.account is not None:
+        tool = accounts.tool_spec(session, box, used.account.id)
+    else:
+        raise Conflict.because(reason("window_no_account"))
     proxy = tool.proxy
     if row.proxy_gone:
         raise Conflict.because(reason("window_proxy_gone"))
@@ -117,6 +147,7 @@ def spec(
         terminal=row.terminal or _usual_terminal(session, row),
         share=row.share,
         resume=resume,
+        service=service,
     )
 
 

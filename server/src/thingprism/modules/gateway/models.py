@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -24,7 +24,7 @@ class GatewaySettings(Base):
 
 
 class GatewayApp(Timestamped, Base):
-    """One application with a key of its own. Only the key's digest is stored."""
+    """One application with a key of its own. Only the key's digest is stored, except for a window."""
 
     __tablename__ = "gateway_apps"
 
@@ -42,6 +42,13 @@ class GatewayApp(Timestamped, Base):
     tells the two apart, so that nobody gets more because something was deleted."""
     every_key: Mapped[bool] = mapped_column(default=False)
     """Every API key account of the workspace."""
+    window_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("instances.id", ondelete="CASCADE"), index=True
+    )
+    """It is a window of a tool that works with a pool of the gateway. It has one for each pool, goes with the
+    window, and is not among the applications that people connect."""
+    key_sealed: Mapped[str | None] = mapped_column(Text)
+    """Only for a window: when moving it to another account fails, it is opened again with the same key."""
     enabled: Mapped[bool] = mapped_column(default=True)
     """Temporarily pause an app without revoking its key."""
     rpm_limit: Mapped[int | None] = mapped_column(default=None)

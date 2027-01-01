@@ -137,6 +137,7 @@ def _fill(row: UsageRecord, report: UsageReport) -> None:
     # Worked out here, not believed: a wrong total would never be noticed in a sum.
     row.total = count.input + count.cache_read + count.cache_write + count.output
     row.raw = report.raw
+    row.superseded = bool(row.superseded) or report.by_gateway
     row.recorded_at = utcnow()
 
 

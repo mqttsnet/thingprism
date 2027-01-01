@@ -132,6 +132,7 @@ def write(session: Session, story: Story) -> None:
             response_id=outcome.response_id[:200] or None,
             account_id=answered.account_id,
             user_id=story.caller.user_id,
+            instance_id=story.caller.window_id,
             model=(outcome.model or answered.model or story.model)[:120],
             conversation_id=story.conversation[:32],
             at=story.at,

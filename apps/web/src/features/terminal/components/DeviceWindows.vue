@@ -6,9 +6,11 @@ import { useVendors } from '@/features/accounts/vendors'
 import type { Device } from '@/features/devices/api'
 import { may, readyDevices } from '@/features/devices/rights'
 import { useInstances, type Instance } from '@/features/instances/api'
+import { sourceText } from '@/features/instances/bindings'
 import { isLive, isOpen, STATE_TONES } from '@/features/instances/state'
 import { useWindowActions } from '@/features/instances/useWindowActions'
 import { useWindowForm } from '@/features/instances/windowForm'
+import { usePools } from '@/features/pools/api'
 import { t } from '@/shared/i18n/text'
 import AsyncState from '@/shared/ui/AsyncState.vue'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
@@ -24,6 +26,7 @@ import { useTerminal } from '../useTerminal'
 const props = defineProps<{ device: Device; editable: boolean }>()
 const windows = useInstances()
 const accounts = useAccounts()
+const pools = usePools()
 const { providerName, providerIcon } = useVendors()
 const actions = useWindowActions()
 const form = useWindowForm()
@@ -38,8 +41,7 @@ const ready = computed(() => usable.value && readyDevices([props.device], 'run')
 const unseen = computed(() => !props.device.is_this && rows.value.some((w) => isOpen(w) && !w.screen && !w.theirs))
 
 function factsOf(w: Instance): string {
-  const account = w.active_account_id ?? w.account_id
-  const who = w.theirs ? '' : (account && accounts.byId.value.get(account)?.name) || ''
+  const who = w.theirs ? '' : sourceText(w, accounts.byId.value, pools.byId.value)
   return [t(`windows.state.${w.state}`), w.theirs ? providerName(w.provider) : who].filter(Boolean).join(' · ')
 }
 </script>

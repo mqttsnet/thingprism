@@ -31,6 +31,8 @@ from thingprism.integrations.providers.base import (
     Homes,
     LaunchRequest,
     OpenMode,
+    Provider,
+    Service,
     ToolFailed,
 )
 
@@ -325,6 +327,8 @@ class Supervisor:
         provider = self.preparer.provider(spec.account.provider)
         if spec.open_mode not in provider.open_modes:
             raise ToolFailed(reason("mode_not_supported", tool=provider.descriptor.name))
+        if spec.service is not None and not _takes(provider, spec):
+            raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
         if not Path(spec.working_dir).is_dir():
             raise ToolFailed(reason("working_dir_missing"))
         split_args(spec.args, self.preparer.machine())
@@ -353,13 +357,14 @@ class Supervisor:
         return (
             ready.provider.tells_identity
             and not spec.account.api_key
+            and spec.service is None
             and not (desktop and desktop.sign_in_in_window_data)
             and bool(ready.asker)
         )
 
     def _same_share(self, spec: ToolSpec) -> None:
         assert isinstance(spec, LaunchSpec)  # noqa: S101
-        homes = self.preparer.homes(spec.account, share=spec.share)
+        homes = self.preparer.homes(spec, share=spec.share)
         if homes.account is None:
             return
         for other in self.records.all():
@@ -397,6 +402,7 @@ class Supervisor:
                 options=ready.options,
                 api_key=spec.account.api_key,
                 base_url=spec.account.base_url,
+                service=_service(spec),
                 version=lambda: _version(ready),
             )
         )
@@ -553,6 +559,24 @@ def _look_lock(instance_id: uuid.UUID) -> str:
 def _trace(name: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
     refs = {"instance_id": spec.instance_id, "account_id": spec.account.id}
     return trace(name, reason(name).text, area="instance", refs=refs)
+
+
+def _takes(provider: Provider, spec: LaunchSpec) -> bool:
+    switcher = provider.cli.api_switch if provider.cli is not None else None
+    return (
+        switcher is not None
+        and switcher.in_window
+        and spec.open_mode is OpenMode.CLI
+        and spec.service is not None
+        and spec.service.protocol in switcher.protocols
+        and bool(spec.service.base_url)
+    )
+
+
+def _service(spec: LaunchSpec) -> Service | None:
+    if spec.service is None:
+        return None
+    return Service(**spec.service.model_dump(exclude={"gateway"}))
 
 
 def _version(ready: Ready) -> tuple[int, ...]:

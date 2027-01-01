@@ -59,6 +59,16 @@ describe('the settings of a window', () => {
     expect(createBody({ ...fields, space: 'copy' }, '').copy_from).toBe('w9')
   })
 
+  it('need a model with an API key, where the tool has to be told one', () => {
+    const fields = { ...fieldsFor({ kind: 'new', provider: 'opencode' }), binding: 'account:k1', workingDir: '~/x' }
+    expect(problemOf(fields, { service: true, needsModel: true })).toBe('model')
+    expect(problemOf(fields, { service: true })).toBeNull()
+    expect(problemOf({ ...fields, model: 'deepseek-chat' }, { service: true, needsModel: true })).toBeNull()
+    expect(createBody({ ...fields, model: ' deepseek-chat ' }, '')).toMatchObject({ account_id: 'k1', model: 'deepseek-chat', small_model: null })
+    const kept = { ...window, model: 'auto', small_model: 'lite' } as Instance
+    expect(updateBody(fieldsFor({ kind: 'edit', instance: kept }), kept)).toMatchObject({ model: 'auto', small_model: 'lite' })
+  })
+
   it('leave the account alone unless it was changed', () => {
     const fields = fieldsFor({ kind: 'edit', instance: window })
     expect(updateBody({ ...fields, name: '新名字' }, window)).not.toHaveProperty('pool_id')
@@ -78,7 +88,7 @@ describe('ways to open a tool', () => {
 
   it('begins with the one the computer has', () => {
     const provider = { id: 'codex', open_modes: ['desktop', 'cli'], unproven: {} } as unknown as Provider
-    const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null, active_managed: false })
+    const tool = (mode: string) => ({ provider: 'codex', mode, path: '/x', version: null, active_managed: false, takes_service: true })
     expect(openModes(provider, { tools: [tool('cli')] })[0]?.mode).toBe('cli')
     expect(openModes(provider, { tools: [tool('cli'), tool('desktop')] })[0]?.mode).toBe('desktop')
     expect(openModes(provider, { tools: [] })[0]?.mode).toBe('desktop')

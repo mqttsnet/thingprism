@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.config import Settings
+from thingprism.core.crypto import SecretBox
 from thingprism.core.db import get_or_add, utcnow
 from thingprism.core.errors import Conflict, Forbidden
 from thingprism.core.live_rows import follow
@@ -23,7 +24,7 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import apps, catalog
-from .apps import key_of, scope_of, seen_by
+from .apps import key_of, only_pool_of_window, scope_of, seen_by, window_key_again
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
 from .models import GatewayApp, GatewayModel, GatewaySettings
@@ -38,11 +39,17 @@ __all__ = [
     "Caller",
     "Refused",
     "came_from",
+    "key_for_window",
     "key_of",
+    "only_pool_of_window",
+    "only_there",
+    "path_for",
     "provision_cli_key",
     "read_json",
     "read_settings",
+    "require_connect",
     "save_settings",
+    "window_key_again",
 ]
 
 
@@ -81,6 +88,7 @@ def _at_work(session: Session, ctx: WorkspaceContext) -> list[ActivitySource]:
         seen_by(ctx)
         .where(
             GatewayApp.revoked_at.is_(None),
+            GatewayApp.window_id.is_(None),
             or_(GatewayApp.id.in_(asking), GatewayApp.last_used_at > utcnow() - RECENT),
         )
         .order_by(GatewayApp.created_at, GatewayApp.id)
@@ -154,12 +162,7 @@ def provision_cli_key(
 ) -> tuple[str, str, bool]:
     """A key of its own for one tool on one computer: ``(name of the app, key, only_there)``. Switching
     again gives the same app a new key; ``only_there``: the gateway answers the server's computer only."""
-    if Feature.GATEWAY not in ctx.features:
-        raise Forbidden.because(reason("gateway_no_feature"))
-    workspace.require(ctx, "gateway.connect")
-    enabled, scope = scope_of(session, ctx.workspace_id)
-    if not enabled:
-        raise Conflict.because(reason("gateway_off"))
+    here_only = require_connect(session, ctx)
     if pool_id is not None:
         pools.get(session, ctx.workspace_id, pool_id)
     app_name = f"{tool_name} · {computer}"[:80]
@@ -169,6 +172,7 @@ def provision_cli_key(
             GatewayApp.created_by == ctx.user.id,
             GatewayApp.name == app_name,
             GatewayApp.revoked_at.is_(None),
+            GatewayApp.window_id.is_(None),
         )
     )
     if existing is not None:
@@ -179,4 +183,41 @@ def provision_cli_key(
         created = apps.rotate(session, ctx, existing.id)
     else:
         created = apps.create(session, ctx, GatewayAppIn(name=app_name, pool_id=pool_id))
-    return app_name, created.key, scope == "local"
+    return app_name, created.key, here_only
+
+
+def require_connect(session: Session, ctx: WorkspaceContext) -> bool:
+    """Whether this member may connect something now. Returns whether the gateway answers the server's
+    computer only."""
+    if Feature.GATEWAY not in ctx.features:
+        raise Forbidden.because(reason("gateway_no_feature"))
+    workspace.require(ctx, "gateway.connect")
+    enabled, scope = scope_of(session, ctx.workspace_id)
+    if not enabled:
+        raise Conflict.because(reason("gateway_off"))
+    return scope == "local"
+
+
+def only_there(session: Session, workspace_id: uuid.UUID) -> bool:
+    """Whether it answers the server's computer only."""
+    return scope_of(session, workspace_id)[1] == "local"
+
+
+def path_for(protocol: str) -> str:
+    """What comes after the gateway's address for a tool. Two protocols put the version there themselves."""
+    return "" if protocol in ("messages", "generate") else "/v1"
+
+
+def key_for_window(
+    session: Session,
+    ctx: WorkspaceContext,
+    box: SecretBox,
+    *,
+    window_id: uuid.UUID,
+    pool_id: uuid.UUID,
+    name: str,
+) -> tuple[str, bool]:
+    """A new key for a window that is about to open with this pool: ``(key, only_there)``. The one from its
+    last start stops working."""
+    here_only = require_connect(session, ctx)
+    return apps.key_for_window(session, ctx, box, window_id=window_id, pool_id=pool_id, name=name), here_only

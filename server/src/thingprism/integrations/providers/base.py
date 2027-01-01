@@ -114,6 +114,8 @@ class ProviderOut(BaseModel):
     cli_switch_protocols: list[str] = Field(default_factory=list)
     cli_switch_small_model: bool = False
     """It asks a second model for small tasks (titles, looking something up), which can be chosen too."""
+    cli_switch_in_window: bool = False
+    """One window alone can work with an API key or the gateway, without a change to the tool's settings."""
     cli_switch_needs_model: bool = False
     """Gateway protocols this CLI accepts directly via one-click account switch."""
     gateway_protocols: list[str] = Field(default_factory=list)
@@ -200,6 +202,9 @@ class CliApiSwitch:
     apply_both: ApplyBothModels | None = None
     """For a tool that asks a second model for small tasks: ``apply`` with that one as well. ``None`` for it:
     the same as for everything else, never one that only the vendor itself has."""
+    in_window: bool = False
+    """One window alone can be started with it (``LaunchRequest.service``), by arguments and variables, with
+    these files left as they are."""
 
     def point(
         self,
@@ -305,6 +310,9 @@ class Homes:
     """The directory the tool uses by itself, e.g. ``~/.example``."""
     share: frozenset[ShareGroup] = ALL_GROUPS
     """The groups of ``Shared`` this account takes part in."""
+    one_way: bool = False
+    """Settings come from the original and never go back. For windows with another service (``Service``): what
+    is chosen in one of them, such as a model, is known to that service alone."""
 
     @property
     def used(self) -> Path:
@@ -472,6 +480,18 @@ class SignIn(Protocol):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Service:
+    """What one window works with instead of the vendor's own service: an API key, or our gateway."""
+
+    protocol: GatewayProtocol
+    base_url: str
+    api_key: str = field(repr=False)
+    """Goes into a variable of the window. Arguments can be read by every program of the computer."""
+    model: str = ""
+    small_model: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LaunchRequest:
     mode: OpenMode
     program: Path
@@ -492,6 +512,8 @@ class LaunchRequest:
     options: BaseModel | None = None
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
+    service: Service | None = None
+    """Only for a tool that says it can (``CliApiSwitch.in_window``). Then nobody is signed in there."""
     version: Callable[[], tuple[int, ...]] = tuple
     """Asks the program for its version, e.g. ``(1, 20, 3)``: for an argument that older ones refuse. Empty
     when it does not say. It takes a moment, so only whoever needs it asks."""
@@ -857,6 +879,7 @@ class Provider:
             if self.cli and self.cli.api_switch
             else [],
             cli_switch_small_model=bool(self.cli and self.cli.api_switch and self.cli.api_switch.apply_both),
+            cli_switch_in_window=bool(self.cli and self.cli.api_switch and self.cli.api_switch.in_window),
             cli_switch_needs_model=bool(self.cli and self.cli.api_switch and self.cli.api_switch.needs_model),
             gateway_protocols=list(self.gateway.addresses) if self.gateway else [],
         )

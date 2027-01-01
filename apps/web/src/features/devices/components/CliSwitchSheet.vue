@@ -10,12 +10,12 @@ import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import SelectField from '@/shared/ui/SelectField.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
-import TextField from '@/shared/ui/TextField.vue'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
 import { compatibleAccounts } from '../cliTools'
+import ModelFields from './ModelFields.vue'
 
 /** One-click CLI config switcher: connect a local CLI to either a ThingPrism gateway pool or a single API account. */
 const props = defineProps<{
@@ -35,8 +35,6 @@ const { providerById } = useVendors()
 const target = ref('')
 const model = ref('')
 const smallModel = ref('')
-/** Folded: left alone, small tasks go to the same model, which is right for most. */
-const more = ref(false)
 const busy = ref(false)
 
 const canGateway = computed(() => !!workspace.value?.features.includes('gateway') && allowed('gateway.connect'))
@@ -85,7 +83,6 @@ watch(
     if (!isOpen) return
     model.value = props.activeModel ?? ''
     smallModel.value = props.activeSmallModel ?? ''
-    more.value = !!props.activeSmallModel
     target.value = options.value[0]?.value ?? ''
   },
 )
@@ -130,24 +127,7 @@ async function submit() {
     <p v-if="!options.length" class="tp-sub">{{ provider ? t('devices.cli.noCompatibleAccount', { tool: provider.name }) : '' }}</p>
     <template v-else>
       <SelectField v-model="target" :label="t('devices.cli.targetLabel')" :options="options" />
-      <TextField
-        v-model="model"
-        :label="t(needsModel ? 'devices.cli.model' : 'devices.cli.modelOptional')"
-        :hint="needsModel ? undefined : t('devices.cli.modelHint')"
-        :placeholder="t('devices.cli.modelExample')"
-        mono
-      />
-      <template v-if="hasSmall">
-        <UiButton kind="link" :icon="more ? 'down' : 'next'" :aria-expanded="more" class="more" @click="more = !more">{{ t('windows.more') }}</UiButton>
-        <TextField
-          v-if="more"
-          v-model="smallModel"
-          :label="t('devices.cli.smallModel')"
-          :hint="t('devices.cli.smallModelHint')"
-          :placeholder="model.trim() || t('devices.cli.modelExample')"
-          mono
-        />
-      </template>
+      <ModelFields v-if="provider && open" v-model:model="model" v-model:small="smallModel" :tool="provider" />
       <p v-if="note" class="tp-sub">{{ t(note) }}</p>
     </template>
     <template #footer>
@@ -157,9 +137,3 @@ async function submit() {
     </template>
   </Sheet>
 </template>
-
-<style scoped>
-.more {
-  justify-self: start;
-}
-</style>

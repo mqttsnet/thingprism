@@ -4963,6 +4963,22 @@
     "params": [],
     "text": "这个窗口自己的代理已经删掉了，先为它另选一个，或者改用账号的代理"
   },
+  "window_service_cli_only": {
+    "params": [],
+    "text": "用 API Key 或网关的窗口只能在终端里打开，桌面版不行"
+  },
+  "window_service_old_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上的 ThingPrism 太旧，更新以后才能打开这种窗口"
+  },
+  "window_service_unsupported": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 还不能在一个窗口里单独用 API Key 或网关"
+  },
   "window_unknown": {
     "params": [],
     "text": "确认不了这个窗口还在不在，所以没有动它"

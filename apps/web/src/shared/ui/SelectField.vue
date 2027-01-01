@@ -15,6 +15,8 @@ export interface SelectOption {
   label: string
   hint?: string
   disabled?: boolean
+  /** A heading above the first of several that belong together. */
+  group?: string
 }
 
 const SEARCH_THRESHOLD = 8
@@ -231,6 +233,7 @@ useOverlay(open, close)
           <ul :id="listboxId" class="list" role="listbox" :aria-label="label">
             <li v-if="!filtered.length" class="no-match">{{ t('ui.noMatchingOptions') }}</li>
             <li v-for="(option, index) in filtered" :key="option.value" role="none">
+              <p v-if="option.group && option.group !== filtered[index - 1]?.group" class="group">{{ option.group }}</p>
               <button
                 type="button"
                 role="option"
@@ -415,6 +418,12 @@ p {
   color: var(--tp-text-muted);
   font-size: 13px;
   text-align: center;
+}
+
+.group {
+  padding: 8px 10px 4px;
+  color: var(--tp-text-muted);
+  font-size: 12px;
 }
 
 .opt {

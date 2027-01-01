@@ -31,7 +31,8 @@ const shown = computed(() => {
     class="search"
   />
   <ul v-if="shown.length" class="options" :aria-label="label">
-    <li v-for="option in shown" :key="option.value">
+    <li v-for="(option, index) in shown" :key="option.value">
+      <p v-if="option.group && option.group !== shown[index - 1]?.group" class="group">{{ option.group }}</p>
       <button type="button" :aria-current="option.chosen || undefined" @click="emit('choose', option.value)">
         <Flag v-if="option.country" :country="option.country" />
         <Icon v-else-if="option.icon" :name="option.icon" />
@@ -50,6 +51,12 @@ const shown = computed(() => {
 .search {
   width: 100%;
   margin-top: 14px;
+}
+
+.group {
+  margin: 6px 0 8px;
+  color: var(--tp-text-muted);
+  font-size: 12.5px;
 }
 
 .options {

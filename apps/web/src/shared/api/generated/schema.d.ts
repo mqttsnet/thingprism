@@ -6509,6 +6509,11 @@ export interface components {
             path?: string | null;
             /** Provider */
             provider: string;
+            /**
+             * Takes Service
+             * @default false
+             */
+            takes_service: boolean;
             /** Version */
             version?: string | null;
         };
@@ -7266,6 +7271,8 @@ export interface components {
             copy_from?: string | null;
             /** Device Id */
             device_id?: string | null;
+            /** Model */
+            model?: string | null;
             /** Name */
             name: string;
             /** @default cli */
@@ -7286,6 +7293,8 @@ export interface components {
              * @default true
              */
             share: boolean;
+            /** Small Model */
+            small_model?: string | null;
             /**
              * Space
              * @default new
@@ -7340,6 +7349,8 @@ export interface components {
             last_used_at: string | null;
             /** Mine */
             mine: boolean;
+            /** Model */
+            model: string | null;
             /** Name */
             name: string;
             open_mode: components["schemas"]["OpenMode"];
@@ -7353,6 +7364,8 @@ export interface components {
             screen: boolean;
             /** Share */
             share: boolean;
+            /** Small Model */
+            small_model: string | null;
             /**
              * Space
              * @enum {string}
@@ -7380,6 +7393,11 @@ export interface components {
             trace_id: string | null;
             /** Verified */
             verified: boolean;
+            /**
+             * Via
+             * @enum {string}
+             */
+            via: "login" | "key" | "gateway";
             /** Working Dir */
             working_dir: string;
         };
@@ -7392,6 +7410,8 @@ export interface components {
             account_id?: string | null;
             /** Args */
             args?: string | null;
+            /** Model */
+            model?: string | null;
             /** Name */
             name?: string | null;
             open_mode?: components["schemas"]["OpenMode"] | null;
@@ -7401,6 +7421,8 @@ export interface components {
             proxy_id?: string | null;
             /** Share */
             share?: boolean | null;
+            /** Small Model */
+            small_model?: string | null;
             /** Terminal */
             terminal?: string | null;
             /** Working Dir */
@@ -8568,6 +8590,11 @@ export interface components {
             cli_install?: {
                 [key: string]: string;
             };
+            /**
+             * Cli Switch In Window
+             * @default false
+             */
+            cli_switch_in_window: boolean;
             /**
              * Cli Switch Needs Model
              * @default false
@@ -9750,8 +9777,12 @@ export interface components {
              * @default true
              */
             keep_conversation: boolean;
+            /** Model */
+            model?: string | null;
             /** Pool Id */
             pool_id?: string | null;
+            /** Small Model */
+            small_model?: string | null;
         };
         /**
          * SwitchedEvent

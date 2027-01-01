@@ -22,10 +22,10 @@ from thingprism.modules.folders import service as folders
 from thingprism.modules.pools import service as pools
 from thingprism.runner.protocol import Kind, RunState
 
-from . import counting, owning, telling, watching
+from . import counting, owning, serving, telling, watching
 from .models import Instance, InstanceRun
 from .reasons import reason
-from .schemas import Switching
+from .schemas import Service, Switching
 
 SIGNED_OUT = ("sign_in_missing", "sign_in_needed")
 FAILED = ("window_failed", "wrong_account", "wrong_workspace")
@@ -82,6 +82,8 @@ def _opened(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     row.run_id, row.state, row.activity, row.screen = run.id, "running", now.activity.value, now.screen
     row.state_reason = now.reason.model_dump() if now.reason else None
     row.active_account_id, row.verified = run.account_id, now.verified
+    row.active_via = Service.model_validate(run.service).via if run.service else owning.LOGIN
+    serving.opened(session, row.id, run)
     row.conversation_id = now.conversation_id
     row.started_at = row.last_used_at = now.started_at
     row.working_dir, row.temporary_told_at = now.working_dir or row.working_dir, None
@@ -133,6 +135,8 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
     if not result.get("run"):
         _end(run, why)
         _signed_out(session, run.account_id, why)
+        if before is not None:
+            serving.opened(session, row.id, before)
         _left(row, before, why or reason("computer_error"))
         return
     now = RunState.model_validate(result["run"])
@@ -146,6 +150,7 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
             workspace_id=row.workspace_id,
             instance_id=row.id,
             account_id=from_account,
+            service=before.service if before is not None else None,
             started_by=run.started_by,
         )
         session.add(again)
@@ -159,9 +164,13 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
     if plan.rebind:
         row.pool_id = plan.pool_id
         row.account_id = None if plan.pool_id is not None else plan.account_id
+        service = plan.service
+        row.via = service.via if service is not None else owning.LOGIN
+        row.model = service.model if service is not None else None
+        row.small_model = service.small_model if service is not None else None
     watching.switched(session, row, from_account, plan.reason)
     _tell(row, reason("instance.changed", name=owning.name_for_all(session, row)))
-    if row.pool_id is not None:
+    if row.pool_id is not None and plan.account_id is not None:
         pools.record_switch(
             session,
             row.workspace_id,

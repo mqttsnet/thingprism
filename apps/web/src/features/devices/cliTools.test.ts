@@ -103,6 +103,7 @@ describe('local CLI tool matching and partitioning', () => {
             active_model: 'claude-opus-4-6',
             active_small_model: 'small-1',
             active_managed: true,
+            takes_service: true,
             active_config_path: '/Users/me/.claude/settings.json',
           },
         ],
@@ -130,7 +131,7 @@ describe('local CLI tool matching and partitioning', () => {
   it('offers to upgrade only the copy that the fixed command upgrades', () => {
     const provider = makeProvider({ id: 'cli-one', cli_upgrade: { macos: 'npm install -g one@latest' } })
     const upgradable = (os: string, installed_by: DeviceTool['installed_by']) =>
-      splitCliTools({ os, tools: [{ provider: 'cli-one', mode: 'cli', version: '2.1.0', installed_by, active_managed: false }] }, [provider]).installed[0]?.upgradable
+      splitCliTools({ os, tools: [{ provider: 'cli-one', mode: 'cli', version: '2.1.0', installed_by, active_managed: false, takes_service: true }] }, [provider]).installed[0]?.upgradable
     expect(upgradable('macOS 15.1', 'command')).toBe(true)
     for (const other of ['other', 'app', null] as const) expect(upgradable('macOS 15.1', other)).toBe(false)
     expect(upgradable('Windows 11', 'command')).toBe(false)

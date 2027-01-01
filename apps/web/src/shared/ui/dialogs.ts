@@ -13,6 +13,8 @@ export interface Option<V = string> {
   icon?: string
   country?: string
   chosen?: boolean
+  /** A heading above the first of several that belong together. */
+  group?: string
 }
 
 interface Base {

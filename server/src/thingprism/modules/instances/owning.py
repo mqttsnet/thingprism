@@ -1,7 +1,8 @@
 """Whose window it is, and whose conversation.
 
 A window that runs with somebody's own account, or takes one from their own pool, is theirs alone, also on a
-computer that several people use. So is one that the owner of a computer has opened there, whatever its
+computer that several people use. So is one with an API key or the gateway: whoever can type into it can read
+the key it has. So is one that the owner of a computer has opened there, whatever its
 account: sharing a computer lets others work on it, and does not let them watch its owner.
 
 A conversation belongs to whoever has its account. Without one it was led before ThingPrism or outside of it,
@@ -29,6 +30,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from .models import Conversation, Instance, InstanceRun
 
 AT_REST = ("stopped", "failed")
+LOGIN = "login"
 ROUNDED = timedelta(seconds=2)
 """Some tools note the beginning in whole seconds."""
 
@@ -60,6 +62,8 @@ def owners_of(session: Session, rows: Collection[Instance]) -> dict[uuid.UUID, u
                 return found
         if (found := by_pool.get(row.pool_id)) is not None:
             return found
+        if row.created_by is not None and (row.via, row.active_via) != (LOGIN, LOGIN):
+            return row.created_by
         device = computers.get(row.device_id) if row.device_id is not None else None
         if device is None:
             return None

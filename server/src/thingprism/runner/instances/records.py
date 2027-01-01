@@ -70,7 +70,8 @@ class Record(BaseModel):
 
 def without_secrets(spec: LaunchSpec) -> LaunchSpec:
     account = spec.account.model_copy(update={"api_key": None})
-    return spec.model_copy(update={"account": account, "proxy": None})
+    service = spec.service.model_copy(update={"api_key": ""}) if spec.service is not None else None
+    return spec.model_copy(update={"account": account, "proxy": None, "service": service})
 
 
 class Records:

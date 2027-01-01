@@ -45,8 +45,10 @@ class World:
         self.app, self.client, self.computer = app, client, computer
         self.workspace_id = workspace_id
         self.url = f"/api/workspaces/{workspace_id}"
+        self.server = "http://127.0.0.1:8930"
+        """Where its computer reaches it, for windows that work with the gateway."""
         host = Host(computer.profiles, machine=computer.machine, supervisor=computer.supervisor,
-                    open_url=computer.opened.append)  # fmt: skip
+                    open_url=computer.opened.append, server=self.server)  # fmt: skip
         self.runners = EmbeddedRunners(app.state.session_factory, settings=app.state.settings, host=host)
         self.keeper = InstanceKeeper(app.state.session_factory, box=app.state.secret_box)
         self.runners.start()

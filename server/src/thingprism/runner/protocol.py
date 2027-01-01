@@ -16,6 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from thingprism.core.schemas import Reason
+from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.providers.base import Activity, OpenMode, ShareGroup
 from thingprism.integrations.proxies import ProxyEndpoint
 
@@ -122,6 +123,26 @@ class ToolSpec(BaseModel):
     """``<provider>:<mode>`` -> the program the user chose, where it was not found by itself."""
 
 
+class GatewayAt(BaseModel):
+    """The gateway of the server this computer works for."""
+
+    path: str = Field(pattern=r"^(/v1)?$")
+    only_there: bool
+    """It answers only programs on the server's own computer."""
+
+
+class ServiceSpec(BaseModel):
+    """What a window works with instead of a sign-in: an API key, or the gateway."""
+
+    protocol: GatewayProtocol
+    base_url: str = ""
+    gateway: GatewayAt | None = None
+    """Instead of an address: the computer knows where it reaches its server."""
+    api_key: str = Field(default="", repr=False)
+    model: str = ""
+    small_model: str = ""
+
+
 class LaunchSpec(ToolSpec):
     instance_id: uuid.UUID
     run_id: uuid.UUID
@@ -137,6 +158,9 @@ class LaunchSpec(ToolSpec):
     terminal: str | None = None
     share: bool = True
     resume: str | None = None
+    service: ServiceSpec | None = None
+    """``account`` names the tool then and whose key it is. Nobody signs in to it, and its directory is the
+    one that all such windows of this tool have."""
 
 
 class SwitchSpec(BaseModel):

@@ -17,6 +17,21 @@ PACKAGES: dict[GatewayProtocol, str] = {
 }
 
 
+def entry(protocol: GatewayProtocol, base_url: str, api_key: str, model: str) -> dict[str, Any]:
+    """Our provider, as OpenCode's settings describe one."""
+    return {
+        "npm": PACKAGES[protocol],
+        "name": "ThingPrism",
+        "options": {"baseURL": address(protocol, base_url), "apiKey": api_key},
+        "models": {model: {"name": model}},
+    }
+
+
+def address(protocol: GatewayProtocol, base_url: str) -> str:
+    """The package for Anthropic's format wants the version in the address, as the others do."""
+    return f"{base_url.rstrip('/')}/v1" if protocol == "messages" else base_url
+
+
 def _path(machine: Machine) -> Path:
     folder = machine.home / ".config" / "opencode"
     jsonc_path = folder / "opencode.jsonc"
@@ -43,23 +58,14 @@ def apply_api_config(
 ) -> Path:
     assert model is not None  # noqa: S101 - ``needs_model``
     path, before = _path(machine), Before(backups, "opencode")
-    # The package for Anthropic's format wants the version in the address, as the others do.
-    address = f"{base_url.rstrip('/')}/v1" if protocol == "messages" else base_url
-    entry = {
-        "npm": PACKAGES[protocol],
-        "name": "ThingPrism",
-        "options": {"baseURL": address, "apiKey": api_key},
-        "models": {model: {"name": model}},
-    }
+    ours = entry(protocol, base_url, api_key, model)
 
     def edit(text: str) -> str:
         chosen = _model(text)
         if not _is_ours(chosen):
             before.keep({"model": chosen} if chosen else {})
-        before.point_to(address)
-        return jsonc.set_entry(
-            jsonc.set_entry(text, ("provider", OURS), entry), ("model",), f"{OURS}/{model}"
-        )
+        before.point_to(address(protocol, base_url))
+        return jsonc.set_entry(jsonc.set_entry(text, ("provider", OURS), ours), ("model",), f"{OURS}/{model}")
 
     editing.change(path, edit, backups)
     return path
@@ -73,12 +79,12 @@ def inspect_api_config(machine: Machine, backups: Path) -> CliActiveConfig | Non
         data, model = jsonc.loads(text), _model(text)
     except (OSError, ValueError):
         return None
-    entry: Any = data
+    ours: Any = data
     for name in ("provider", OURS):
-        entry = entry.get(name) if isinstance(entry, dict) else None
-    if not isinstance(entry, dict):
+        ours = ours.get(name) if isinstance(ours, dict) else None
+    if not isinstance(ours, dict):
         return None
-    options = entry.get("options")
+    options = ours.get("options")
     base_url = str(options["baseURL"]) if isinstance(options, dict) and options.get("baseURL") else None
     chosen = model.removeprefix(f"{OURS}/") if model is not None and _is_ours(model) else None
     return CliActiveConfig(base_url=base_url, model=chosen, managed=True, config_path=str(path))
@@ -107,4 +113,5 @@ API_SWITCH = CliApiSwitch(
     inspect=inspect_api_config,
     revert=revert_api_config,
     needs_model=True,
+    in_window=True,
 )

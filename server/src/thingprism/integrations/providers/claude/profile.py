@@ -103,7 +103,7 @@ def _settings(homes: Homes, state: dict[str, Any]) -> None:
         return  # being written or damaged: leave everything as it is
     wanted = wanted or {}
     clean = without_other_service(wanted)
-    if clean == wanted or wanted.keys() - clean.keys() == {"model"}:
+    if not homes.one_way and (clean == wanted or wanted.keys() - clean.keys() == {"model"}):
         state.pop("settings", None)
         # A copy from when the original had such entries is set aside if it differs.
         Links(homes).apply([Shared(name=SETTINGS, group="settings", kind="file")])
@@ -112,8 +112,10 @@ def _settings(homes: Homes, state: dict[str, Any]) -> None:
         remove_link(own)
     mine = read_json(own)
     mine = mine if isinstance(mine, dict) else {}
+    # A model in there was chosen for the service that window had.
+    kept = without_other_service(mine) if homes.one_way else mine
     last = state.get("settings")
-    merged = merge(clean, mine, last if isinstance(last, dict) else None)
+    merged = merge(clean, kept, last if isinstance(last, dict) else None)
     if merged != mine:
         write_json(own, merged, mode=0o600)
     state["settings"] = clean

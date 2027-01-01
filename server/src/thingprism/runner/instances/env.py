@@ -37,9 +37,11 @@ def compose(
     proxy_url: str | None = None,
     timezone: str | None = None,
     locale: str | None = None,
+    direct: str | None = None,
 ) -> dict[str, str]:
     """``proxy_url`` is the local relay, never the proxy itself: its password would show to every
-    program of this user. Without one the user's own proxy settings stay as they are."""
+    program of this user. Without one the user's own proxy settings stay as they are. ``direct``: a host
+    that is reached without it."""
     isolation = provider.isolation
     env = without(machine.environ, (*ALWAYS_REMOVED, *(isolation.scrub if isolation else ())))
     if isolation is not None:
@@ -49,7 +51,10 @@ def compose(
         for name in ("HTTPS_PROXY", "HTTP_PROXY"):
             env[name] = env[name.lower()] = proxy_url
         # A tool's own server on this computer (sign-in, MCP) is reached directly.
-        env["NO_PROXY"] = env["no_proxy"] = THIS_COMPUTER
+        env["NO_PROXY"] = env["no_proxy"] = f"{THIS_COMPUTER},{direct}" if direct else THIS_COMPUTER
+    elif direct and any(env.get(n) or env.get(n.lower()) for n in PROXY_NAMES[:3]):
+        reached = env.get("NO_PROXY") or env.get("no_proxy")
+        env["NO_PROXY"] = env["no_proxy"] = f"{reached},{direct}" if reached else direct
     if timezone:
         env["TZ"] = timezone
     if locale:

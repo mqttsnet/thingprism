@@ -2,6 +2,7 @@ import type { Account, Login } from '@/features/accounts/api'
 import type { Provider } from '@/features/accounts/vendors'
 import type { Pool } from '@/features/pools/api'
 
+import type { Instance } from './api'
 import type { Binding } from './windowForm'
 
 /** What a window of one tool can run with: its pools, then the accounts signed in to it. */
@@ -23,8 +24,25 @@ export function bindingChoices(provider: string, pools: readonly Pool[], account
 }
 
 /** Tools a window can be made for: those with something to run with, and the one that is chosen already. */
-export function usableTools(providers: readonly Provider[], pools: readonly Pool[], accounts: readonly Account[], chosen = ''): Provider[] {
-  return providers.filter((p) => p.use === 'work' && (p.id === chosen || bindingChoices(p.id, pools, accounts).length > 0))
+export function usableTools(
+  providers: readonly Provider[],
+  pools: readonly Pool[],
+  accounts: readonly Account[],
+  chosen = '',
+  others: (tool: Provider) => boolean = () => false,
+): Provider[] {
+  return providers.filter((p) => p.use === 'work' && (p.id === chosen || bindingChoices(p.id, pools, accounts).length > 0 || others(p)))
+}
+
+/** 「DeepSeek · deepseek-chat」: what a window works with, for where there is only room for words. */
+export function sourceText(
+  window: Pick<Instance, 'active_account_id' | 'account_id' | 'pool_id' | 'via' | 'model'>,
+  accounts: ReadonlyMap<string, Pick<Account, 'name'>>,
+  pools?: ReadonlyMap<string, Pick<Pool, 'name'>>,
+): string {
+  const id = window.active_account_id ?? window.account_id
+  const name = window.via === 'gateway' ? window.pool_id && pools?.get(window.pool_id)?.name : id && accounts.get(id)?.name
+  return [name, window.model].filter(Boolean).join(' · ')
 }
 
 /** One string for a select; the kind is part of it because both have ids of the same form. */

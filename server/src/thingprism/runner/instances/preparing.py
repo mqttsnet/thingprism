@@ -11,6 +11,8 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import get_args
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
@@ -29,7 +31,7 @@ from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.common.links import Links, Note
 from thingprism.integrations.providers.registry import Registry
 
-from ..protocol import AccountSpec, ProxySpec, ToolSpec
+from ..protocol import AccountSpec, LaunchSpec, ProxySpec, ServiceSpec, ToolSpec
 from ..reasons import reason
 from . import relays, tools
 from .env import compose
@@ -91,12 +93,18 @@ class Preparer:
             raise ToolFailed(reason("tool_unknown"))
         return provider
 
-    def homes(self, account: AccountSpec, *, share: bool = True) -> Homes:
+    def homes(self, spec: ToolSpec, *, share: bool = True) -> Homes:
         """Where the account's sign-in is. The directory is made when it is not there yet."""
+        account = spec.account
         provider = self.provider(account.provider)
         isolation = provider.isolation
         assert isolation is not None  # noqa: S101 - provider() checked it
         original = isolation.original(self.machine())
+        if service_of(spec) is not None:
+            # Never where somebody is signed in: no sign-in can go to another service from here.
+            own = self.profiles.get("key", provider.id, provider.id)
+            groups = frozenset[ShareGroup](get_args(ShareGroup))
+            return Homes(account=own, original=original, share=groups, one_way=True)
         if account.existing:
             return Homes(account=None, original=original)
         # Settings go with "shared at all"; the account chooses about the other groups one by one.
@@ -119,7 +127,7 @@ class Preparer:
         if spec.proxy is not None and not provider.keeps_to_proxy:
             raise ToolFailed(reason("tool_ignores_proxy", tool=provider.descriptor.name))
         program = tools.locate(provider, mode, machine, spec.tool_paths.get(f"{provider.id}:{mode}"))
-        homes = self.homes(account, share=share)
+        homes, service = self.homes(spec, share=share), service_of(spec)
         if homes.account is not None and being_moved(homes.account):
             raise ToolFailed(reason("sign_in_moving"))
         notes: list[Note] = []
@@ -138,6 +146,8 @@ class Preparer:
             proxy_url=address,
             timezone=zone,
             locale=account.locale if mode is OpenMode.DESKTOP or account.cli_timezone else None,
+            # It may be in the same network, where the proxy does not get to.
+            direct=urlsplit(service.base_url).hostname if service and service.gateway else None,
         )
         added = {k: v for k, v in env.items() if machine.environ.get(k) != v}
         return Ready(
@@ -190,6 +200,10 @@ class Preparer:
         sign-in while it is at it."""
         with self._lock:
             return self._asking[home] > 0
+
+
+def service_of(spec: ToolSpec) -> ServiceSpec | None:
+    return spec.service if isinstance(spec, LaunchSpec) else None
 
 
 def _options(provider: Provider, account: AccountSpec) -> BaseModel | None:

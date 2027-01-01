@@ -26,6 +26,7 @@ from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import register_hints
 from thingprism.integrations.llm import InvalidBaseURL, normalize_base_url
+from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.providers.base import (
     LoginMethod,
     Provider,
@@ -1118,25 +1119,33 @@ class _DeviceAccounts:
         ctx: WorkspaceContext,
         box: SecretBox,
         account_id: uuid.UUID,
-        protocols: tuple[str, ...],
+        protocols: tuple[GatewayProtocol, ...],
         tool_name: str,
     ) -> tuple[str, str, str, str]:
         require_manage(ctx)  # it writes the key where whoever has the computer can read it
         row = get(session, ctx, account_id)
-        if row.kind != ProviderKind.API:
-            raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))
-        found = provider(row.provider)
-        if found.gateway is None:
-            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
-        upstream = found.gateway.configured(row.options)
-        matched = next((p for p in protocols if p in upstream.addresses), None)
-        if matched is None:
-            raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
-        resolved = upstream.address(matched, row.base_url)  # type: ignore[arg-type]
-        if not resolved:
-            raise AppError.because(reason("base_url_invalid"))
-        api_key = secret(session, box, row.id)
-        return row.name, matched, resolved, api_key
+        matched, resolved = key_address(row, protocols, tool_name)
+        return row.name, matched, resolved, secret(session, box, row.id)
+
+
+def key_address(
+    row: Account, protocols: Sequence[GatewayProtocol], tool_name: str
+) -> tuple[GatewayProtocol, str]:
+    """Where a tool that speaks one of these protocols gets to with this API key, and with which of them. Ask
+    ``require_manage`` first: whoever uses the computer the key is handed to can read it there."""
+    if row.kind != ProviderKind.API:
+        raise AppError.because(reason("tool_switch_needs_key", tool=tool_name))
+    found = provider(row.provider)
+    if found.gateway is None:
+        raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+    upstream = found.gateway.configured(row.options)
+    matched: GatewayProtocol | None = next((p for p in protocols if p in upstream.addresses), None)
+    if matched is None:
+        raise AppError.because(reason("tool_switch_incompatible", account=row.name, tool=tool_name))
+    resolved = upstream.address(matched, row.base_url)
+    if not resolved:
+        raise AppError.because(reason("base_url_invalid"))
+    return matched, resolved
 
 
 proxies.connect_users(_ProxyUsers())

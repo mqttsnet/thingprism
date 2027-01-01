@@ -32,6 +32,7 @@ from thingprism.core.db import NoConnection, hold_row, only_waiting, step_again,
 from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, NotFound, Unauthorized
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import current_trace_id, deliver
+from thingprism.integrations.llm.shapes import Protocol as GatewayProtocol
 from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.providers.common.custom_tool import provider_id
 from thingprism.integrations.providers.registry import registry
@@ -123,7 +124,7 @@ class Accounts(Protocol):
         ctx: WorkspaceContext,
         box: SecretBox,
         account_id: uuid.UUID,
-        protocols: tuple[str, ...],
+        protocols: tuple[GatewayProtocol, ...],
         tool_name: str,
     ) -> tuple[str, str, str, str]:
         """Resolve ``(account_name, protocol, base_url, api_key)`` for writing a CLI config."""
@@ -161,7 +162,7 @@ def resolve_api_target(
     session: Session,
     ctx: WorkspaceContext,
     account_id: uuid.UUID,
-    protocols: tuple[str, ...],
+    protocols: tuple[GatewayProtocol, ...],
     tool_name: str,
 ) -> tuple[str, str, str, str]:
     if _accounts is None or _box is None:

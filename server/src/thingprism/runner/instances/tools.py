@@ -45,6 +45,9 @@ class FoundTool(BaseModel):
     active_small_model: str | None = None
     active_managed: bool = False
     active_config_path: str | None = None
+    takes_service: bool = False
+    """This computer can open a window of it with an API key or the gateway (``LaunchSpec.service``). One
+    with an earlier version passes over that, and would open the tool signed out."""
 
 
 def name_of(provider: Provider, mode: OpenMode) -> str:
@@ -246,7 +249,7 @@ def scan(
             except ToolFailed:
                 continue
             number = installed_by = None
-            active = None
+            active, takes_service = None, False
             if mode is OpenMode.DESKTOP:
                 number = app_version(path) if machine.system == "macos" else None
             elif provider.cli is not None:
@@ -254,6 +257,7 @@ def scan(
                 number = match.group() if match else None
                 installed_by = installers.of(provider, path)
                 switcher = provider.cli.api_switch
+                takes_service = switcher is not None and switcher.in_window
                 if switcher is not None and switcher.inspect is not None and backups is not None:
                     active = switcher.inspect(machine, backups)
             found.append(
@@ -268,6 +272,7 @@ def scan(
                     active_small_model=active.small_model if active else None,
                     active_managed=active.managed if active else False,
                     active_config_path=active.config_path if active else None,
+                    takes_service=takes_service,
                 )
             )
     return found

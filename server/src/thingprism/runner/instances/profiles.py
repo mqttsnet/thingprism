@@ -4,6 +4,7 @@
 
     ~/.thingprism/
         a/<8 letters>/   one account's directory; signed in once, used for good
+        k/<8 letters>/   one tool's directory for windows with an API key or the gateway; no sign-in
         d/<8 letters>/   the window data of one desktop window and account
         t/<8 letters>/   the folder of one temporary window, see ``temporary``
         run/             scripts, locks and records of running windows
@@ -29,8 +30,8 @@ from thingprism.integrations.providers.base import Identity
 from thingprism.integrations.providers.common.files import read_json, write_json
 from thingprism.integrations.providers.common.links import OWN, is_link, remove_link
 
-Kind = Literal["account", "window", "temporary"]
-FOLDERS: dict[Kind, str] = {"account": "a", "window": "d", "temporary": "t"}
+Kind = Literal["account", "key", "window", "temporary"]
+FOLDERS: dict[Kind, str] = {"account": "a", "key": "k", "window": "d", "temporary": "t"}
 OWNER = "owner.json"
 SIGNED_IN = "signed-in.json"
 SET_ASIDE = "moving"

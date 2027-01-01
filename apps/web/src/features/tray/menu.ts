@@ -1,6 +1,7 @@
 import type { Account } from '@/features/accounts/api'
 import { leadWindow, windowValue } from '@/features/accounts/quota'
 import type { Instance } from '@/features/instances/api'
+import { sourceText } from '@/features/instances/bindings'
 import { isLive, isOpen } from '@/features/instances/state'
 import type { Todo } from '@/features/notifications/todo'
 import type { Pool } from '@/features/pools/api'
@@ -44,7 +45,7 @@ function windowRow(window: Instance, accounts: TrayFacts['accounts']): TrayRow {
   const account = accounts.get(id)
   const lead = account && leadWindow(account.logins.find((l) => l.account_id === id) ?? account)
   const left = !account ? '' : lead?.amount ? t('tray.balance', { amount: lead.amount }) : windowValue(lead)
-  return { id: `window:${window.id}`, label: parts(window.name, account?.name ?? '', left) }
+  return { id: `window:${window.id}`, label: parts(window.name, sourceText(window, accounts), left) }
 }
 
 function poolRow(pool: Pool): TrayRow {

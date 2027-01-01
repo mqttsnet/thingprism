@@ -19,13 +19,13 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import Kind
 
-from . import owning, showing, starting
+from . import owning, serving, showing, starting
 from .models import Instance
 from .reasons import reason
-from .schemas import InstanceCreate, InstanceOut, InstanceUpdate
+from .schemas import InstanceCreate, InstanceOut, InstanceUpdate, Via
 
 AT_REST = owning.AT_REST
-NULLABLE = ("account_id", "pool_id", "proxy_id", "terminal")
+NULLABLE = ("account_id", "pool_id", "proxy_id", "terminal", "model", "small_model")
 
 
 class InstanceNotFound(NotFound):
@@ -103,7 +103,8 @@ def create(session: Session, ctx: WorkspaceContext, data: InstanceCreate) -> Ins
         open_mode=data.open_mode.value,
         **data.model_dump(exclude={"start", "device_id", "open_mode"}),
     )
-    check_binding(session, ctx, row.provider, row.account_id, row.pool_id, row.proxy_id)
+    via = check_binding(session, ctx, row.provider, row.account_id, row.pool_id, row.proxy_id)
+    _set_via(session, ctx, row, via)
     starting.check_args(session, ctx, row.provider, row.device_id, row.args)
     if row.copy_from is not None:
         copied = get(session, ctx, row.copy_from)
@@ -134,9 +135,9 @@ def check_binding(
     account_id: uuid.UUID | None,
     pool_id: uuid.UUID | None,
     proxy_id: uuid.UUID | None,
-) -> None:
+) -> Via:
     """The binding fits the tool, and the member may use it. Whether it works right now is asked at the
-    start: a window may be set up while its account rests.
+    start: a window may be set up while its account rests. Returns what kind it is.
 
     Takes the ids and not the row: looking them up writes a changed row to the database first, and an id
     that does not exist would fail there instead of being named here."""
@@ -144,14 +145,33 @@ def check_binding(
         proxies.visible(session, ctx, proxy_id)
     if pool_id is not None:
         pool = pools.require_use(session, ctx, pool_id)
-        if pool.use != "launch" or pool.provider != provider:
+        if pool.use == "gateway":
+            return "gateway"
+        if pool.provider != provider:
             raise Conflict("这个号池里不是这个工具的账号", code="pool_other_tool")
     elif account_id is not None:
         account = accounts.get(session, ctx, account_id)
+        if serving.via_of(account, None) == "key" and account.provider != provider:
+            return "key"
         if account.provider != provider:
             raise Conflict.because(reason("window_wrong_tool", tool=starting.tool_name(provider)))
         if (why := accounts.may_use(session, ctx, account)) is not None:
             raise Conflict.because(why)
+    return "login"
+
+
+def _set_via(session: Session, ctx: WorkspaceContext, row: Instance, via: Via) -> None:
+    """What the window is set to, now that its other fields are. Only with a key or the gateway is a model
+    chosen here; an account of the tool has its models in the tool itself."""
+    row.via = via
+    if via == "login":
+        row.model = row.small_model = None
+        return
+    row.model, row.small_model = row.model or None, row.small_model or None
+    account = accounts.get(session, ctx, row.account_id) if row.account_id is not None else None
+    serving.check(session, ctx, row, via, account)
+    # They all share one directory without a sign-in, and a folder remembers accounts only.
+    row.share, row.remember, row.space, row.copy_from = True, False, "new", None
 
 
 def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data: InstanceUpdate) -> None:
@@ -175,13 +195,14 @@ def change(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID, data
     after = {name: changed.get(name, getattr(row, name)) for name in ("account_id", "pool_id", "proxy_id")}
     if after["proxy_id"] == row.proxy_id:
         after["proxy_id"] = None  # it may stay when something else is changed; a start asks again
-    check_binding(session, ctx, row.provider, **after)
+    via = check_binding(session, ctx, row.provider, **after)
     if "proxy_id" in changed:  # somebody has said it, also when it is the account's
         row.proxy_gone = False
     if "args" in changed:
         starting.check_args(session, ctx, row.provider, row.device_id, changed["args"] or "")
     for name, value in changed.items():
         setattr(row, name, value)
+    _set_via(session, ctx, row, via)
     row.updated_at = utcnow()
     session.flush()
     record(session, ctx, "instance.updated", row)
@@ -203,7 +224,7 @@ def duplicate(session: Session, ctx: WorkspaceContext, instance_id: uuid.UUID) -
                 name: getattr(row, name)
                 for name in (
                     "provider", "device_id", "account_id", "pool_id", "temporary", "open_mode",
-                    "copy_from", "proxy_id", "args", "terminal", "share",
+                    "copy_from", "proxy_id", "args", "terminal", "share", "model", "small_model",
                 )
             },
             "working_dir": "" if row.temporary else row.working_dir,
