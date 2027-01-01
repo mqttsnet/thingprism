@@ -194,7 +194,7 @@ OpenAI 和 Claude 的账号留在各人自己的电脑上，不在容器里：
 | `thingprism update` | 换成最新版，开着的窗口不受影响 |
 | `thingprism uninstall` | 断开所有服务器，删掉程序和开机自启。账号的登录会留下，加 `--forget` 一起删 |
 
-需要 glibc 2.28 或更新：Debian 10、Ubuntu 20.04、RHEL 8 起。Alpine 还不支持。GitHub 打不开时，可以用 `THINGPRISM_MIRROR` 指定从哪里下载程序文件；脚本本身请始终从官方地址取，校验值写在它里面。
+需要 glibc 2.28 或更新：Debian 10、Ubuntu 20.04、RHEL 8 起。Alpine 还不支持。GitHub 打不开时，可以用 `THINGPRISM_MIRROR` 指定从哪里下载程序文件；脚本本身请始终从官方地址取，校验值写在它里面。完全打不开 GitHub 的电脑，照页面上「GitHub 打不开？」的三步做：在别的电脑上下载 `connect.sh` 和安装文件，拷过去，在那个文件夹里运行给出的那一行。更新也一样，用新版本的两个文件运行 `THINGPRISM_FROM=. sh connect.sh --update`。
 
 这台电脑属于你。登录信息留在电脑上，和桌面版里你自己的账号分开存放。由电脑主动连接服务器，不需要在路由器上开放端口；服务器不在你自己的网络里时，必须使用 HTTPS。两边都可以随时断开。
 

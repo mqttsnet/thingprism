@@ -365,7 +365,9 @@ def test_a_window_that_is_open_needs_no_server(
     monkeypatch.setattr(attach, "show", lambda *what: shown.append(what) or 0)
     assert at_terminal.open_window(root, "公司") == 0 and shown == [("公司", screen)]
     assert at_terminal.open_window(root, "家里") == 1
-    assert "公司" in capsys.readouterr().err, "those that are open are named"
+    told = capsys.readouterr().err
+    assert "「家里」没有开着" in told and "找不到" not in told, "it may well be there"
+    assert "公司" in told, "those that are open are named"
     assert connection.workspace
 
 

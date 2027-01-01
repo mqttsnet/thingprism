@@ -12,6 +12,10 @@
 # THINGPRISM_MIRROR: where to fetch the program from instead of GitHub, as in https://mirror.example/v@VERSION@.
 # What comes from there is checked against the checksums below. They are only as good as this script: take it
 # from the address above, and from nowhere else.
+#
+# THINGPRISM_FROM: the folder that the program was copied to by hand, for a computer that cannot open GitHub:
+#   THINGPRISM_FROM=. sh connect.sh '<link>'
+# It is checked in the same way.
 set -eu
 
 VERSION='@VERSION@'
@@ -97,17 +101,27 @@ install_program() {
     trap 'exit 130' INT TERM HUP
     mkdir "$new"
     file="ThingPrism_${VERSION}_linux-$ARCH.tar.gz"
-    say "正在下载 ThingPrism $VERSION（约 50 MB）…" "Fetching ThingPrism $VERSION (about 50 MB) …"
-    fetch "${THINGPRISM_MIRROR:-$OFFICIAL}/$file" "$new/program.tar.gz" ||
-      fail "下载没有成功，请看看这台电脑能不能打开 github.com。
-打不开、但有镜像时，把命令里的 sh 换成 THINGPRISM_MIRROR=<镜像地址> sh，那个地址下面要有 ${file}。
+    if [ -n "${THINGPRISM_FROM:-}" ]; then
+      [ -f "$THINGPRISM_FROM/$file" ] ||
+        fail "文件夹 $THINGPRISM_FROM 里没有 ${file}。这台电脑需要的是这一个，名字不要改。" \
+          "There is no $file in the folder $THINGPRISM_FROM. This computer needs that one, under that name."
+      cp "$THINGPRISM_FROM/$file" "$new/program.tar.gz" ||
+        fail "读不了 ${file}。" "$file cannot be read."
+    else
+      say "正在下载 ThingPrism $VERSION（约 50 MB）…" "Fetching ThingPrism $VERSION (about 50 MB) …"
+      fetch "${THINGPRISM_MIRROR:-$OFFICIAL}/$file" "$new/program.tar.gz" ||
+        fail "下载没有成功，请看看这台电脑能不能打开 github.com。
+打不开的话，页面上「GitHub 打不开？」写着怎么手动安装。
+有镜像时，也可以把命令里的 sh 换成 THINGPRISM_MIRROR=<镜像地址> sh，那个地址下面要有 ${file}。
 从镜像来的文件一样会核对，不对就不安装。" \
-        "It could not be fetched. Check that this computer can open github.com.
-If it cannot and you have a mirror, write THINGPRISM_MIRROR=<its address> sh in the place of sh. ${file} has to be there.
+          "It could not be fetched. Check that this computer can open github.com.
+If it cannot, the page says under “GitHub cannot be opened?” how to install it by hand.
+If you have a mirror, you can also write THINGPRISM_MIRROR=<its address> sh in the place of sh. ${file} has to be there.
 What comes from a mirror is checked as well, and not installed when it is not the same."
+    fi
     [ "$(sum_of "$new/program.tar.gz")" = "$SHA256" ] ||
-      fail '下载的文件和发布时的不一样，没有安装。请再试一次；还是这样就不要用它。' \
-        'What was fetched is not what was published, so it was not installed. Try again, and if it is so again, do not use it.'
+      fail '这个文件和发布时的不一样，没有安装。请重新下载再试一次；还是这样就不要用它。' \
+        'This file is not what was published, so it was not installed. Fetch it again and try once more, and if it is so again, do not use it.'
     mkdir "$new/put"
     tar -xzf "$new/program.tar.gz" -C "$new/put"
     [ "$("$new/put/thingprism/thingprism" --version 2> /dev/null || true)" = "$VERSION" ] ||

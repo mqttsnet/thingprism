@@ -130,7 +130,7 @@ def refused(work: Callable[[], Any]) -> str:
 
 def test_a_link_connects_one_computer_to_the_person_who_made_it(hub: Hub, server: str) -> None:
     made = begin(hub, server)
-    assert made["command"] is None, "nothing was published that could be fetched"
+    assert made["command"] is made["by_hand"] is None, "nothing was published that could be fetched"
     assert made["code"].replace("-", "") == made["real"].code and "#" in made["link"]
     where = f"/devices/pairing/{made['id']}"
     assert hub.call("GET", where) == {"state": "waiting", "device_id": None}
@@ -162,6 +162,12 @@ def test_a_published_version_has_a_command_for_a_computer_without_a_screen(
     made = hub.call("POST", "/devices/pairing", status=201)
     script = f"https://github.com/mqttsnet/thingprism/releases/download/v{__version__}/connect.sh"
     assert made["command"] == f"curl -fsSL {script} | sh -s -- '{made['link']}'"
+    by_hand = made["by_hand"]
+    assert by_hand["command"] == f"THINGPRISM_FROM=. sh connect.sh '{made['link']}'"
+    first, *programs = by_hand["files"]
+    assert first == {"architecture": None, "name": "connect.sh", "address": script}
+    assert [p["architecture"] for p in programs] == ["x64", "arm64"]
+    assert all(p["address"] == script.replace("connect.sh", p["name"]) for p in programs)
 
 
 def test_a_code_ends(hub: Hub, server: str, app: FastAPI) -> None:
