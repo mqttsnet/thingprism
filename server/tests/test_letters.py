@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from thingprism.core.reasons import in_language, reason
+from thingprism.core.reasons import in_language, name_in, reason
 from thingprism.core.schemas import Reason
 from thingprism.modules.notifications import letters
 from thingprism.modules.workspace.schemas import ROLE_LABELS, Role
@@ -103,3 +103,13 @@ def test_an_english_user_gets_an_english_mail(app: FastAPI, client: TestClient, 
     assert created.status_code == 201, created.text
     [queued] = client.get(f"/api/workspaces/{workspace_id}/mail/outbox").json()
     assert "invites you to the ThingPrism workspace" in queued["subject"]
+
+
+def test_a_computer_nobody_has_named_is_called_by_a_word_of_the_readers_language() -> None:
+    assert name_in("Codex · @this_server", "zh-CN") == "Codex · 这台服务器"
+    assert name_in("Codex · @this_server", "en") == "Codex · This server"
+    assert [name_in(name, "en") for name in ("me@this_server", "@home", "Desk")] == [
+        "me@this_server",
+        "@home",
+        "Desk",
+    ]

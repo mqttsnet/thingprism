@@ -10,6 +10,7 @@ import { firstUsable } from '@/features/instances/bindings'
 import { usePools } from '@/features/pools/api'
 import { vendor } from '@/providers/registry'
 import { attempt } from '@/shared/api/attempt'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import SelectField from '@/shared/ui/SelectField.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
@@ -128,7 +129,7 @@ async function submit() {
           t('common.failed'),
         )
     if (res) {
-      toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: props.provider.name, path: res.value.config_path }))
+      toastDone(t('devices.cli.switched', { account: labelText(res.value.account_name), tool: props.provider.name, path: res.value.config_path }))
       open.value = false
       emit('switched')
     }

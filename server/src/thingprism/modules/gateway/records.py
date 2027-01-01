@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import utcnow
 from thingprism.core.ids import uuid7
+from thingprism.core.reasons import name_in
 from thingprism.core.schemas import Reason, TokenCount
 from thingprism.core.trace import LogLevel, event, new_trace_id
 from thingprism.integrations.llm import Outcome, Protocol
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.usage import service as usage
 from thingprism.modules.usage.schemas import UsageReport
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -354,6 +356,7 @@ def export_csv(
         model=model,
         origin=origin,
     )
+    language = notifications.language_of(ctx.user.language)
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -380,7 +383,7 @@ def export_csv(
         writer.writerow(
             [
                 item.at.isoformat(),
-                usage.cell(item.app_name),
+                usage.cell(name_in(item.app_name, language)),
                 usage.cell(item.model),
                 item.status,
                 answered.provider if answered else "",

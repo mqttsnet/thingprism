@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
+from thingprism.core.errors import Conflict
 from thingprism.integrations.providers.base import CliApiSwitch, Machine, ToolFailed
 from thingprism.integrations.providers.claude.profile import without_other_service
 from thingprism.integrations.providers.registry import registry
@@ -565,6 +566,48 @@ def test_each_computer_has_a_key_of_its_own_for_the_gateway(
     )
     apps = hub.call("GET", "/gateway/apps")
     assert len(apps) == 2 and {a["pool_id"] for a in apps} == {pool}
+
+
+@pytest.mark.parametrize("way", ["revert-account", "apply-account"])
+def test_the_gateways_key_ends_when_the_tool_works_with_something_else(
+    hub: Hub, answered: Callable[[], list[dict[str, Any]]], way: str
+) -> None:
+    """Only the settings of the tool had it. It would stay valid, and nobody would know what it is for."""
+    hub.serve_keys()
+    hub.call("PUT", "/gateway", json={"enabled": True, "scope": "local"})
+    me = person(hub, OWNER["email"])
+    desk, laptop = (hub.computer(name, owner_id=me, embedded=False) for name in ("Desk", "Laptop"))
+    new = {"provider": "thingroute", "name": "T", "api_key": "sk-good-1"}
+    account = hub.call("POST", "/accounts", status=201, json=new)["id"]
+    for computer, tool in ((desk, "claude"), (desk, "codex"), (laptop, "claude")):
+        hub.call("POST", f"/devices/{computer.id}/tools/{tool}/apply-gateway", json={"pool_id": None})
+    hub.call("POST", "/gateway/apps", status=201, json={"name": "Claude Code"})
+
+    def apps() -> set[str]:
+        return {a["name"] for a in hub.call("GET", "/gateway/apps")}
+
+    others = {"Codex · Desk", "Claude Code · Laptop", "Claude Code"}
+    assert apps() == {"Claude Code · Desk", *others}
+    body = {"account_id": account} if way == "apply-account" else None
+    hub.call("POST", f"/devices/{desk.id}/tools/claude/{way}", json=body)
+    assert apps() == others
+    hub.call("POST", f"/devices/{desk.id}/tools/claude/{way}", json=body)
+    assert apps() == others, "there is none to end any more"
+
+
+def test_a_key_stays_valid_when_the_computer_could_not_take_it_back(
+    hub: Hub, answered: Callable[[], list[dict[str, Any]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub.call("PUT", "/gateway", json={"enabled": True, "scope": "local"})
+    desk = hub.computer("Desk", owner_id=person(hub, OWNER["email"]), embedded=False)
+    hub.call("POST", f"/devices/{desk.id}/tools/claude/apply-gateway", json={"pool_id": None})
+
+    def fails(*_: Any, **_more: Any) -> Any:
+        raise Conflict("busy", code="toolkit_file_busy")
+
+    monkeypatch.setattr(service, "ask", fails)
+    assert hub.refused("POST", f"/devices/{desk.id}/tools/claude/revert-account")["status"] == 409
+    assert [a["name"] for a in hub.call("GET", "/gateway/apps")] == ["Claude Code · Desk"]
 
 
 def test_the_second_model_goes_along_when_somebody_has_chosen_one(

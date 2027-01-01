@@ -49,6 +49,7 @@ __all__ = [
     "read_json",
     "read_settings",
     "require_connect",
+    "retire_cli_key",
     "save_settings",
     "window_is_there",
     "window_key_again",
@@ -170,16 +171,7 @@ def provision_cli_key(
     here_only = require_connect(session, ctx)
     if pool_id is not None:
         pools.get(session, ctx.workspace_id, pool_id)
-    app_name = f"{tool_name} · {computer}"[:80]
-    existing = session.scalar(
-        select(GatewayApp).where(
-            GatewayApp.workspace_id == ctx.workspace_id,
-            GatewayApp.created_by == ctx.user.id,
-            GatewayApp.name == app_name,
-            GatewayApp.revoked_at.is_(None),
-            GatewayApp.window_id.is_(None),
-        )
-    )
+    app_name, existing = _cli_app(session, ctx, tool_name, computer)
     if existing is not None:
         if existing.pool_id != pool_id:
             existing.pool_id = pool_id
@@ -189,6 +181,30 @@ def provision_cli_key(
     else:
         created = apps.create(session, ctx, GatewayAppIn(name=app_name, pool_id=pool_id))
     return app_name, created.key, here_only
+
+
+def _cli_app(
+    session: Session, ctx: WorkspaceContext, tool_name: str, computer: str
+) -> tuple[str, GatewayApp | None]:
+    name = f"{tool_name} · {computer}"[:80]
+    found = session.scalar(
+        select(GatewayApp).where(
+            GatewayApp.workspace_id == ctx.workspace_id,
+            GatewayApp.created_by == ctx.user.id,
+            GatewayApp.name == name,
+            GatewayApp.revoked_at.is_(None),
+            GatewayApp.window_id.is_(None),
+        )
+    )
+    return name, found
+
+
+def retire_cli_key(session: Session, ctx: WorkspaceContext, *, tool_name: str, computer: str) -> None:
+    """The tool works with something else now, and only its settings had the key. One that somebody has given
+    another name is theirs to end."""
+    _, found = _cli_app(session, ctx, tool_name, computer)
+    if found is not None:
+        apps.revoke(session, ctx, found.id)
 
 
 def require_connect(session: Session, ctx: WorkspaceContext) -> bool:

@@ -11,7 +11,7 @@ import { useVendors } from '@/features/accounts/vendors'
 import type { Proxy } from '@/features/proxies/api'
 import { exitOf } from '@/features/proxies/state'
 import { placeText } from '@/features/proxies/texts'
-import { reasonText } from '@/shared/i18n/reasons'
+import { labelText, reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 
 import { minuteOf, type Now, type Source } from '../activity'
@@ -234,7 +234,7 @@ const hoverCaption = computed(() => {
     const targetKey = demoTargetBySource.value[source.id] ?? rowOf(props.rows, source)?.key
     const row = props.rows.find((r) => r.key === targetKey)
     const targetName = nameOf(source.account_id) ?? (row?.kind === 'pool' ? row.pool.name : row?.account.name)
-    return targetName ? t('overview.caption.uses', { name: source.name, account: targetName }) : ''
+    return targetName ? t('overview.caption.uses', { name: labelText(source.name), account: targetName }) : ''
   }
   const row = props.rows.find((r) => r.key === key)
   if (!row) return ''
@@ -266,7 +266,7 @@ const caption = computed(() => {
   if (hoverCaption.value) return hoverCaption.value
   const named = shownList.value.filter((s) => nameOf(s.account_id))
   const source = named.find((s) => s.state === 'busy') ?? named.find((s) => s.pool_id) ?? named[0]
-  return source ? t('overview.caption.uses', { name: source.name, account: nameOf(source.account_id)! }) : ''
+  return source ? t('overview.caption.uses', { name: labelText(source.name), account: nameOf(source.account_id)! }) : ''
 })
 
 /** The row where a request of this source to this account ends: the account, or the pool it was taken from. */

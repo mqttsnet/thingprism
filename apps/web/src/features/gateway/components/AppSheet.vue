@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { usePools } from '@/features/pools/api'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import CopyRow from '@/shared/ui/CopyRow.vue'
@@ -47,7 +48,7 @@ watch(app, (a) => {
   if (!a) return
   newKey.value = null
   Object.assign(form, {
-    name: a.name,
+    name: labelText(a.name),
     poolId: a.pool_gone ? GONE : (a.pool_id ?? ''),
     limit: limitToText(a.monthly_token_limit),
     dailyLimit: limitToText(a.daily_token_limit),
@@ -79,11 +80,14 @@ const ready = computed(
   () => limit.value !== undefined && dailyLimit.value !== undefined && rpmLimit.value !== undefined && !none.value && form.poolId !== GONE,
 )
 
+/** What is shown may be a translation of what is kept, and the switch of a tool finds its key by that. */
+const nameToKeep = (typed: string, kept: string) => (!typed || typed === labelText(kept) ? kept : typed)
+
 async function save() {
   if (!shown.value || !ready.value || limit.value === undefined || dailyLimit.value === undefined || rpmLimit.value === undefined) return
   const expiresAt = form.expiresDate.trim() ? `${form.expiresDate.trim()}T23:59:59Z` : null
   const done = await actions.changeApp(shown.value, {
-    name: form.name.trim() || shown.value.name,
+    name: nameToKeep(form.name.trim(), shown.value.name),
     pool_id: form.poolId || null,
     monthly_token_limit: limit.value,
     daily_token_limit: dailyLimit.value,
@@ -102,7 +106,7 @@ async function rotate() {
 </script>
 
 <template>
-  <Sheet v-model:open="open" :title="shown?.name ?? ''" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })" :width="760">
+  <Sheet v-model:open="open" :title="labelText(shown?.name ?? '')" :description="t('gateway.keyIs', { hint: shown?.key_hint ?? '' })" :width="760">
     <TextField v-model="form.name" :label="t('common.name')" />
     <SelectField
       v-model="form.poolId"
