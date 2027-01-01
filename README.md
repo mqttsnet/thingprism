@@ -99,6 +99,7 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Separate space** | Each account has its own directory, browser data and settings. Time zone and language follow the proxy and can be changed. A check shows what a website would see |
 | **Computers** | Connect your own computers to a server and work with the accounts on them. Take accounts to another computer in a file locked with a password |
 | **Sync** | Keep one list on all your computers: accounts, tags, notes, proxies and pools. It is encrypted before it passes through a server, and neither the server nor whoever runs it can read it |
+| **Always in view** | Rest the pointer on the menu bar icon to see your quotas, put the figures you choose on a floating board, or use widgets on a Mac. Notifications say who it is about, what happened, and have a button for the next step |
 | **Gateway** | One address and one key for your other apps, speaking the OpenAI, Anthropic and Gemini protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
@@ -277,7 +278,8 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 
 | Version | Scope | Status |
 |---------|-------|--------|
-| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Current |
+| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Released |
+| 0.2 | Sync between computers, a glance at the menu bar, the floating board, widgets for the Mac, quota resets and workspaces of Codex, keys from CC Switch | Current |
 | Later | More official tools, connecting computers without a screen, operating your computers from a phone | In development |
 
 ## Use and Licensing
