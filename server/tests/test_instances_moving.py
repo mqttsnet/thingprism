@@ -120,7 +120,7 @@ def test_it_goes_on_there_and_no_longer_here(
     # The server passed it on and could not read it. Nothing of it stays behind, sealed or not.
     with world.app.state.session_factory() as session:
         commands = session.scalars(
-            select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_"))
+            select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_", autoescape=True))
         ).all()
         assert commands and all(not c.payload_sealed and not c.answers for c in commands)
 
