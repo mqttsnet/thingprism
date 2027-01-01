@@ -11,6 +11,10 @@ register_reasons(
         "this_server": ("这台服务器", "This server"),
         "device.tool_install": ("安装 {tool}", "Install {tool}"),
         "device.tool_upgrade": ("升级 {tool}", "Upgrade {tool}"),
+        "tool_upgrade_not_there": (
+            "{tool} 没有升到 {newest}：{command} 这次装上的是 {version}，软件源里可能还没有新版本，过一阵再试"
+        ),
+        "tool_upgrade_nothing_newer": "{command} 没有更新的版本，{tool} 现在是 {version}",
         "device_is_server": "这台就是服务器自己，不能断开",
         "device_offline": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism",
         "device_silent": "「{name}」一直没有回应",

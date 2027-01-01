@@ -6497,6 +6497,8 @@ export interface components {
             active_managed: boolean;
             /** Active Model */
             active_model?: string | null;
+            /** Active Small Model */
+            active_small_model?: string | null;
             /** Installed By */
             installed_by?: ("command" | "app" | "other") | null;
             /** Mode */
@@ -8573,6 +8575,11 @@ export interface components {
             cli_switch_needs_model: boolean;
             /** Cli Switch Protocols */
             cli_switch_protocols?: string[];
+            /**
+             * Cli Switch Small Model
+             * @default false
+             */
+            cli_switch_small_model: boolean;
             /** Cli Upgrade */
             cli_upgrade?: {
                 [key: string]: string;
@@ -10321,6 +10328,8 @@ export interface components {
             account_id: string;
             /** Model */
             model?: string | null;
+            /** Small Model */
+            small_model?: string | null;
         };
         /** ToolApplyAccountOut */
         ToolApplyAccountOut: {
@@ -10346,6 +10355,8 @@ export interface components {
             model?: string | null;
             /** Pool Id */
             pool_id?: string | null;
+            /** Small Model */
+            small_model?: string | null;
         };
         /**
          * ToolPackage

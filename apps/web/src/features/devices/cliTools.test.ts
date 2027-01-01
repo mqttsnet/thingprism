@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '@/features/accounts/api'
 import type { Provider } from '@/features/accounts/vendors'
 
-import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, endedSince, splitCliTools, type DeviceTool, type ToolPackage } from './cliTools'
+import { accountProtocols, compatibleAccounts, compatibleCliProviders, deviceSystem, endedSince, overtaken, splitCliTools, type DeviceTool, type ToolPackage } from './cliTools'
 
 const makeProvider = (fields: Partial<Provider>): Provider =>
   ({
@@ -101,6 +101,7 @@ describe('local CLI tool matching and partitioning', () => {
             path: '/usr/local/bin/one',
             active_base_url: 'https://thingroute.com',
             active_model: 'claude-opus-4-6',
+            active_small_model: 'small-1',
             active_managed: true,
             active_config_path: '/Users/me/.claude/settings.json',
           },
@@ -141,5 +142,12 @@ describe('local CLI tool matching and partitioning', () => {
     const now = [at('a', 'done'), at('b', 'running'), at('c', 'failed'), at('d', 'done')]
     expect(endedSince(before, now).map((p) => p.provider)).toEqual(['a'])
     expect(endedSince(now, now)).toEqual([])
+  })
+
+  it('forgets an upgrade that did not work once another version is there', () => {
+    expect(overtaken({ version: '2.9.1' }, '2.9.1')).toBe(false)
+    expect(overtaken({ version: '2.9.1' }, '2.10.0')).toBe(true)
+    expect(overtaken({ version: null }, '2.10.0')).toBe(false)
+    expect(overtaken({ version: '2.9.1' }, null)).toBe(false)
   })
 })

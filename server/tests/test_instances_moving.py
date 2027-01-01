@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import zstandard
 from sqlalchemy import select
 
 from thingprism.core.db import utcnow
@@ -123,6 +124,28 @@ def test_it_goes_on_there_and_no_longer_here(
             select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_", autoescape=True))
         ).all()
         assert commands and all(not c.payload_sealed and not c.answers for c in commands)
+
+
+def test_one_that_codex_has_compressed_goes_on_there(
+    world: World, served: Served, another: Callable[..., Another]
+) -> None:
+    here, study = world.account("codex", "a@example.com"), another(OWNER["email"])
+    study.account(world.app, world.workspace_id, "b@example.com", "codex")
+    conversation = talked(world, "codex", here)
+    number = world.computer.tools.started[-1]["conversation"]
+    (path,) = files_of(world.computer.home, number)
+    content = path.read_bytes()
+    path.with_name(path.name + ".zst").write_bytes(zstandard.compress(content))
+    path.unlink()
+
+    moved = move(world, conversation["id"], study.id, study.computer.project)
+
+    assert moved, moved
+    world.until(str(moved.window), lambda r: running(r) and r["conversation_id"])
+    assert study.computer.tools.started[-1]["resumed"] == number
+    (arrived,) = files_of(study.computer.home, number)
+    assert arrived.name == path.name and arrived.read_bytes().startswith(content)
+    wait_until(lambda: [p.name for p in files_of(world.computer.home, number)] == [f"{path.name}.zst.moved"])
 
 
 def test_what_cannot_be_moved_stays(world: World, served: Served, another: Callable[..., Another]) -> None:

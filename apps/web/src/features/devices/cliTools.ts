@@ -66,6 +66,11 @@ export function endedSince(before: readonly ToolPackage[], now: readonly ToolPac
   return now.filter((p) => p.state !== 'running' && went.has(p.provider))
 }
 
+/** An upgrade failed, and another version is there by now: whoever upgraded it another way is not told of it any more. */
+export function overtaken(failed: Pick<ToolPackage, 'version'>, here: string | null): boolean {
+  return !!failed.version && !!here && failed.version !== here
+}
+
 export interface InstalledCliRow {
   provider: Provider
   cli: DeviceTool | null
@@ -80,6 +85,8 @@ export interface InstalledCliRow {
   canSwitch: boolean
   activeBaseUrl: string | null
   activeModel: string | null
+  /** For small tasks, where that is another one. */
+  activeSmallModel: string | null
   activeManaged: boolean
   activeConfigPath: string | null
 }
@@ -123,6 +130,7 @@ export function splitCliTools(
         canSwitch: (provider.cli_switch_protocols?.length ?? 0) > 0,
         activeBaseUrl: found.cli?.active_base_url ?? null,
         activeModel: found.cli?.active_model ?? null,
+        activeSmallModel: found.cli?.active_small_model ?? null,
         activeManaged: found.cli?.active_managed ?? false,
         activeConfigPath: found.cli?.active_config_path ?? null,
       })

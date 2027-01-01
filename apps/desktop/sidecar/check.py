@@ -26,6 +26,16 @@ def check_bundle() -> None:
         raise SystemExit(f"vendors are missing: {vendors}")
     print(f"vendors: {len(vendors)}")
 
+    # A part of it is compiled for each system, and it is needed only for files a tool has compressed.
+    from thingprism.integrations.providers.common import packed
+
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / f"some{packed.SUFFIX}"
+        file.write_bytes(bytes.fromhex("28b52ffd2002110000") + b"ok")
+        if b"".join(packed.chunks(file)) != b"ok":
+            raise SystemExit("compressed files cannot be read")
+    print("compressed files: readable")
+
     here = str(getattr(sys, "_MEIPASS", ""))
     if here and here in os.environ.get("LD_LIBRARY_PATH", ""):
         raise SystemExit("programs started from here would load our libraries instead of their own")

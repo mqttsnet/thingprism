@@ -3850,6 +3850,17 @@
             ],
             "title": "Active Model"
           },
+          "active_small_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Small Model"
+          },
           "installed_by": {
             "anyOf": [
               {
@@ -10120,6 +10131,11 @@
             "title": "Cli Switch Protocols",
             "type": "array"
           },
+          "cli_switch_small_model": {
+            "default": false,
+            "title": "Cli Switch Small Model",
+            "type": "boolean"
+          },
           "cli_upgrade": {
             "additionalProperties": {
               "type": "string"
@@ -15189,6 +15205,18 @@
               }
             ],
             "title": "Model"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           }
         },
         "required": [
@@ -15261,6 +15289,18 @@
               }
             ],
             "title": "Pool Id"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           }
         },
         "title": "ToolApplyGatewayIn",
@@ -18360,7 +18400,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "openapi": "3.1.0",
   "paths": {

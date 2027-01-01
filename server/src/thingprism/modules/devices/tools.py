@@ -67,7 +67,7 @@ def apply_account(
     name, protocol, base_url, api_key = service.resolve_api_target(
         session, ctx, data.account_id, switcher.protocols, tool
     )
-    target = {"protocol": protocol, "base_url": base_url, "api_key": api_key}
+    target = {"protocol": protocol, "base_url": base_url, "api_key": api_key, **_small(data.small_model)}
     return _apply(session, ctx, device, provider, target, name, _model(data.model, tool, switcher))
 
 
@@ -89,7 +89,7 @@ def apply_gateway(
     )
     # These two put the version into the path themselves.
     at = {"path": "" if protocol in ("messages", "generate") else "/v1", "only_there": only_there}
-    target = {"protocol": protocol, "gateway": at, "api_key": api_key}
+    target = {"protocol": protocol, "gateway": at, "api_key": api_key, **_small(data.small_model)}
     return _apply(session, ctx, device, provider, target, name, model, via="gateway")
 
 
@@ -107,6 +107,11 @@ def _model(chosen: str | None, tool: str, switcher: CliApiSwitch) -> str:
     if switcher.needs_model and not model:
         raise AppError.because(reason("tool_switch_needs_model", tool=tool))
     return model
+
+
+def _small(chosen: str | None) -> dict[str, str]:
+    """A tool that has no second model passes over it."""
+    return {"small_model": chosen.strip()} if chosen and chosen.strip() else {}
 
 
 def _apply(

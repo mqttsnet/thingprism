@@ -468,6 +468,10 @@
     ],
     "text": "「{name}」已经断开，对话没有搬过去"
   },
+  "conversation_damaged": {
+    "params": [],
+    "text": "这个对话的文件坏了，传不过去。它还在原来的地方，没有动"
+  },
   "conversation_gone": {
     "params": [],
     "text": "这台电脑上找不到这个对话"
@@ -4409,6 +4413,23 @@
       "tool"
     ],
     "text": "升级 {tool} 失败（退出码 {exit_code}）"
+  },
+  "tool_upgrade_not_there": {
+    "params": [
+      "command",
+      "newest",
+      "tool",
+      "version"
+    ],
+    "text": "{tool} 没有升到 {newest}：{command} 这次装上的是 {version}，软件源里可能还没有新版本，过一阵再试"
+  },
+  "tool_upgrade_nothing_newer": {
+    "params": [
+      "command",
+      "tool",
+      "version"
+    ],
+    "text": "{command} 没有更新的版本，{tool} 现在是 {version}"
   },
   "tool_upgrade_unsupported": {
     "params": [

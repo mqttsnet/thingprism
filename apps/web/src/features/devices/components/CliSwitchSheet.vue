@@ -22,6 +22,7 @@ const props = defineProps<{
   device: Device
   provider: Provider | null
   activeModel?: string | null
+  activeSmallModel?: string | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
 
@@ -33,6 +34,9 @@ const { providerById } = useVendors()
 
 const target = ref('')
 const model = ref('')
+const smallModel = ref('')
+/** Folded: left alone, small tasks go to the same model, which is right for most. */
+const more = ref(false)
 const busy = ref(false)
 
 const canGateway = computed(() => !!workspace.value?.features.includes('gateway') && allowed('gateway.connect'))
@@ -44,6 +48,7 @@ const matchingAccounts = computed(() =>
     : [],
 )
 const note = computed(() => vendor(props.provider?.id).switchNote)
+const hasSmall = computed(() => !!props.provider?.cli_switch_small_model)
 const needsModel = computed(() => !!props.provider?.cli_switch_needs_model)
 const complete = computed(() => !!target.value && (!needsModel.value || !!model.value.trim()))
 
@@ -79,6 +84,8 @@ watch(
   ([isOpen]) => {
     if (!isOpen) return
     model.value = props.activeModel ?? ''
+    smallModel.value = props.activeSmallModel ?? ''
+    more.value = !!props.activeSmallModel
     target.value = options.value[0]?.value ?? ''
   },
 )
@@ -87,19 +94,19 @@ async function submit() {
   if (!props.provider || !complete.value || busy.value) return
   busy.value = true
   try {
-    const cleanModel = model.value.trim() || null
+    const models = { model: model.value.trim() || null, small_model: (hasSmall.value && smallModel.value.trim()) || null }
     const res = target.value.startsWith('pool:')
       ? await attempt(
           api.applyToolGateway(props.device.id, props.provider.id, {
             pool_id: target.value === 'pool:all' ? null : target.value.slice(5),
-            model: cleanModel,
+            ...models,
           }),
           t('common.failed'),
         )
       : await attempt(
           api.applyToolAccount(props.device.id, props.provider.id, {
             account_id: target.value.slice(8),
-            model: cleanModel,
+            ...models,
           }),
           t('common.failed'),
         )
@@ -130,6 +137,17 @@ async function submit() {
         :placeholder="t('devices.cli.modelExample')"
         mono
       />
+      <template v-if="hasSmall">
+        <UiButton kind="link" :icon="more ? 'down' : 'next'" :aria-expanded="more" class="more" @click="more = !more">{{ t('windows.more') }}</UiButton>
+        <TextField
+          v-if="more"
+          v-model="smallModel"
+          :label="t('devices.cli.smallModel')"
+          :hint="t('devices.cli.smallModelHint')"
+          :placeholder="model.trim() || t('devices.cli.modelExample')"
+          mono
+        />
+      </template>
       <p v-if="note" class="tp-sub">{{ t(note) }}</p>
     </template>
     <template #footer>
@@ -139,3 +157,9 @@ async function submit() {
     </template>
   </Sheet>
 </template>
+
+<style scoped>
+.more {
+  justify-self: start;
+}
+</style>

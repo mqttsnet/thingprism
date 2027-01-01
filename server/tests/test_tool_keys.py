@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from thingprism.integrations.providers.base import CliApiSwitch, Machine, ToolFailed
+from thingprism.integrations.providers.claude.profile import without_other_service
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.modules.devices import service
@@ -51,7 +52,7 @@ class Here:
     def switch(self, tool: str, model: str | None = None, *, address: str = ADDRESS, **more: Any) -> Path:
         found = switcher(tool)
         protocol = more.get("protocol", found.protocols[0])
-        return found.apply(self.machine, protocol, address, KEY, model, self.backups)
+        return found.point(self.machine, protocol, address, KEY, model, self.backups, more.get("small"))
 
     def back(self, tool: str) -> Path | None:
         revert = switcher(tool).revert
@@ -88,7 +89,8 @@ MINE = {
         ".claude/settings.json",
         '{\n  // mine\n  "theme": "dark",\n  "env": {\n    "KEEP": "1",\n'
         '    "ANTHROPIC_BASE_URL": "https://other.example",\n    "ANTHROPIC_AUTH_TOKEN": "sk-mine",\n'
-        '    "ANTHROPIC_MODEL": "other-1"\n  }\n}\n',
+        '    "ANTHROPIC_MODEL": "other-1",\n    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "other-0",\n'
+        '    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"\n  }\n}\n',
     ),
     "opencode": (
         ".config/opencode/opencode.json",
@@ -191,6 +193,102 @@ def test_a_service_of_the_users_own_is_not_called_ours(here: Here) -> None:
     path = here.write(*MINE["claude"])  # they set their own again, by hand
     assert here.back("claude") is None
     assert "sk-mine" in path.read_text()
+
+
+ASKED = {
+    # What Claude Code asks for -> the variable that says which model that is, and what it is without it.
+    "the conversation": ("ANTHROPIC_MODEL", "claude-opus-4-8"),
+    "a title": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-4-5"),
+    "a plan": ("ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-4-8"),
+    "a subagent for sonnet": ("ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-4-6"),
+    "a subagent for fable": ("ANTHROPIC_DEFAULT_FABLE_MODEL", "claude-fable-5"),
+}
+
+
+def claude_env(here: Here) -> dict[str, str]:
+    return loaded(here.home / ".claude/settings.json").get("env", {})
+
+
+def asked_for(env: dict[str, str]) -> dict[str, str]:
+    return {what: env.get(name, usual) for what, (name, usual) in ASKED.items()}
+
+
+def test_claude_asks_another_service_for_nothing_it_does_not_have(here: Here) -> None:
+    here.switch("claude", "deepseek-chat")
+    assert set(asked_for(claude_env(here)).values()) == {"deepseek-chat"}
+    here.switch("claude", "deepseek-chat", small="deepseek-lite")
+    asked = asked_for(claude_env(here))
+    assert asked.pop("a title") == "deepseek-lite" and set(asked.values()) == {"deepseek-chat"}
+    inspect = switcher("claude").inspect
+    found = inspect(here.machine, here.backups) if inspect else None
+    assert found is not None and (found.model, found.small_model) == ("deepseek-chat", "deepseek-lite")
+    here.switch("claude", "deepseek-chat")
+    found = inspect(here.machine, here.backups) if inspect else None
+    assert found is not None and found.small_model is None, "the same one is not worth a word"
+    here.back("claude")
+    assert claude_env(here) == {}
+
+
+def test_without_a_model_the_service_knows_the_names_of_anthropic(here: Here) -> None:
+    here.switch("claude")
+    assert asked_for(claude_env(here)) == {what: usual for what, (_, usual) in ASKED.items()}
+    here.write(*MINE["claude"])
+    here.switch("claude")
+    assert claude_env(here)["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "other-0", "as the user had it"
+    here.switch("claude", "big")
+    here.switch("claude")
+    assert claude_env(here)["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "other-0", "not the one of the last service"
+
+
+def test_what_follows_the_conversation_is_only_said_where_it_was(here: Here) -> None:
+    here.switch("claude", "big")
+    assert "CLAUDE_CODE_SUBAGENT_MODEL" not in claude_env(here)
+    here.back("claude")
+    mine = {
+        "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-4-6",
+        "ANTHROPIC_SMALL_FAST_MODEL": "claude-haiku-4-5",
+    }
+    here.write(".claude/settings.json", json.dumps({"env": mine}))
+    here.switch("claude", "big", small="little")
+    env = claude_env(here)
+    assert (env["CLAUDE_CODE_SUBAGENT_MODEL"], env["ANTHROPIC_SMALL_FAST_MODEL"]) == ("big", "little")
+    here.back("claude")
+    assert claude_env(here) == mine
+
+
+def test_a_switch_from_before_this_gives_everything_back(here: Here) -> None:
+    """0.2.0 left the other models as they were and wrote down only what it had changed itself."""
+    mine = {"ANTHROPIC_DEFAULT_HAIKU_MODEL": "mine-small", "ANTHROPIC_MODEL": "mine"}
+    now = {**mine, "ANTHROPIC_BASE_URL": ADDRESS, "ANTHROPIC_AUTH_TOKEN": KEY, "ANTHROPIC_MODEL": "big"}
+    kept = {"values": {"ANTHROPIC_MODEL": "mine"}, "ours": [ADDRESS]}
+    for again in (False, True):
+        here.write(".claude/settings.json", json.dumps({"env": now}))
+        note = here.backups / "switched" / "claude.json"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(json.dumps(kept))
+        if again:
+            here.switch("claude", "bigger")
+            assert claude_env(here)["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "bigger"
+        here.back("claude")
+        assert claude_env(here) == mine
+
+
+def test_windows_of_an_account_ask_for_no_model_of_that_service(here: Here) -> None:
+    here.write(*MINE["claude"])
+    here.switch("claude", "deepseek-chat", small="deepseek-lite")
+    clean = without_other_service(loaded(here.home / ".claude/settings.json"))
+    assert clean["env"] == {"KEEP": "1"} and "deepseek" not in json.dumps(clean)
+    own = {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"}}
+    assert without_other_service(own) == own, "what the user has chosen for Anthropic itself stays"
+
+
+@pytest.mark.parametrize("tool", MINE)
+def test_a_tool_with_one_model_passes_over_the_second(here: Here, tool: str) -> None:
+    here.write(*MINE[tool])
+    path = here.switch(tool, "big", small="little")
+    assert ("little" in path.read_text()) is (tool == "claude")
+    provider = registry.get(tool)
+    assert provider is not None and provider.describe().cli_switch_small_model is (tool == "claude")
 
 
 def test_opencode_speaks_each_format_with_its_own_package(here: Here) -> None:
@@ -396,6 +494,23 @@ def test_each_computer_has_a_key_of_its_own_for_the_gateway(
     )
     apps = hub.call("GET", "/gateway/apps")
     assert len(apps) == 2 and {a["pool_id"] for a in apps} == {pool}
+
+
+def test_the_second_model_goes_along_when_somebody_has_chosen_one(
+    hub: Hub, answered: Callable[[], list[dict[str, Any]]]
+) -> None:
+    hub.serve_keys()
+    hub.call("PUT", "/gateway", json={"enabled": True, "scope": "local"})
+    computer = hub.computer(owner_id=person(hub, OWNER["email"]), embedded=False)
+    key = hub.call(
+        "POST", "/accounts", status=201, json={"provider": "thingroute", "name": "T", "api_key": "sk-good-1"}
+    )["id"]
+    for path, chosen in (("apply-gateway", {}), ("apply-account", {"account_id": key})):
+        url = f"/devices/{computer.id}/tools/claude/{path}"
+        hub.call("POST", url, json={"model": "a", **chosen})
+        assert "small_model" not in answered()[-1]
+        hub.call("POST", url, json={"model": "a", "small_model": " b ", **chosen})
+        assert (answered()[-1]["model"], answered()[-1]["small_model"]) == ("a", "b")
 
 
 def test_who_may_not_see_a_key_cannot_have_it_written_down(

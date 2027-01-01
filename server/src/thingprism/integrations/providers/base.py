@@ -112,6 +112,8 @@ class ProviderOut(BaseModel):
     desktop_name: str = ""
     """What its desktop app is called, where that is not the name of the tool."""
     cli_switch_protocols: list[str] = Field(default_factory=list)
+    cli_switch_small_model: bool = False
+    """It asks a second model for small tasks (titles, looking something up), which can be chosen too."""
     cli_switch_needs_model: bool = False
     """Gateway protocols this CLI accepts directly via one-click account switch."""
     gateway_protocols: list[str] = Field(default_factory=list)
@@ -160,8 +162,23 @@ class CliActiveConfig(BaseModel):
 
     base_url: str | None = None
     model: str | None = None
+    small_model: str | None = None
+    """For small tasks, where that is another one."""
     managed: bool = False
     config_path: str = ""
+
+
+class ApplyBothModels(Protocol):
+    def __call__(
+        self,
+        machine: Machine,
+        protocol: GatewayProtocol,
+        base_url: str,
+        api_key: str,
+        model: str | None,
+        backups: Path,
+        small_model: str | None,
+    ) -> Path: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -180,6 +197,23 @@ class CliApiSwitch:
     """(machine, backups) -> the file, or None when nothing of ours was there any more."""
     needs_model: bool = False
     """The tool has to be told a model of the other service by name; there is no default."""
+    apply_both: ApplyBothModels | None = None
+    """For a tool that asks a second model for small tasks: ``apply`` with that one as well. ``None`` for it:
+    the same as for everything else, never one that only the vendor itself has."""
+
+    def point(
+        self,
+        machine: Machine,
+        protocol: GatewayProtocol,
+        base_url: str,
+        api_key: str,
+        model: str | None,
+        backups: Path,
+        small_model: str | None = None,
+    ) -> Path:
+        if self.apply_both is None:
+            return self.apply(machine, protocol, base_url, api_key, model, backups)
+        return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -822,6 +856,7 @@ class Provider:
             cli_switch_protocols=list(self.cli.api_switch.protocols)
             if self.cli and self.cli.api_switch
             else [],
+            cli_switch_small_model=bool(self.cli and self.cli.api_switch and self.cli.api_switch.apply_both),
             cli_switch_needs_model=bool(self.cli and self.cli.api_switch and self.cli.api_switch.needs_model),
             gateway_protocols=list(self.gateway.addresses) if self.gateway else [],
         )

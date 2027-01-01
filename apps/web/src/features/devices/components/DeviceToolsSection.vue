@@ -19,11 +19,11 @@ import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
-import { toastDone, toastError } from '@/shared/ui/toast'
+import { toastDone, toastError, toastInfo } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
-import { endedSince, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
+import { endedSince, overtaken, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
 import CliSwitchSheet from './CliSwitchSheet.vue'
 import PackageFailure from './PackageFailure.vue'
 
@@ -41,7 +41,7 @@ const rights = useAccountRights()
 const { providers, providerIcon } = useVendors()
 
 const busyKey = ref<string | null>(null)
-const switching = ref<{ provider: Provider; activeModel: string | null } | null>(null)
+const switching = ref<{ provider: Provider; activeModel: string | null; activeSmallModel: string | null } | null>(null)
 const switchOpen = computed({
   get: () => switching.value !== null,
   set: (v) => {
@@ -65,6 +65,10 @@ function packageOf(provider: string, action: ToolPackage['action'], state: ToolP
 }
 const isRunning = (provider: string, action: ToolPackage['action']) => !!packageOf(provider, action, 'running')
 const failure = (provider: string, action: ToolPackage['action']) => packageOf(provider, action, 'failed')
+function notUpgraded(row: InstalledCliRow): ToolPackage | undefined {
+  const failed = failure(row.provider.id, 'upgrade')
+  return failed && overtaken(failed, row.cli?.version ?? null) ? undefined : failed
+}
 /** One after the other: installers of the same kind get in each other's way. */
 const installing = computed(() => props.device.packages.some((p) => p.state === 'running'))
 
@@ -82,6 +86,10 @@ watch(
 
 function sayEnded(ended: ToolPackage) {
   const tool = providers.value.find((p) => p.id === ended.provider)?.name ?? ended.provider
+  if (ended.state === 'done' && ended.reason) {
+    toastInfo(reasonText(ended.reason))
+    return
+  }
   if (ended.state === 'done') {
     toastDone(t(ended.action === 'install' ? 'devices.cli.installedOk' : 'devices.cli.upgraded', { tool, version: ended.version ?? '' }).trim())
     return
@@ -215,6 +223,7 @@ async function revert(row: InstalledCliRow) {
             <span class="tp-ellipsis">
               {{ t('devices.cli.activeEndpoint', { target: endpointLabel(row.activeBaseUrl) || t('devices.cli.customActive') }) }}
               <template v-if="row.activeModel"> · {{ row.activeModel }}</template>
+              <template v-if="row.activeSmallModel"> · {{ t('devices.cli.smallIs', { model: row.activeSmallModel }) }}</template>
             </span>
           </div>
           <div class="path-row">
@@ -224,7 +233,7 @@ async function revert(row: InstalledCliRow) {
           <p v-if="row.desktop?.path && row.desktop.path !== row.path" class="tp-sub tp-ellipsis app" :title="row.desktop.path">
             {{ modeText(row.provider, 'desktop') }}<template v-if="row.desktop.version"> {{ row.desktop.version }}</template> · {{ row.desktop.path }}
           </p>
-          <PackageFailure v-if="failure(row.provider.id, 'upgrade')" :failed="failure(row.provider.id, 'upgrade')!" />
+          <PackageFailure v-if="notUpgraded(row)" :failed="notUpgraded(row)!" />
           <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
               v-if="authOf(row.provider.id).entries.length"
@@ -249,7 +258,7 @@ async function revert(row: InstalledCliRow) {
               size="s"
               icon="sliders"
               :disabled="!!busyKey"
-              @click="switching = { provider: row.provider, activeModel: row.activeModel }"
+              @click="switching = { provider: row.provider, activeModel: row.activeModel, activeSmallModel: row.activeSmallModel }"
             >
               {{ t('devices.cli.apiSwitch') }}
             </UiButton>
@@ -340,6 +349,7 @@ async function revert(row: InstalledCliRow) {
       :device="device"
       :provider="switching?.provider ?? null"
       :active-model="switching?.activeModel ?? null"
+      :active-small-model="switching?.activeSmallModel ?? null"
     />
     <ClientAuthSwitchSheet v-model:open="authOpen" :provider="authProvider" :device-id="device.id" />
   </DrawerSection>
