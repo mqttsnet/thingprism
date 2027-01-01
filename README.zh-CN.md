@@ -188,6 +188,7 @@ OpenAI 和 Claude 的账号留在各人自己的电脑上，不在容器里：
 
 | 命令 | 做什么 |
 |------|------|
+| `thingprism open` | 列出这台电脑上的窗口，选一个打开 |
 | `thingprism open <窗口>` | 在当前终端打开一个窗口，检查和页面上的按钮一样：代理不通就不开。按 Ctrl+] 离开，窗口继续运行 |
 | `thingprism attach <窗口>` | 接上一个已经开着的窗口 |
 | `thingprism update` | 换成最新版，开着的窗口不受影响 |

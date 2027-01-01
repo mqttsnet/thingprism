@@ -36,6 +36,13 @@ KEPT_IN = "where the runner keeps its things (default: ~/.thingprism)"
 
 
 def main(argv: list[str] | None = None) -> None:
+    from thingprism.runner import installed
+
+    if installed.without_page():
+        from thingprism.runner import command_line
+
+        if (done := command_line.helped(sys.argv[1:] if argv is None else argv)) is not None:
+            sys.exit(done)
     parser = argparse.ArgumentParser(prog="thingprism", description="ThingPrism server")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -80,7 +87,9 @@ def main(argv: list[str] | None = None) -> None:
         ("open", "open a window of this computer in this terminal, or show it when it is open"),
     ):
         window = commands.add_parser(name, help=help_text)
-        window.add_argument("window", help="its name, or a part of its number")
+        window.add_argument(
+            "window", nargs="?", help="its name, or a part of its number. Without it: those there are"
+        )
         window.add_argument("--folder", type=Path, help=KEPT_IN)
     connect = commands.add_parser(
         "connect", help="connect this computer to the server of a link, and work for it in the background"

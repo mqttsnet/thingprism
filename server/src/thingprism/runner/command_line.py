@@ -37,6 +37,27 @@ def run(args: argparse.Namespace, root: Path) -> int:
         return 130
 
 
+COMMANDS = ("open", "attach", "connect", "update", "uninstall")
+"""What somebody types. The rest is for the program itself, or for a server."""
+
+
+def helped(argv: list[str]) -> int | None:
+    """Where the whole program is for a computer without a screen, its help has what can be done there, in
+    the language of the terminal. ``None``: go on."""
+    asked = not argv or argv[0] in ("-h", "--help", "help")
+    if asked or (argv[0] in COMMANDS and {"-h", "--help"} & set(argv[1:])):
+        print(say("help", version=__version__))
+        return 0
+    if argv[0] not in (*COMMANDS, "runner", "--version", *OF_A_SERVER):
+        print(say("command_unknown", name=argv[0]), file=sys.stderr)
+        print(say("help", version=__version__), file=sys.stderr)
+        return 2
+    return None
+
+
+OF_A_SERVER = ("api", "all", "migrate", "users", "backup", "restore", "openapi", "relay", "screen")
+
+
 def _agreed(question: str) -> bool:
     return input(question).strip().lower() in ("y", "yes", "是")
 
@@ -121,6 +142,7 @@ def uninstall(root: Path, *, ask: bool, forget: bool) -> int:
     for connection in there:  # somebody may have thought about it for long
         connections.check_windows(connection)
     lingered = background.unit_file().is_file()
+    theirs = background.in_a_terminal(root)
     if not background.stop(root):  # without its program it would go on with nobody able to end it
         print(say("still_runs"), file=sys.stderr)
         return 1
@@ -129,6 +151,8 @@ def uninstall(root: Path, *, ask: bool, forget: bool) -> int:
     at_boot = f"{_program(root)} runner"
     installed.remove(root)
     print(say("uninstalled"))
+    if theirs:
+        print(say("ended_theirs"))
     if not lingered:
         print(say("boot_line_goes", command=at_boot))
     if (root / "s").is_dir() and any((root / "s").iterdir()):

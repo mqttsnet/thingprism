@@ -47,6 +47,13 @@ def program(root: Path) -> Path | None:
     )
 
 
+def without_page() -> bool:
+    """This is the program for a computer without a screen. It can do what the server does, but has no page,
+    so nobody uses it for that (``deploy/headless/Dockerfile``)."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    return bundle is not None and not (Path(bundle) / "web").is_dir()
+
+
 def _is_in(path: str, root: Path) -> bool:
     return Path(path).resolve().is_relative_to(app_folder(root).resolve())
 

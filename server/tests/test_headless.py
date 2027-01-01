@@ -111,6 +111,15 @@ def test_uninstalling_ends_what_the_line_at_boot_has_started(
     )
 
 
+def test_uninstalling_says_that_it_has_ended_the_one_in_another_terminal(
+    there: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(background, "in_a_terminal", lambda _root: True)
+    monkeypatch.setattr(background, "stop", lambda _root: True)
+    assert command_line.uninstall(there, ask=False, forget=False) == 0
+    assert "另一个终端里运行的 thingprism runner 也结束了" in capsys.readouterr().out
+
+
 def test_nothing_is_deleted_while_it_cannot_be_ended(
     at_boot: subprocess.Popen[bytes],
     there: Path,

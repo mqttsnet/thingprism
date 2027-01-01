@@ -77,7 +77,7 @@ WORDS: dict[str, tuple[str, str]] = {
         "Sign accounts in and make windows on the page. Open one here with thingprism open <window>.",
     ),
     "not_connected": (
-        "这台电脑还没有连接服务器。在服务器的「电脑 → 连接电脑」里选「没有屏幕的电脑」，复制那一行命令",
+        "这台电脑还没有连接服务器。在服务器的「电脑 → 连接电脑」里选「没有屏幕」，复制那一行命令",
         "This computer is not connected to a server. On the server, choose Computers → Connect → "
         "Without a screen, and copy the command",
     ),
@@ -126,6 +126,18 @@ WORDS: dict[str, tuple[str, str]] = {
     "screen_gone": (
         "这个窗口的画面已经关了",
         "The screen of this window is closed",
+    ),
+    "windows_here": (
+        "这台电脑上的窗口，要打开哪一个？",
+        "The windows of this computer. Which one shall be opened?",
+    ),
+    "is_open": (
+        "开着",
+        "open",
+    ),
+    "say_which": (
+        "写上要看哪一个：thingprism {command} <窗口>。开着的有：",
+        "Say which one: thingprism {command} <window>. These are open:",
     ),
     "window_unknown": (
         "找不到窗口「{name}」，这台电脑上有：",
@@ -194,6 +206,38 @@ WORDS: dict[str, tuple[str, str]] = {
     "uninstall_forgets": (
         "账号的登录也会删掉。",
         "The sign-ins of the accounts are deleted, too.",
+    ),
+    "ended_theirs": (
+        "你在另一个终端里运行的 thingprism runner 也结束了。",
+        "The thingprism runner in your other terminal was ended, too.",
+    ),
+    "command_unknown": (
+        "没有「{name}」这个命令。",
+        "There is no command “{name}”.",
+    ),
+    "help": (
+        "ThingPrism {version}\n"
+        "\n"
+        "  thingprism open             列出这台电脑上的窗口，选一个打开\n"
+        "  thingprism open <窗口>      在这个终端里打开它；按 Ctrl+] 离开，窗口继续运行\n"
+        "  thingprism attach <窗口>    看一个已经开着的窗口\n"
+        "  thingprism connect <链接>   再连接一台服务器；不写链接就让后台重新开始工作\n"
+        "  thingprism runner --list    看连接着哪些服务器\n"
+        "  thingprism update           更新到最新版\n"
+        "  thingprism uninstall        卸载；加上 --forget 就连账号的登录一起删掉\n"
+        "\n"
+        "账号和窗口在服务器的页面上管理。",
+        "ThingPrism {version}\n"
+        "\n"
+        "  thingprism open             list the windows of this computer and open one\n"
+        "  thingprism open <window>    open it in this terminal; Ctrl+] leaves, and the window goes on\n"
+        "  thingprism attach <window>  look at one that is open\n"
+        "  thingprism connect <link>   connect to one more server; without a link it goes back to work\n"
+        "  thingprism runner --list    the servers it is connected to\n"
+        "  thingprism update           update to the newest version\n"
+        "  thingprism uninstall        remove it; with --forget the sign-ins of the accounts go as well\n"
+        "\n"
+        "Accounts and windows are looked after on the page of the server.",
     ),
     "uninstalled": (
         "已经卸载。",
