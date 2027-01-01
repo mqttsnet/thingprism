@@ -267,6 +267,8 @@ def _only_looks(kind: str, payload: dict[str, Any]) -> bool:
     if kind == Kind.TOOLKIT_SCAN:
         # One starts an MCP server, to see whether it answers; the other reads what somebody has saved.
         return "check" not in payload and "cc_switch" not in payload
+    if kind == Kind.QUOTA:
+        return "reset" not in payload  # that uses something up, which somebody has to have said
     if kind == Kind.PAGE_ACT:
         return payload.get("action") == "close"
     if kind == Kind.CONVERSATION_AWAY:
@@ -751,7 +753,12 @@ def next_commands(session: Session, device_id: uuid.UUID, ask: Ask) -> Work:
     known = set(ask.working)
     rows = session.scalars(
         select(DeviceCommand)
-        .where(DeviceCommand.device_id == device_id, DeviceCommand.state.in_(("queued", "sent")))
+        .where(
+            DeviceCommand.device_id == device_id,
+            DeviceCommand.state.in_(("queued", "sent")),
+            # Nobody waits for it any more: what was asked for then is not begun when the computer is back.
+            or_(DeviceCommand.expires_at > utcnow(), DeviceCommand.id.in_(known)),
+        )
         .order_by(DeviceCommand.id)
         .limit(BATCH + len(known))
     ).all()
@@ -828,6 +835,12 @@ def last_states(session: Session, refs: Collection[str], kinds: Collection[str])
         .order_by(DeviceCommand.id)
     )
     return {ref: state for ref, state in session.execute(found) if ref is not None}
+
+
+def was_handed_over(session: Session, ref: str) -> bool:
+    """Whether the computer has been given the last command about this, so that it may have begun."""
+    last = select(DeviceCommand.sent_at).where(DeviceCommand.ref == ref).order_by(DeviceCommand.id.desc())
+    return session.scalar(last.limit(1)) is not None
 
 
 def still_to_do(session: Session, device_id: uuid.UUID, kind: Kind, refs: Collection[str]) -> bool:

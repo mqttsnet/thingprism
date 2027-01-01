@@ -51,6 +51,24 @@
     "params": [],
     "text": "把登录放回原处"
   },
+  "account.reset_asked": {
+    "params": [
+      "tool"
+    ],
+    "text": "请 {tool} 恢复额度"
+  },
+  "account.reset_over": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的额度重置有结果了"
+  },
+  "account.reset_used": {
+    "params": [
+      "name"
+    ],
+    "text": "用一次「{name}」的额度重置"
+  },
   "account.resting": {
     "params": [
       "name"
@@ -1770,6 +1788,10 @@
     "params": [],
     "text": "用这个窗口的账号重新登录"
   },
+  "hint/wrong_workspace": {
+    "params": [],
+    "text": "重新登录，登录时选原来的工作区"
+  },
   "identity_not_found": {
     "params": [],
     "text": "没有绑定这个登录方式"
@@ -2178,6 +2200,12 @@
   "line_quota_back": {
     "params": [],
     "text": "额度恢复了，现在就能接着用"
+  },
+  "line_reset_lapses": {
+    "params": [
+      "at"
+    ],
+    "text": "送的那次额度重置{at}过期，要用就趁早"
   },
   "line_role": {
     "params": [
@@ -2858,6 +2886,18 @@
     ],
     "text": "「{name}」只剩 {left}%"
   },
+  "note_reset_lapses": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」有一次额度重置快过期了"
+  },
+  "note_reset_last_day": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」的额度重置一天内过期"
+  },
   "note_role_admin": {
     "params": [],
     "text": "角色：管理员"
@@ -2972,6 +3012,10 @@
   "other_pinned": {
     "params": [],
     "text": "已固定用别的账号"
+  },
+  "other_workspace": {
+    "params": [],
+    "text": "这个邮箱现在登录的是另一个工作区，额度是分开的。重新登录时选原来的那个"
   },
   "others_not_closed": {
     "params": [
@@ -3143,6 +3187,12 @@
   "pool_event_not_revertible": {
     "params": [],
     "text": "这次换号不能再换回去"
+  },
+  "pool_maybe_same_account": {
+    "params": [
+      "name"
+    ],
+    "text": "它和「{name}」是同一个邮箱，还不知道是不是同一份额度。先刷新两边的额度，再放到一起"
   },
   "pool_member_twice": {
     "params": [],
@@ -3386,6 +3436,64 @@
     "params": [],
     "text": "这个系统分不清是谁在用代理，为了不让其他程序借用，没有打开"
   },
+  "reset_computer_old": {
+    "params": [],
+    "text": "那台电脑上的 ThingPrism 还不会用重置，没有用掉。先更新它，或者去官网用"
+  },
+  "reset_done": {
+    "params": [],
+    "text": "额度已经恢复"
+  },
+  "reset_done_before": {
+    "params": [],
+    "text": "额度已经恢复。前面那一下就成功了，没有多用"
+  },
+  "reset_none": {
+    "params": [],
+    "text": "没有可用的重置"
+  },
+  "reset_none_left": {
+    "params": [],
+    "text": "官方说已经没有可用的重置了"
+  },
+  "reset_not_offered": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的重置只能在官网用"
+  },
+  "reset_not_sure_who": {
+    "params": [],
+    "text": "核对不了现在登录的是不是这个账号，没有用掉。刷新一次额度再试"
+  },
+  "reset_not_yours": {
+    "params": [],
+    "text": "只有账号的主人能用它的重置"
+  },
+  "reset_nothing": {
+    "params": [],
+    "text": "现在没有可以恢复的额度，没有用掉"
+  },
+  "reset_seat": {
+    "params": [],
+    "text": "这是团队给的席位，重置要问管理员"
+  },
+  "reset_tool_too_old": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 还不能直接用重置，没有用掉。先更新它，或者去官网用"
+  },
+  "reset_unsure": {
+    "params": [],
+    "text": "没有等到回答，不知道这次重置用掉了没有。可以再试一次，不会多用一次"
+  },
+  "reset_workspace_untold": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 说不出现在是哪个工作区，怕用错，没有用掉。先更新它，或者去官网用"
+  },
   "resets_first": {
     "params": [],
     "text": "本周额度最先重置"
@@ -3585,6 +3693,12 @@
     "params": [],
     "text": "请在打开的窗口里登录这个账号"
   },
+  "sign_in_maybe_added": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是同一个邮箱，还没读到它是哪个工作区。先刷新它的额度（登录失效就重新登录），再加这一个"
+  },
   "sign_in_method_unsupported": {
     "params": [],
     "text": "这一家不支持这种登录方式"
@@ -3631,6 +3745,10 @@
     "params": [],
     "text": "这个账号是另一家的，不能加这种登录"
   },
+  "sign_in_other_workspace": {
+    "params": [],
+    "text": "这次登录的是同一个邮箱的另一个工作区，已经换成它"
+  },
   "sign_in_queued": {
     "params": [],
     "text": "另一个登录正在进行，等它结束就轮到你"
@@ -3650,6 +3768,13 @@
   "sign_in_window_closed": {
     "params": [],
     "text": "登录窗口关掉了，还没有登录完"
+  },
+  "sign_in_workspace_untold": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "已经有同一个邮箱的「{name}」，这个版本的 {tool} 说不出现在是哪个工作区。要加另一个工作区，先更新 {tool}"
   },
   "sign_up_waiting": {
     "params": [
@@ -3802,6 +3927,10 @@
   "step/unseal": {
     "params": [],
     "text": "解密"
+  },
+  "step/use": {
+    "params": [],
+    "text": "用一次重置"
   },
   "step/wait": {
     "params": [],
@@ -4870,5 +4999,11 @@
   "wrong_password": {
     "params": [],
     "text": "当前密码不正确"
+  },
+  "wrong_workspace": {
+    "params": [
+      "found"
+    ],
+    "text": "{found} 现在登录的是另一个工作区，不是这个账号原来的那个，额度是分开的"
   }
 }

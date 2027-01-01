@@ -28,6 +28,7 @@ from .reasons import reason
 from .schemas import Switching
 
 SIGNED_OUT = ("sign_in_missing", "sign_in_needed")
+FAILED = ("window_failed", "wrong_account", "wrong_workspace")
 
 
 def _find(session: Session, ref: str | None) -> tuple[InstanceRun | None, Instance | None]:
@@ -273,7 +274,7 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     told = now.reason.model_dump() if now.reason else None
     if now.state == "ended":
         _end(run, now.reason, now.ended_at, now.exit_code)
-        failed = now.reason is not None and now.reason.code in ("window_failed", "wrong_account")
+        failed = now.reason is not None and now.reason.code in FAILED
         row.state, row.verified = "failed" if failed else "stopped", False
         row.state_reason = told if failed else None
         if row.trace_id:

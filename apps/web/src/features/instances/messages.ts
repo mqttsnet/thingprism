@@ -17,6 +17,8 @@ export default defineMessages({
       emptyTitle: '还没有窗口',
       newName: '新窗口',
       mode: { desktop: '桌面版', cli: '命令行', web: '网页版' },
+      app: '{app} 桌面版',
+      appOf: '{app} 桌面版（{tool}）',
       column: { window: '窗口', binding: '账号', folder: '文件夹', device: '电脑', state: '状态', conversation: '对话', account: '账号', time: '时间' },
       originalShort: '原来的',
       unbound: '还没选账号',
@@ -158,6 +160,8 @@ export default defineMessages({
       emptyTitle: 'No windows yet',
       newName: 'New window',
       mode: { desktop: 'Desktop app', cli: 'Command line', web: 'Website' },
+      app: '{app} desktop app',
+      appOf: '{app} desktop app ({tool})',
       column: {
         window: 'Window',
         binding: 'Account',

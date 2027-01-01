@@ -49,6 +49,8 @@ class Kind(enum.StrEnum):
     FOCUS = "focus"
     VERIFY = "verify"
     QUOTA = "quota"
+    """With ``reset``, the number of an attempt: use a reset first. A computer from before 0.2.0 passes over
+    it and only reads, which its answer shows."""
     USAGE_READ = "usage_read"
     CONVERSATIONS = "conversations"
     ACTION = "action"
@@ -98,6 +100,8 @@ class AccountSpec(BaseModel):
     provider: str
     email: str | None = None
     """Who is expected to be signed in, as far as the server knows."""
+    identity: str | None = None
+    """The key of that person and their workspace at the vendor (``providers/common/who.py``)."""
     existing: bool = False
     """The sign-in that was already on the computer, used in the tool's original directory."""
     share: list[ShareGroup] = Field(default_factory=lambda: ["history", "skills", "mcp", "settings"])

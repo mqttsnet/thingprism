@@ -44,6 +44,18 @@ class FakeTools:
     def path(self, name: str) -> Path:
         return self.bin / (f"{name}.cmd" if sys.platform == "win32" else name)
 
+    @property
+    def asked(self) -> list[str]:
+        """What Codex was asked over its input, by the names of the requests."""
+        file = self.bin / "codex-asked"
+        return file.read_text().split() if file.exists() else []
+
+    @property
+    def resets_used(self) -> list[str]:
+        """The attempts OpenAI would have taken a reset for."""
+        file = self.bin / "resets-used"
+        return file.read_text().split() if file.exists() else []
+
     def set(self, **settings: Any) -> None:
         """Change how they behave; running ones notice too."""
         self._settings |= settings

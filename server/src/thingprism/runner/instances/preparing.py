@@ -25,6 +25,7 @@ from thingprism.integrations.providers.base import (
     ToolCall,
     ToolFailed,
 )
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.common.links import Links, Note
 from thingprism.integrations.providers.registry import Registry
 
@@ -200,20 +201,28 @@ def _options(provider: Provider, account: AccountSpec) -> BaseModel | None:
         return provider.options_model()  # settings of another version: the defaults
 
 
-def check_identity(profiles: Profiles, homes: Homes, found: Identity | None, wanted: str | None) -> None:
+def check_identity(profiles: Profiles, homes: Homes, found: Identity | None, account: AccountSpec) -> None:
     """The one signed in must be the one who signed in here first. Raises ``ToolFailed``.
 
     Compared on this computer: the fingerprint noted at sign-in, which never leaves it."""
     if found is None:
         raise ToolFailed(reason("sign_in_missing"))
+    wanted = account.email
     if homes.account is None:
         # The tool's own directory: anyone may have signed in there since, outside ThingPrism.
         if wanted and found.email and found.email.lower() != wanted.lower():
             raise ToolFailed(reason("wrong_account", found=found.email, wanted=wanted))
+        if who.elsewhere(found.key, account.identity):
+            raise ToolFailed(reason("wrong_workspace", found=found.email or "?"))
         return
     known = profiles.known_identity(homes.account)
     if known is None:
         profiles.remember_identity(homes.account, found)
+    elif who.elsewhere(known.key, found.key):
+        raise ToolFailed(reason("wrong_workspace", found=found.email or known.email or "?"))
+    elif who.same(known.key, found.key):
+        if who.fuller(found.key, known.key) != known.key:  # noted before Codex told the workspace
+            profiles.remember_identity(homes.account, found)
     elif known.key != found.key:
         names = (found.email or "?", known.email or wanted or "?")
         raise ToolFailed(reason("wrong_account", found=names[0], wanted=names[1]))

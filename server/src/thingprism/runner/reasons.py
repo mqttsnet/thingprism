@@ -68,6 +68,10 @@ register_reasons(
         "relay_ended": "这个窗口的代理中断了，请重开窗口",
         "sign_in_missing": "这个账号还没有登录",
         "wrong_account": "现在登录的是 {found}，不是这个窗口该用的 {wanted}",
+        "wrong_workspace": "{found} 现在登录的是另一个工作区，不是这个账号原来的那个，额度是分开的",
+        "reset_not_sure_who": "核对不了现在登录的是不是这个账号，没有用掉。刷新一次额度再试",
+        "reset_workspace_untold": "这个版本的 {tool} 说不出现在是哪个工作区，怕用错，没有用掉。"
+        "先更新它，或者去官网用",
         "sign_in_moving": "这个账号的登录正在搬到另一台电脑",
         "move_not_offered": "{tool} 的登录搬不了，请到那边登录一次",
         "move_original": "它用的是 {tool} 自己文件夹里的登录，搬不了，请到那边登录一次",
@@ -122,6 +126,7 @@ register_hints(
         "move_not_accepted": ("在这台电脑上登录这个账号", "relogin"),
         "move_unreadable": ("在这台电脑上登录这个账号", "relogin"),
         "wrong_account": ("用这个窗口的账号重新登录", "relogin"),
+        "wrong_workspace": ("重新登录，登录时选原来的工作区", "relogin"),
         "others_not_closed": ("退出其他窗口之后再试一次；登录好以后就能同时打开几个", None),
         "sign_in_going_on": ("先在那个窗口里登录", None),
         "tool_store_only": ("改用命令行，或者安装官网下载的版本", "edit_window"),

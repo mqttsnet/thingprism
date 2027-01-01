@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from common import SECRET, CallbackServer, load, read_json, record, settings, stay, write_json
+from common import FOLDER, SECRET, CallbackServer, load, read_json, record, settings, stay, write_json
 
 VERSION = "codex-cli 0.98.0"
 
@@ -27,7 +28,9 @@ def home() -> Path:
 
 
 def sign_in(email: str) -> None:
-    write_json(home() / "auth.json", {"tokens": {"access_token": SECRET}, "email": email})
+    """``workspace``: what was chosen on the page, as ``{"id", "name", "kind"}``."""
+    kept = {"tokens": {"access_token": SECRET}, "email": email, "workspace": settings().get("workspace")}
+    write_json(home() / "auth.json", kept)
 
 
 def link(port: int, state: str) -> str:
@@ -105,6 +108,8 @@ def app_server() -> None:
         message = json.loads(line)
         if "id" not in message:
             continue
+        with (FOLDER / "codex-asked").open("a") as out:
+            out.write(message["method"] + "\n")
         try:
             send(
                 {
@@ -119,6 +124,8 @@ def app_server() -> None:
 def answer(folder: Path, method: str, params: dict[str, Any]) -> dict[str, Any]:
     how = settings()
     if method == "initialize":
+        global experimental
+        experimental = bool((params.get("capabilities") or {}).get("experimentalApi"))
         return {"userAgent": "fake", "codexHome": str(folder)}
     if how.get("silent"):
         time.sleep(600)
@@ -130,6 +137,8 @@ def answer(folder: Path, method: str, params: dict[str, Any]) -> dict[str, Any]:
             return {"account": {"type": "apiKey"}, "requiresOpenaiAuth": True}
         account = {"type": "chatgpt", "email": auth["email"], "planType": how.get("plan", "plus")}
         return {"account": account, "userId": "user-1", "requiresOpenaiAuth": True}
+    if method == "accountSession/list":
+        return workspaces(read_json(folder / "auth.json"), params, how)
     if method == "account/login/start":
         return start_login(params, how)
     if method == "account/login/cancel":
@@ -138,17 +147,75 @@ def answer(folder: Path, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if not (folder / "auth.json").exists():
             raise LookupError(-32600, "codex account authentication required to read rate limits")
         return how.get("limits") or {
+            "rateLimitResetCredits": how.get("resets"),
             "rateLimits": {
                 "limitId": "codex",
-                "primary": {"usedPercent": 22, "windowDurationMins": 300, "resetsAt": 1900000000},
+                "primary": {
+                    "usedPercent": how.get("used", 22),
+                    "windowDurationMins": 300,
+                    "resetsAt": 1900000000,
+                },
                 "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1900400000},
                 "credits": {"hasCredits": True, "unlimited": False, "balance": "12.50"},
                 "planType": how.get("plan", "plus"),
-            }
+            },
         }
+    if method == "account/rateLimitResetCredit/consume":
+        return consume(params, how)
     if method == "thread/list":
         return {"data": threads(folder)[: params.get("limit") or 25]}
     raise LookupError(-32601, f"Method not found: {method}")
+
+
+def consume(params: dict[str, Any], how: dict[str, Any]) -> dict[str, Any]:
+    """Since 0.145. ``consume``: what OpenAI says, or how it goes wrong. What it has done is written down by
+    the number of the attempt, and an attempt is done once."""
+    wanted = how.get("consume", "reset")
+    if wanted == "unknown_method":
+        raise LookupError(-32600, "Invalid request: unknown variant `account/rateLimitResetCredit/consume`")
+    if wanted == "signed_out":
+        raise LookupError(-32600, "codex account authentication required for rate limit reset credits")
+    if "creditId" in params:
+        raise LookupError(-32603, "this stand-in wants OpenAI to choose")
+    used = FOLDER / "resets-used"
+    before = used.read_text().split() if used.exists() else []
+    if params["idempotencyKey"] in before:
+        return {"outcome": "alreadyRedeemed"}
+    if wanted in ("nothingToReset", "noCredit", "somethingNew"):
+        return {"outcome": wanted}
+    used.write_text("\n".join([*before, params["idempotencyKey"]]))
+    if wanted == "lost":  # it was done, and the answer never arrived
+        raise LookupError(-32603, "rate limit reset consume timed out")
+    return {"outcome": "reset"}
+
+
+experimental = False
+
+
+def workspaces(auth: dict[str, Any], params: dict[str, Any], how: dict[str, Any]) -> dict[str, Any]:
+    """Since 0.168. Only with ``refreshWorkspaceMetadata`` is OpenAI asked what a workspace is called."""
+    chosen = auth.get("workspace")
+    if not chosen or how.get("no_workspaces"):
+        raise LookupError(-32600, "Invalid request: unknown variant `accountSession/list`")
+    if not experimental:
+        raise LookupError(-32600, "accountSession/list requires experimentalApi capability")
+    fresh = params.get("refreshWorkspaceMetadata")
+    if fresh and how.get("no_names"):
+        raise LookupError(-32603, "failed to fetch workspaces")
+    about = (
+        {"name": chosen.get("name"), "kind": chosen.get("kind")} if fresh else {"name": None, "kind": None}
+    )
+    session = {
+        "sessionId": "s1",
+        "email": auth["email"],
+        "isActive": True,
+        "selectedWorkspaceAccountId": chosen["id"],
+        "workspaces": [
+            {"accountId": "another", "name": "Another", "kind": "workspace"},
+            {"accountId": chosen["id"], **about},
+        ],
+    }
+    return {"activeSessionId": "s1", "sessions": [session]}
 
 
 def start_login(params: dict[str, Any], how: dict[str, Any]) -> dict[str, Any]:
@@ -254,10 +321,22 @@ def conversation(folder: Path, resumed: str | None) -> Path:
     return path
 
 
+def by_itself(args: list[str]) -> list[str]:
+    """``--no-daemon``, which came with 0.156. Like every switch it is refused the second time."""
+    times = args.count("--no-daemon")
+    number = [int(part) for part in re.findall(r"\d+", settings().get("version", VERSION))]
+    known = number[:2] >= [0, 156]
+    if times > 1 or (times and not known):
+        print("error: unexpected argument '--no-daemon' found", file=sys.stderr)
+        sys.exit(2)
+    return [word for word in args if word != "--no-daemon"]
+
+
 def main() -> None:
     args = sys.argv[1:]
     while args[:1] == ["-c"]:
         args = args[2:]
+    args = by_itself(args)
     if args[:1] == ["--version"]:
         print(settings().get("version", VERSION))
         return

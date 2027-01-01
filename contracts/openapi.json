@@ -643,6 +643,16 @@
               }
             ]
           },
+          "reset_use": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetUseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "resting_models": {
             "items": {
               "$ref": "#/components/schemas/RestingModel"
@@ -690,6 +700,17 @@
           "vendor_id": {
             "title": "Vendor Id",
             "type": "string"
+          },
+          "vendor_workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Workspace"
           }
         },
         "required": [
@@ -10106,6 +10127,11 @@
             "title": "Cli Upgrade",
             "type": "object"
           },
+          "desktop_name": {
+            "default": "",
+            "title": "Desktop Name",
+            "type": "string"
+          },
           "gateway_protocols": {
             "items": {
               "type": "string"
@@ -11363,6 +11389,16 @@
             ],
             "title": "Observed At"
           },
+          "resets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -11795,6 +11831,70 @@
           "at"
         ],
         "title": "ReroutedEvent",
+        "type": "object"
+      },
+      "ResetUseOut": {
+        "description": "The latest time somebody used a reset of the account's quota.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "running",
+              "unsure",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "message",
+          "asked_at"
+        ],
+        "title": "ResetUseOut",
+        "type": "object"
+      },
+      "ResetsOut": {
+        "description": "What the vendor has given to fill up the quota at once. Only a person uses one, and cannot undo it.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "count",
+          "until"
+        ],
+        "title": "ResetsOut",
         "type": "object"
       },
       "RestingModel": {
@@ -33449,6 +33549,140 @@
           }
         },
         "summary": "Refresh Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/use-reset": {
+      "post": {
+        "description": "Fill up the quota at once with one of the resets the vendor has given. It cannot be undone, so ask\nfirst. Only the owner of the account may. The computer answers in its own time: see ``reset_use``.",
+        "operationId": "useQuotaReset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Use Quota Reset",
         "tags": [
           "accounts"
         ]

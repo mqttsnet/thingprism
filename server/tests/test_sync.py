@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from thingprism.integrations.sync.book import Book
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.models import Account
 from thingprism.modules.audit.models import AuditEvent
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import SeatPlan, Share
@@ -244,6 +245,44 @@ def test_added_on_both_before_they_hear_of_it(pair: Pair) -> None:
     assert list(a.shown()["accounts"]) == ["B 的"] and list(a.shown()["proxies"]) == ["B 的代理"]
     assert {a.named("B 的").status, b.named("B 的").status} == {"ok"}
     assert box.records[a.record("B 的")].get("other:note")["v"] == "von A"
+
+
+ME = "me@example.com"
+
+
+def test_two_workspaces_of_one_address_stay_two(pair: Pair) -> None:
+    a, b = pair
+    a.add("个人", identity_key="p1.w1", email=ME)
+    b.add("我的", identity_key="p1.w1", email=ME)
+    b.add("公司", identity_key="p1.w2", email=ME, vendor_workspace="某某公司")
+    together(a, b, begin(a, b))
+    assert a.shown() == b.shown() and a.names() == {"个人", "公司"}
+    with a.session() as session:
+        assert session.get_one(Account, a.named("公司").id).vendor_workspace == "某某公司"
+
+
+def test_a_login_that_lacks_its_workspace_is_completed_or_left_alone(pair: Pair) -> None:
+    a, b = pair
+    a.add("旧", identity_key="p1", email=ME)
+    b.add("新", identity_key="p1.w1", email=ME)
+    box = together(a, b, begin(a, b))
+    assert a.names() == b.names() == {"旧"}
+    assert [login.get("identity") for _, login in box.living("login")] == ["p1.w1"]
+
+
+def test_a_login_that_could_be_either_is_neither(pair: Pair) -> None:
+    a, b = pair
+    a.add("不知道", identity_key="p1", email=ME)
+    b.add("个人", identity_key="p1.w1", email=ME)
+    b.add("公司", identity_key="p1.w2", email=ME)
+    box = together(a, b, begin(a, b))
+    assert a.names() == b.names() == {"不知道", "个人", "公司"}
+    with a.session() as session:  # the tool is updated and tells it: now there are two of the company's
+        session.get_one(Account, a.named("不知道").id).identity_key = "p1.w2"
+    together(a, b, a.look(b.look(a.look(box))))
+    assert a.shown() == b.shown() and a.names() == {"不知道", "个人", "公司"}, (
+        "nobody's sign-in is folded away"
+    )
 
 
 def test_two_with_the_same_key_on_purpose(pair: Pair) -> None:

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { UsageRow } from '@/features/usage/api'
 
 import type { Pool } from './api'
-import { memberLoadShares } from './members'
+import { memberLoadShares, resettable } from './members'
 
 const row = (id: string, total: number, requests: number): UsageRow => ({
   id,
@@ -35,5 +35,19 @@ describe('memberLoadShares', () => {
       ['Secondary', 25],
     ])
     expect(out.shares).toHaveLength(2)
+  })
+})
+
+describe('accounts that can be filled up at once', () => {
+  const account = (id: string, count: number | null) =>
+    ({ id, name: id, logins: [{ account_id: id, quota: { windows: [], resets: count === null ? null : { count, until: null } } }] }) as never
+  const accounts = new Map([['a', account('a', 2)], ['b', account('b', null)], ['c', account('c', 1)]])
+  const pool = (next: string | null, paused = false) =>
+    ({ next_account_id: next, members: ['a', 'b', 'c'].map((id) => ({ account_id: id, paused: paused && id === 'c' })) }) as never
+
+  it('are named only when the pool has nobody left', () => {
+    expect(resettable(pool('b'), accounts)).toEqual([])
+    expect(resettable(pool(null), accounts)).toEqual([{ id: 'a', name: 'a', count: 2 }, { id: 'c', name: 'c', count: 1 }])
+    expect(resettable(pool(null, true), accounts)).toEqual([{ id: 'a', name: 'a', count: 2 }])
   })
 })

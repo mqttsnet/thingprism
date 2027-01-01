@@ -26,6 +26,7 @@ import {
 import { meterColor, tableWindows, type StateContext } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
 import { isAdded } from '../../vendors'
+import ResetLine from './ResetLine.vue'
 
 /** What is left, in large numbers: the first thing people open an account for. */
 const props = defineProps<{ account: Account; context: StateContext; editable?: boolean }>()
@@ -94,6 +95,7 @@ const cooling = computed(
       <span>{{ t('accounts.drawer.restingModel', { model: model.model, when: untilText(model.until, context.now) }) }}</span>
       <UiButton v-if="editable" kind="link" @click="actions.wakeOne(account, model.model)">{{ t('accounts.action.wake') }}</UiButton>
     </p>
+    <ResetLine :account="account" :now="context.now" :editable="editable" />
     <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
       <span v-if="extra">{{ extra }}</span>
       <span v-if="account.quota?.error" :class="{ 'tp-warn': !isQuotaHint(account.quota.error) }">{{ reasonText(account.quota.error) }}</span>
