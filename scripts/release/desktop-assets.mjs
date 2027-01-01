@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// The installers a release ships, desktop and mobile: which Tauri bundles each desktop target builds,
+// What a release ships: the installers of the desktop and mobile apps, and the program for computers without
+// a screen with the script that fetches it (connect-script.mjs). Which Tauri bundles each desktop target builds,
 // which files every target stages for the release, and the download table of the release notes. Each
 // desktop target also ships the package the in-app updater installs, with its signature (see
 // updater-manifest.mjs).
@@ -18,6 +19,8 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } 
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { build as connectScript } from './connect-script.mjs'
+
 const PRODUCT = 'ThingPrism'
 
 // Tauri bundle type -> its folder under target/release/bundle and a description for the notes.
@@ -30,6 +33,7 @@ const KINDS = {
   appimage: { folder: 'appimage', label: 'AppImage' },
   ipa: { folder: '.', label: 'Unsigned IPA (sign it yourself)' },
   apk: { folder: '.', label: 'APK' },
+  program: { folder: '.', label: 'Fetched by connect.sh' },
 }
 
 // Every target a release ships, in the order of the release notes. The pattern pins the
@@ -69,6 +73,9 @@ export const TARGETS = {
     assets: { deb: /_arm64\.deb$/, rpm: /\.aarch64\.rpm$/, appimage: /_aarch64\.AppImage$/ },
     updater: { platform: 'linux-aarch64', packages: { appimage: 'appimage' } },
   },
+  // Built by the headless job of the Desktop workflow from deploy/headless/Dockerfile.
+  'headless-x64': { label: 'Linux without a screen (x64)', assets: { program: /_linux-x64\.tar\.gz$/ } },
+  'headless-arm64': { label: 'Linux without a screen (arm64)', assets: { program: /_linux-arm64\.tar\.gz$/ } },
   ios: { label: 'iOS', assets: { ipa: /-ios-unsigned\.ipa$/ } },
   android: { label: 'Android', assets: { apk: /-android\.apk$/ } },
 }
@@ -76,6 +83,8 @@ export const TARGETS = {
 // Where Tauri writes the macOS app archive the updater installs (createUpdaterArtifacts).
 const ARCHIVE = { folder: 'macos', file: `${PRODUCT}.app.tar.gz` }
 export const SIGNATURE = '.sig'
+// Made once everything else is there: it knows the checksums of both programs.
+export const CONNECT = 'connect.sh'
 
 // WiX accepts only a numeric prerelease (X.Y.Z-N, N <= 65535), so 1.0.0-rc.1 ships no MSI.
 export function msiSupported(version) {
@@ -191,6 +200,12 @@ export function check(dir, version) {
     expected.add(update.file)
     expected.add(update.file + SIGNATURE)
   }
+  if (present.includes(CONNECT)) {
+    if (readFileSync(join(dir, CONNECT), 'utf8') !== connectScript(dir, version)) {
+      throw new Error(`${CONNECT} is not the one for these files`)
+    }
+    expected.add(CONNECT)
+  }
   const extra = present.filter((file) => !expected.has(file))
   if (extra.length) throw new Error(`unexpected files in ${dir}: ${extra.join(', ')}`)
   return assets
@@ -228,6 +243,10 @@ export function notes(dir, url, version) {
     const link = `[${file}](${base}/${encodeURIComponent(file)})`
     return `| ${TARGETS[name].label} | ${KINDS[kind].label} | ${link} | ${size(statSync(join(dir, file)).size)} |`
   })
+  if (files(dir).includes(CONNECT)) {
+    const size_ = size(statSync(join(dir, CONNECT)).size)
+    rows.push(`| Linux without a screen | The server shows the line to run | [${CONNECT}](${base}/${CONNECT}) | ${size_} |`)
+  }
   return ['| Platform | Package | File | Size |', '| --- | --- | --- | --- |', ...rows].join('\n')
 }
 

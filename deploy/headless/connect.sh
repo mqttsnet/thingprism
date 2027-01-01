@@ -1,0 +1,156 @@
+#!/bin/sh
+# ThingPrism @VERSION@ for a Linux computer without a screen: fetch the program, check it, put it into the
+# user's own folder, and connect this computer to the server of a link.
+#
+#   curl -fsSL https://github.com/mqttsnet/thingprism/releases/download/v@VERSION@/connect.sh | sh -s -- '<link>'
+#
+#   --yes      connect without a question
+#   --update   only put this version in the place of the one that is there (thingprism update does this)
+#
+# It needs no root, and writes only to ~/.thingprism and ~/.local/bin. thingprism uninstall removes both.
+#
+# THINGPRISM_MIRROR: where to fetch the program from instead of GitHub, as in https://mirror.example/v@VERSION@.
+# What comes from there is checked against the checksums below. They are only as good as this script: take it
+# from the address above, and from nowhere else.
+set -eu
+
+VERSION='@VERSION@'
+SHA256_X64='@SHA256_X64@'
+SHA256_ARM64='@SHA256_ARM64@'
+OFFICIAL="https://github.com/mqttsnet/thingprism/releases/download/v$VERSION"
+
+# In the language of the terminal; Chinese where it says none.
+say() {
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    zh* | '' | C | C.* | POSIX) printf '%s\n' "$1" >&2 ;;
+    *) printf '%s\n' "$2" >&2 ;;
+  esac
+}
+
+fail() {
+  say "$1" "$2"
+  exit 1
+}
+
+has() { command -v "$1" > /dev/null 2>&1; }
+
+architecture() {
+  [ "$(uname -s)" = Linux ] ||
+    fail '这一行命令只给 Linux 用。在 Mac 和 Windows 上请安装桌面版。' \
+      'This command is for Linux. On a Mac or on Windows, install the desktop app.'
+  case "$(uname -m)" in
+    x86_64 | amd64) ARCH=x64 SHA256="$SHA256_X64" ;;
+    aarch64 | arm64) ARCH=arm64 SHA256="$SHA256_ARM64" ;;
+    *) fail "还不支持这种处理器：$(uname -m)" "This kind of processor is not supported yet: $(uname -m)" ;;
+  esac
+}
+
+# The program needs glibc 2.28: Debian 10, Ubuntu 20.04, RHEL 8 and later. Alpine has another C library.
+c_library() {
+  found="$( (getconf GNU_LIBC_VERSION || ldd --version) 2> /dev/null | head -n 1 | sed 's/.* //')"
+  major="${found%%.*}"
+  minor="${found#*.}"
+  minor="${minor%%.*}"
+  case "$major$minor" in
+    '' | *[!0-9]*)
+      fail '这个系统没有 glibc（例如 Alpine），还不支持。' \
+        'This system has no glibc (Alpine, for example), which is not supported yet.'
+      ;;
+  esac
+  if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 28 ]; }; then
+    fail "这个系统太旧：需要 glibc 2.28 或更新，这里是 $found。" \
+      "This system is too old: glibc 2.28 or later is needed, and here it is $found."
+  fi
+}
+
+fetch() {
+  if has curl; then
+    curl -fL --retry 3 --connect-timeout 20 --proto '=https' --progress-bar -o "$2" "$1"
+  elif has wget; then
+    wget -q --tries=3 --timeout=60 -O "$2" "$1"
+  else
+    fail '需要 curl 或 wget。' 'This needs curl or wget.'
+  fi
+}
+
+sum_of() {
+  if has sha256sum; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  elif has openssl; then
+    openssl dgst -sha256 "$1" | sed 's/.* //'
+  else
+    fail '需要 sha256sum 或 openssl，用来核对下载的文件。' \
+      'This needs sha256sum or openssl, to check what it fetches.'
+  fi
+}
+
+# Every removal names a folder of ours, and stops when a name is empty.
+install_program() {
+  apps="${HOME:?}/.thingprism/app"
+  there="$apps/${VERSION:?}"
+  if [ "$("$there/thingprism/thingprism" --version 2> /dev/null || true)" != "$VERSION" ]; then
+    mkdir -p "$apps"
+    chmod 700 "$HOME/.thingprism"
+    new="$apps/.new-$$"
+    trap 'rm -rf "${apps:?}/.new-$$"' EXIT
+    trap 'exit 130' INT TERM HUP
+    mkdir "$new"
+    file="ThingPrism_${VERSION}_linux-$ARCH.tar.gz"
+    say "正在下载 ThingPrism $VERSION（约 50 MB）…" "Fetching ThingPrism $VERSION (about 50 MB) …"
+    fetch "${THINGPRISM_MIRROR:-$OFFICIAL}/$file" "$new/program.tar.gz" ||
+      fail '下载没有成功，请看看这台电脑能不能打开 github.com。' \
+        'It could not be fetched. Check that this computer can open github.com.'
+    [ "$(sum_of "$new/program.tar.gz")" = "$SHA256" ] ||
+      fail '下载的文件和发布时的不一样，没有安装。请再试一次；还是这样就不要用它。' \
+        'What was fetched is not what was published, so it was not installed. Try again, and if it is so again, do not use it.'
+    mkdir "$new/put"
+    tar -xzf "$new/program.tar.gz" -C "$new/put"
+    [ "$("$new/put/thingprism/thingprism" --version 2> /dev/null || true)" = "$VERSION" ] ||
+      fail "程序在 $apps 里运行不了，那个位置可能不允许运行程序。" \
+        "The program does not run in $apps. Programs may not be allowed to run there."
+    rm -rf "${apps:?}/${VERSION:?}"
+    mv "$new/put" "$there"
+  fi
+  ln -sfn "$VERSION/thingprism" "$apps/current"
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$apps/current/thingprism" "$HOME/.local/bin/thingprism"
+}
+
+main() {
+  link='' ask='' update=''
+  for word in "$@"; do
+    case "$word" in
+      --yes) ask=--yes ;;
+      --update) update=1 ;;
+      -*) fail "不认识的选项：$word" "Unknown option: $word" ;;
+      *) link="$word" ;;
+    esac
+  done
+  [ -n "$link$update" ] ||
+    fail '后面要跟连接电脑的链接，请在页面上整行复制。' 'The link is missing. Copy the whole line from the page.'
+  [ -n "${HOME:-}" ] || fail '没有设置 HOME。' 'HOME is not set.'
+  architecture
+  c_library
+  install_program
+  program="$HOME/.thingprism/app/current/thingprism"
+  if [ -n "$update" ]; then
+    "$program" update --done
+    return
+  fi
+  # This script itself comes in by the standard input, so the question is asked at the terminal.
+  if [ -z "$ask" ] && { : < /dev/tty; } 2> /dev/null; then
+    "$program" connect "$link" < /dev/tty || exit $?
+  else
+    "$program" connect "$link" $ask || exit $?
+  fi
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *)
+      say "要直接用 thingprism 这个名字，把 ~/.local/bin 加到 PATH，或者用 ~/.local/bin/thingprism。" \
+        "To use the name thingprism by itself, add ~/.local/bin to PATH, or type ~/.local/bin/thingprism."
+      ;;
+  esac
+}
+
+# At the very end, so that half a script does nothing.
+main "$@"

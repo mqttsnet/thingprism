@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { bundles, check, kinds, msiSupported, notes, stage, TARGETS, updates } from './desktop-assets.mjs'
+import { build as connectScript } from './connect-script.mjs'
+import { bundles, check, CONNECT, kinds, msiSupported, notes, stage, TARGETS, updates } from './desktop-assets.mjs'
 
 // What Tauri 2 writes under target/release/bundle for each target, with the update key set
 // (createUpdaterArtifacts: every updatable bundle gets a .sig, deb and rpm included).
@@ -32,6 +33,9 @@ const BUILT = {
     'appimage/ThingPrism_1.2.3_aarch64.AppImage',
     'appimage/ThingPrism_1.2.3_aarch64.AppImage.sig',
   ],
+  // What the headless job of the Desktop workflow puts into a folder of its own.
+  'headless-x64': ['ThingPrism_1.2.3_linux-x64.tar.gz'],
+  'headless-arm64': ['ThingPrism_1.2.3_linux-arm64.tar.gz'],
   // What apps/mobile/scripts/build-{ios,android}.sh write to apps/mobile/build.
   ios: ['ThingPrism-1.2.3-ios-unsigned.ipa'],
   android: ['ThingPrism-1.2.3-android.apk'],
@@ -126,9 +130,9 @@ test('stage refuses a missing, ambiguous, mis-versioned or wrong-architecture in
 
 test('check accepts the complete set and lists it in release order', () => {
   const dir = staged()
-  assert.equal(readdirSync(dir).length, 20)
+  assert.equal(readdirSync(dir).length, 22)
   const assets = check(dir, '1.2.3')
-  assert.equal(assets.length, 12)
+  assert.equal(assets.length, 14)
   assert.deepEqual(
     assets.map((asset) => asset.target),
     Object.entries(TARGETS).flatMap(([name, spec]) => Object.keys(spec.assets).map(() => name)),
@@ -183,7 +187,7 @@ test('a prerelease without an MSI offers only the NSIS update on Windows', () =>
 test('notes link every installer under the release download URL', () => {
   const table = notes(staged(), 'https://github.com/o/r/releases/download/v1.2.3/', '1.2.3')
   const lines = table.split('\n')
-  assert.equal(lines.length, 14)
+  assert.equal(lines.length, 16)
   assert.equal(lines[0], '| Platform | Package | File | Size |')
   assert.match(
     lines[2],
@@ -205,4 +209,14 @@ test('stage picks the mobile app of this version from the build folder', () => {
   assert.deepEqual(stage('android', dir, out, '1.2.3'), ['ThingPrism-1.2.3-android.apk'])
   assert.deepEqual(stage('ios', dir, out, '1.2.3'), ['ThingPrism-1.2.3-ios-unsigned.ipa'])
   assert.throws(() => stage('ios', tree(['ThingPrism-1.2.3-android.apk']), out, '1.2.3'), /exactly one ipa.*found none/)
+})
+
+test('connect.sh belongs to the two programs beside it', () => {
+  const dir = staged()
+  assert.doesNotMatch(notes(dir, 'https://x.test/v1.2.3', '1.2.3'), /connect\.sh\]/)
+  writeFileSync(join(dir, CONNECT), connectScript(dir, '1.2.3'))
+  check(dir, '1.2.3')
+  assert.match(notes(dir, 'https://x.test/v1.2.3', '1.2.3'), /\[connect\.sh\]\(https:\/\/x\.test\/v1\.2\.3\/connect\.sh\)/)
+  writeFileSync(join(dir, 'ThingPrism_1.2.3_linux-x64.tar.gz'), 'another build')
+  assert.throws(() => check(dir, '1.2.3'), /connect\.sh is not the one/)
 })
