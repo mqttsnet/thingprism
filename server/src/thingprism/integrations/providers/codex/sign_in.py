@@ -110,7 +110,9 @@ class AppServerSignIn:
                 continue
             if not done.get("success"):
                 return self._progress.failed(_not_completed(str(done.get("error") or "")))
-            return self._progress.finish(self._request.call, lambda c: read_identity(server, c.homes.used))
+            return self._progress.finish(
+                self._request.call, lambda c: read_identity(server, c.homes.used, names=True)
+            )
         self._give_up(server, number)
         return self._progress.failed(timed_out())
 

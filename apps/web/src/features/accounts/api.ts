@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { remember } from '@/shared/lib/remember'
 
+import { shareAddress } from './state'
 import { ownVendor } from './vendors'
 
 /** One account at one vendor, with a login for each use it was signed in to. */
@@ -40,7 +41,9 @@ export function useAccounts() {
     refetchInterval: REFRESH_MS,
   })
   const byId = computed(() => accountsById(query.data.value))
-  return { ...query, byId }
+  /** Of which accounts the address alone does not say who they are. */
+  const shared = computed(() => shareAddress(query.data.value))
+  return { ...query, byId, shared }
 }
 
 /** Whether an API key's service lists its models, and the names somebody has typed. ``null``: not asked. */
@@ -89,6 +92,8 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/batch', { ...here(), body }))),
     refresh: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/refresh', at(id)))),
+    useReset: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/use-reset', at(id)))),
     wake: (id: string, model?: string) =>
       after(
         unwrap(

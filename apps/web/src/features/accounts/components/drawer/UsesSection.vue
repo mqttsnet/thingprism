@@ -9,6 +9,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account } from '../../api'
 import { useAccountUses, type AccountUse } from '../../useAccountUses'
+import { modeText } from '../../vendors'
 
 /** 用在哪: what the account is signed in for, and what else its vendor has. */
 const props = defineProps<{ account: Account; editable: boolean }>()
@@ -23,7 +24,7 @@ const rows = computed(() => [
 function status(use: AccountUse & { offered: boolean }): string {
   if (use.offered) return t('accounts.drawer.notSignedIn')
   if (!use.ready) return t('accounts.drawer.needsSignIn')
-  return use.use === 'work' ? listText(use.provider.open_modes.map((mode) => t(`windows.mode.${mode}`))) : t('accounts.drawer.signedIn')
+  return use.use === 'work' ? listText(use.provider.open_modes.map((mode) => modeText(use.provider, mode))) : t('accounts.drawer.signedIn')
 }
 
 const action = (use: AccountUse) =>

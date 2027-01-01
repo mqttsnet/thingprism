@@ -21,11 +21,12 @@ import hashlib
 import hmac
 import json
 import uuid
-from collections.abc import Collection, Iterator, Mapping, MutableMapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, MutableMapping
 from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from ..providers.common import who
 from .stamps import STAMP
 
 VERSION = 1
@@ -302,13 +303,14 @@ def _same_accounts(book: Book) -> set[tuple[uuid.UUID, uuid.UUID]]:
     was known to be there (``twin``)."""
     known: dict[str, list[tuple[uuid.UUID, Record]]] = {}
     pairs: set[tuple[uuid.UUID, uuid.UUID]] = set()
+    crowded = crowded_in(book)
     for _, login in book.living("login"):
         account = account_of(book, login)
         if account is None:
             continue
         for name in names_of(login):
             for other, theirs in known.setdefault(name, []):
-                if other != account and is_same(login, theirs) and _by_two(book, account, other):
+                if other != account and is_same(login, theirs, crowded) and _by_two(book, account, other):
                     pairs.add((min(account, other), max(account, other)))
             known[name].append((account, login))
     return pairs
@@ -321,18 +323,25 @@ def _by_two(book: Book, one: uuid.UUID, other: uuid.UUID) -> bool:
 
 def names_of(login: Record) -> list[str]:
     """Everything a login can be recognised by. Whether two are the same says ``is_same``."""
-    found = ((what, login.get(what)) for what in ("digest", "identity", "email"))
+    person, _ = who.parts(str(login.get("identity") or ""))
+    found = (("digest", login.get("digest")), ("identity", person), ("email", login.get("email")))
     return [f"{login.get('provider')}\0{what}\0{str(value).lower()}" for what, value in found if value]
 
 
-def is_same(a: Record, b: Record) -> bool:
+def crowded_in(book: Book, more: Iterable[str | None] = ()) -> frozenset[str]:
+    """The people who are in several workspaces at a vendor, as far as the book and ``more`` say."""
+    return who.crowded([*(login.get("identity") for _, login in book.living("login")), *more])
+
+
+def is_same(a: Record, b: Record, crowded: Collection[str] = ()) -> bool:
     """The rule of importing (``modules/transfer/comparing.py``): a key by itself, a sign-in by what the
-    vendor calls it, and by its address only when one of the two has nothing better."""
+    vendor calls it, and by its address only when one of the two has nothing better. ``crowded``: of whose
+    logins one that does not say its workspace could be any, so it is none of them for certain."""
     if a.get("provider") != b.get("provider"):
         return False
     if a.get("digest") or b.get("digest"):
         return a.get("digest") == b.get("digest")
     if a.get("identity") and b.get("identity"):
-        return a.get("identity") == b.get("identity")
+        return who.same(a.get("identity"), b.get("identity"), crowded)
     one, other = a.get("email"), b.get("email")
     return bool(one and other and str(one).lower() == str(other).lower())

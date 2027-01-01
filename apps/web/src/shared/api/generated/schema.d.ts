@@ -2000,6 +2000,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/accounts/{account_id}/use-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Quota Reset
+         * @description Fill up the quota at once with one of the resets the vendor has given. It cannot be undone, so ask
+         *     first. Only the owner of the account may. The computer answers in its own time: see ``reset_use``.
+         */
+        post: operations["useQuotaReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/accounts/{account_id}/wake": {
         parameters: {
             query?: never;
@@ -5315,6 +5336,7 @@ export interface components {
             /** Proxy Id */
             proxy_id: string | null;
             quota: components["schemas"]["QuotaOut"] | null;
+            reset_use?: components["schemas"]["ResetUseOut"] | null;
             /** Resting Models */
             resting_models?: components["schemas"]["RestingModel"][];
             share: components["schemas"]["Share"];
@@ -5327,6 +5349,8 @@ export interface components {
             use: components["schemas"]["Use"];
             /** Vendor Id */
             vendor_id: string;
+            /** Vendor Workspace */
+            vendor_workspace?: string | null;
         };
         /**
          * AccountQuota
@@ -8553,6 +8577,11 @@ export interface components {
             cli_upgrade?: {
                 [key: string]: string;
             };
+            /**
+             * Desktop Name
+             * @default
+             */
+            desktop_name: string;
             /** Gateway Protocols */
             gateway_protocols?: string[];
             /**
@@ -8874,6 +8903,7 @@ export interface components {
             error: components["schemas"]["Reason"] | null;
             /** Observed At */
             observed_at: string | null;
+            resets?: components["schemas"]["ResetsOut"] | null;
             /** Source */
             source: string;
             /** Stale */
@@ -9052,6 +9082,33 @@ export interface components {
              * Format: uuid
              */
             to_account_id: string;
+        };
+        /**
+         * ResetUseOut
+         * @description The latest time somebody used a reset of the account's quota.
+         */
+        ResetUseOut: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            message: components["schemas"]["Reason"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "unsure" | "done" | "failed";
+        };
+        /**
+         * ResetsOut
+         * @description What the vendor has given to fill up the quota at once. Only a person uses one, and cannot undo it.
+         */
+        ResetsOut: {
+            /** Count */
+            count: number;
+            /** Until */
+            until: string | null;
         };
         /** RestingModel */
         RestingModel: {
@@ -23879,6 +23936,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    useQuotaReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetUseOut"];
                 };
             };
             /** @description Bad Request */

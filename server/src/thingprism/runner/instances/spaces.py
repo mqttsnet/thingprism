@@ -16,6 +16,7 @@ from pathlib import Path
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import Trace
 from thingprism.integrations.providers.base import DesktopProgram, OpenMode, ToolFailed
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.registry import Registry
 
 from ..protocol import LaunchSpec
@@ -140,7 +141,7 @@ class Spaces:
         known = self._profiles.known_identity(folder)
         if known is None:
             self._profiles.remember_identity(folder, found)
-        elif known.key != found.key:
+        elif known.key != found.key and not who.same(known.key, found.key):
             names = {"found": found.email or "?", "wanted": record.spec.account.email or "?"}
             return record, reason("wrong_account", **names)
         return record.model_copy(update={"verified": True, "signing_in": False}), None

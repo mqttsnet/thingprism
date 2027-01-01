@@ -19,7 +19,7 @@ import WindowState from './WindowState.vue'
 /** Card grid for work windows: tool, bound account/pool, workspace folder, computer, live state and actions. */
 defineProps<{ windows: readonly Instance[]; now: Date; editable: boolean; pointed?: string | null }>()
 const emit = defineEmits<{ edit: [window: Instance] }>()
-const { providerName, providerIcon } = useVendors()
+const { openedWith, providerIcon } = useVendors()
 const devices = useDevices()
 const accounts = useAccounts()
 const proxies = useProxies()
@@ -55,7 +55,7 @@ function cutOf(window: Instance): 'down' | 'changed' | undefined {
         <component :is="editable && window.mine ? 'button' : 'div'" class="open title-block" @click.stop="editable && window.mine && emit('edit', window)">
           <b class="tp-strong tp-ellipsis">{{ window.theirs ? t('terminal.theirs') : window.name }}</b>
           <span class="tp-sub tp-ellipsis">
-            {{ providerName(window.provider) }} · {{ t(`windows.mode.${window.open_mode}`) }}
+            {{ openedWith(window.provider, window.open_mode) }}
             <template v-if="window.space === 'original'"> · {{ t('windows.originalShort') }}</template>
           </span>
         </component>

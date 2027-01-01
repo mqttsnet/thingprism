@@ -155,7 +155,7 @@ function addAuthorized() {
               <span>{{ stateLabel(entry) }}</span>
               <template v-if="accountHint(entry.account, preferences.hideEmails)">
                 <span>·</span>
-                <span class="tp-ellipsis">{{ accountHint(entry.account, preferences.hideEmails) }}</span>
+                <span class="tp-ellipsis">{{ accountHint(entry.account, preferences.hideEmails, accounts.shared.value) }}</span>
               </template>
             </div>
           </div>

@@ -81,6 +81,10 @@ def ends(row: Account, days: int) -> Card:
     return card(row, lines.ends(days), CardAction(do="look"))
 
 
+def reset_lapses(row: Account, until: datetime) -> Card:
+    return card(row, reason("line_reset_lapses", at=until.isoformat()), CardAction(do="look"))
+
+
 def of_window(
     session: Session,
     workspace_id: uuid.UUID,

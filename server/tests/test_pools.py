@@ -202,6 +202,18 @@ def test_what_does_not_belong_into_a_pool(hub: Hub) -> None:
     assert (refused["code"], refused["params"]) == ("pool_same_account", {"name": "甲"})
 
 
+def test_two_that_may_be_the_same_are_not_said_to_be(hub: Hub) -> None:
+    def refused(*keys: str) -> str | None:
+        ids = [str(hub.account(f"{n}", identity_key=k)) for n, k in enumerate(keys)]
+        body = {"name": "x", "provider": TOOL, "account_ids": ids}
+        answer = hub.client.post(f"/api/workspaces/{hub.workspace_id}/pools", json=body)
+        return answer.json()["error"]["code"] if answer.status_code != 201 else None
+
+    assert refused("p1.w1", "p1.w2") is None
+    assert refused("p2.w1", "p2.w1") == "pool_same_account"
+    assert refused("p3", "p3.w1") == refused("p4.w1", "p4") == "pool_maybe_same_account"
+
+
 # ---------------------------------------------------------------- the one question
 
 

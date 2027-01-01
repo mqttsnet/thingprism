@@ -41,7 +41,7 @@ from thingprism.integrations.providers.common.run import command as run_command
 from thingprism.integrations.providers.registry import Registry, registry
 from thingprism.integrations.toolkit.editing import EditFailed
 
-from . import kept_services
+from . import kept_services, resets
 from .awake import Awake
 from .carrying import Carrying
 from .environments import Environments
@@ -471,6 +471,9 @@ class Host:
     # ------------------------------------------------------------ reading
 
     def _quota(self, command: Command, reply: Reply) -> None:
+        if "reset" in command.payload:
+            resets.use(command, reply, self.preparer, self.supervisor)
+            return
         spec = ToolSpec.model_validate(command.payload)
         provider = self.preparer.provider(spec.account.provider)
         if provider.quota is None:

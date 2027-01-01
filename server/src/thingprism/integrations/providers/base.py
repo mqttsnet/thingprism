@@ -98,8 +98,9 @@ class ProviderOut(BaseModel):
     """Ways to open it that are not offered yet, and why."""
     needs_base_url: bool
     supports: list[str]
-    """``quota``, ``usage``, ``switch``, ``resume``, ``copy_space``, ``sign_in_per_space``, ``skills``,
-    ``move``, ``mcp``, ``rules``, ``models``, ``proxy`` (an account with a proxy can use it)."""
+    """``quota``, ``use_reset`` (a reset of it can be used from here), ``usage``, ``switch``, ``resume``,
+    ``copy_space``, ``sign_in_per_space``, ``skills``, ``move``, ``mcp``, ``rules``, ``models``, ``proxy``
+    (an account with a proxy can use it)."""
     panels: list[str] = Field(default_factory=list)
     options_schema: dict[str, Any] | None = None
     cli_install: dict[str, str] = Field(default_factory=dict)
@@ -108,6 +109,8 @@ class ProviderOut(BaseModel):
     """System -> displayable official upgrade command for this CLI."""
     homepage: str = ""
     """Official docs or download page for installing this CLI."""
+    desktop_name: str = ""
+    """What its desktop app is called, where that is not the name of the tool."""
     cli_switch_protocols: list[str] = Field(default_factory=list)
     cli_switch_needs_model: bool = False
     """Gateway protocols this CLI accepts directly via one-click account switch."""
@@ -203,8 +206,12 @@ class CliProgram:
 class DesktopProgram:
     """An official desktop app on each system. An empty field: not available there."""
 
+    name: str = ""
+    """What the app is called, where that is not the name of the tool."""
     macos: tuple[str, ...] = ()
-    """Bundle names in the applications folders, e.g. ``Example.app``."""
+    """Bundle names in the applications folders, e.g. ``Example.app``. Of several the first is preferred."""
+    macos_ids: Mapping[str, str] = field(default_factory=dict)
+    """Bundle name -> the bundle identifier it must have, where another app has the same name."""
     windows: tuple[str, ...] = ()
     """Executables relative to an applications folder, e.g. ``Example\\Example.exe``."""
     windows_store: str = ""
@@ -218,9 +225,9 @@ class DesktopProgram:
     layout. Everything else stays behind, so a sign-in or a cookie can never be copied by accident."""
     default_data: Mapping[str, str] = field(default_factory=dict)
     """System -> folder of the window data the app uses by itself (``~``, ``%APPDATA%``)."""
-    bundled_cli: Mapping[str, str] = field(default_factory=dict)
-    """System -> the command line tool inside the app, relative to it. Used to ask who is signed in
-    when the user has only the app."""
+    bundled_cli: Mapping[str, str | tuple[str, ...]] = field(default_factory=dict)
+    """System -> the command line tool inside the app, relative to it; several places where versions of the
+    app differ. Used to ask who is signed in when the user has only the app."""
     sign_in_in_window_data: bool = False
     """The sign-in lives in the window data and not in the account's directory: a new space has to be
     signed in once, and the original space uses whoever is signed in there."""
@@ -277,7 +284,11 @@ class Identity(BaseModel):
     plan: str | None = None
     """As the vendor calls it, e.g. ``Pro``."""
     key: str | None = Field(default=None, max_length=64)
-    """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible."""
+    """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible. Compared only
+    with ``common/who.py``: it may have a second part, for the workspace at the vendor."""
+    workspace: str | None = Field(default=None, max_length=120)
+    """What the vendor calls the workspace or organisation this sign-in is for, where one person may be in
+    several. ``None``: not told, or the person's own."""
     hint: str | None = Field(default=None, max_length=32)
     """The masked installation id the official program made for itself, to show it is its own."""
 
@@ -447,6 +458,9 @@ class LaunchRequest:
     options: BaseModel | None = None
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
+    version: Callable[[], tuple[int, ...]] = tuple
+    """Asks the program for its version, e.g. ``(1, 20, 3)``: for an argument that older ones refuse. Empty
+    when it does not say. It takes a moment, so only whoever needs it asks."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -538,8 +552,21 @@ class QuotaWindow(BaseModel):
     resets_at: datetime | None = None
 
 
+class Resets(BaseModel):
+    """How often the quota can be filled up at once: something vendors give now and then, and that lapses."""
+
+    count: int = Field(ge=0)
+    until: list[datetime] = Field(default_factory=list)
+    """When they lapse, as far as the vendor says: there may be fewer moments than resets."""
+
+
 class QuotaReading(BaseModel):
     windows: list[QuotaWindow] = Field(default_factory=list)
+    resets: Resets | None = None
+    """``None``: the vendor does not say. Never a part of what is left."""
+    workspace: str | None = Field(default=None, max_length=32)
+    """Whose numbers they are, where one person may be in several workspaces: the second part of
+    ``Identity.key``."""
     source: str = Field(max_length=48)
     observed_at: datetime
     plan: str | None = None
@@ -547,6 +574,32 @@ class QuotaReading(BaseModel):
     asked_a_model: bool = False
     """Reading it has used some of the plan, by the tool's own answer. With this version of the tool that
     way is not taken again (``runner/instances/costly.py``)."""
+
+
+class ResetOutcome(enum.StrEnum):
+    """How an attempt to use a reset has ended, as the vendor says."""
+
+    DONE = "done"
+    BEFORE = "before"
+    """This same attempt had worked already; only its answer was lost."""
+    NOTHING = "nothing"
+    """No limit could be filled up now. The reset is still there."""
+    NONE_LEFT = "none_left"
+
+
+class ResetUnsure(ToolFailed):
+    """It was asked for and nobody knows whether it was done. A plain ``ToolFailed``: it was not."""
+
+
+class UseReset(Protocol):
+    def __call__(
+        self, call: ToolCall, attempt: str, check: Callable[[Identity | None], None], now: datetime
+    ) -> tuple[ResetOutcome, QuotaReading | None]:
+        """Have the vendor fill up the quota, which uses one of the resets and cannot be undone. ``attempt``:
+        the same text is the same attempt, which never uses a second one. ``check`` gets who is signed in
+        before anything is sent, and raises when that is not who it is for. Comes back with what is left
+        afterwards, where that could be read."""
+        ...
 
 
 class Quota(Protocol):
@@ -689,6 +742,9 @@ class Provider:
     opens_earlier: frozenset[str] = frozenset()
     """The start arguments with which the tool goes on with an earlier conversation, the short ones too."""
     quota: Quota | None = None
+    use_reset: UseReset | None = None
+    """None: a reset the vendor has given is used on its own page. Called for a person who has just said so,
+    from one place only (``runner/resets.py``): never by a rule, a pool or a clock."""
     usage: Usage | None = None
     toolkit: ToolFiles | None = None
     gateway: Upstream | None = None
@@ -719,6 +775,7 @@ class Provider:
         """What the interface may offer, derived from the abilities so the two cannot disagree."""
         can = {
             "quota": self.quota is not None or bool(self.web and self.web.parse_quota),
+            "use_reset": self.use_reset is not None,
             "usage": self.usage is not None,
             "switch": self.launch is not None and self.isolation is not None,
             "resume": self.launch is not None and self.conversations is not None,
@@ -761,6 +818,7 @@ class Provider:
             cli_install={sys: " ".join(argv) for sys, argv in self.cli.install.items()} if self.cli else {},
             cli_upgrade={sys: " ".join(argv) for sys, argv in self.cli.upgrade.items()} if self.cli else {},
             homepage=self.cli.homepage if self.cli else "",
+            desktop_name=self.desktop.name if self.desktop else "",
             cli_switch_protocols=list(self.cli.api_switch.protocols)
             if self.cli and self.cli.api_switch
             else [],

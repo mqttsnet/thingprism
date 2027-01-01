@@ -48,6 +48,7 @@ from .process import Known, ProcessId
 from .records import Record, Records, without_secrets
 from .spaces import Say, Spaces, desktop_of
 from .temporary import TemporaryFolders, expanded
+from .tools import version_of
 
 log = logging.getLogger("thingprism.runner")
 STEP_POLL_SECONDS = 0.5
@@ -256,7 +257,7 @@ class Supervisor:
         isolation = self.preparer.provider(record.provider).isolation
         assert isolation is not None  # noqa: S101 - provider() checks it
         with self.preparer.calling(spec, in_use=self.in_use) as call:
-            check_identity(self.profiles, call.homes, isolation.identity(call), spec.account.email)
+            check_identity(self.profiles, call.homes, isolation.identity(call), spec.account)
         fresh = record.model_copy(update={"verified": True})
         self.records.put(fresh)
         return fresh.state()
@@ -338,9 +339,7 @@ class Supervisor:
                 t.step("identity", "核对登录的是不是这个账号")
                 isolation = ready.provider.isolation
                 assert isolation is not None  # noqa: S101 - provider() checks it
-                check_identity(
-                    self.profiles, ready.homes, isolation.identity(ready.call()), spec.account.email
-                )
+                check_identity(self.profiles, ready.homes, isolation.identity(ready.call()), spec.account)
         except BaseException:
             ready.release()
             raise
@@ -398,6 +397,7 @@ class Supervisor:
                 options=ready.options,
                 api_key=spec.account.api_key,
                 base_url=spec.account.base_url,
+                version=lambda: _version(ready),
             )
         )
         window = Window(
@@ -553,3 +553,8 @@ def _look_lock(instance_id: uuid.UUID) -> str:
 def _trace(name: str, spec: LaunchSpec) -> AbstractContextManager[Trace]:
     refs = {"instance_id": spec.instance_id, "account_id": spec.account.id}
     return trace(name, reason(name).text, area="instance", refs=refs)
+
+
+def _version(ready: Ready) -> tuple[int, ...]:
+    cli = ready.provider.cli
+    return version_of(ready.program, cli.version_args, ready.env) if cli is not None else ()

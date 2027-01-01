@@ -252,7 +252,7 @@ def _add(
         accounts.keep_key(round.box, row, key["api_key"])
     has_key = key is not None and kind is ProviderKind.API
     brought = accounts.Brought(
-        who=Identity(email=login.get("email"), key=login.get("identity")),
+        who=Identity(email=login.get("email"), key=login.get("identity"), workspace=login.get("workspace")),
         status=AccountStatus.UNKNOWN if has_key else AccountStatus.NEEDS_LOGIN,
         expires_on=AccountUpdate(expires_on=login.get("expires_on")).expires_on,
         base_url=key["url"] if key is not None else login.get("url"),

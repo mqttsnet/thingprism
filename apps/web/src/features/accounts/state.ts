@@ -1,6 +1,7 @@
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { maskEmail } from '@/shared/lib/email'
+import { remember } from '@/shared/lib/remember'
 import { daysLeft } from '@/shared/lib/time'
 import type { Tone } from '@/shared/ui/StatusDot.vue'
 
@@ -86,10 +87,34 @@ export function meterColor(account: Pick<Account, 'status'>, remaining: number |
   return remaining !== null && remaining < lowPercent ? 'var(--tp-warning-fill)' : 'var(--tp-success)'
 }
 
-/** The line under an account's name: its e-mail or the end of its key. */
-export function accountHint(account: Pick<Account, 'email' | 'key_hint'>, hideEmail: boolean): string {
-  if (account.email) return hideEmail ? maskEmail(account.email) : account.email
-  return account.key_hint ?? ''
+type Addressed = Pick<Account, 'id' | 'email' | 'vendor_id'>
+/**
+ * The accounts that have their address in common with another one at the same vendor: one person's own plan and
+ * their seat in a company. Only they need more than the address to be told apart.
+ */
+export const shareAddress = remember((accounts: readonly Addressed[] | undefined): ReadonlySet<string> => {
+  const byAddress = new Map<string, string[]>()
+  for (const { id, email, vendor_id } of accounts ?? []) {
+    if (!email) continue
+    const address = `${vendor_id} ${email.toLowerCase()}`
+    byAddress.set(address, [...(byAddress.get(address) ?? []), id])
+  }
+  return new Set([...byAddress.values()].filter((ids) => ids.length > 1).flat())
+})
+
+/** What the vendor calls the workspace it is signed in to, or the plan, where the address does not say who it is. */
+export function apartText(account: Pick<Account, 'id' | 'vendor_workspace' | 'plan'>, shared: ReadonlySet<string>): string {
+  return shared.has(account.id) ? account.vendor_workspace || account.plan || '' : ''
+}
+
+/** The line under an account's name: its e-mail or the end of its key. What tells it apart comes first: the end is cut off where there is little room. */
+export function accountHint(
+  account: Pick<Account, 'id' | 'email' | 'key_hint' | 'vendor_workspace' | 'plan'>,
+  hideEmail: boolean,
+  shared: ReadonlySet<string> = new Set(),
+): string {
+  if (!account.email) return account.key_hint ?? ''
+  return [apartText(account, shared), hideEmail ? maskEmail(account.email) : account.email].filter(Boolean).join(' · ')
 }
 
 /** Windows as shown in a table: two at most. Extra credit beside a real window has no bar of its own. */

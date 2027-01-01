@@ -24,8 +24,28 @@ class AccountStatus(enum.StrEnum):
     """Nobody has looked yet: an imported key, for example."""
 
 
+class ResetUseOut(BaseModel):
+    """The latest time somebody used a reset of the account's quota."""
+
+    state: Literal["running", "unsure", "done", "failed"]
+    """``unsure``: no answer came. Using it again is the same attempt and takes no second one. ``failed``: it
+    was not used."""
+    message: Reason | None
+    asked_at: datetime
+
+
+class ResetsOut(BaseModel):
+    """What the vendor has given to fill up the quota at once. Only a person uses one, and cannot undo it."""
+
+    count: int
+    until: datetime | None
+    """When the first of them lapses; ``None``: not told, or never."""
+
+
 class QuotaOut(BaseModel):
     windows: list[QuotaWindow]
+    resets: ResetsOut | None = None
+    """``None``: there are none, or the vendor does not say."""
     source: str
     observed_at: datetime | None
     """When the numbers were read; ``None``: never."""
@@ -97,6 +117,7 @@ class AccountOut(BaseModel):
     options: dict[str, Any]
     quota: QuotaOut | None
     """``None``: the provider reports none."""
+    reset_use: ResetUseOut | None = None
     cooldown_until: datetime | None
     cooldown_reason: Reason | None
     resting_models: list[RestingModel] = Field(default_factory=list)
@@ -105,6 +126,8 @@ class AccountOut(BaseModel):
     base_url: str | None
     has_otp: bool
     identity_hint: str | None
+    vendor_workspace: str | None = None
+    """What the vendor calls the workspace the sign-in is for. One address may be in several."""
     environment_note: Reason | None
     last_used_at: datetime | None
     created_at: datetime
