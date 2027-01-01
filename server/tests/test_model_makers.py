@@ -5,6 +5,7 @@ import httpx2
 import pytest
 
 from thingprism.integrations.llm.upstream import Upstream
+from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.providers.vendors import maker_of
 
 from .hub import Hub
@@ -72,6 +73,26 @@ def test_pictures_are_not_for_talking(name: str) -> None:
     service = Upstream()
     service.addresses = {"chat": "https://service.test/v1"}
     assert not service.converses(name) and service.makes(name) == "image"
+
+
+@pytest.mark.parametrize("vendor", ["openai", "google", "anthropic", "deepseek", "qwen", "xai"])
+def test_an_account_that_leads_to_a_relay_has_the_models_of_everybody(vendor: str) -> None:
+    """Somebody takes OpenAI's format and gives the address of a relay: then Claude is among its models."""
+    provider = registry.get(vendor)
+    assert provider is not None and provider.gateway is not None
+    talking = ["gpt-5.5", "claude-opus-5-6", "gemini-4-argon", "deepseek-v4-flash", "qwen4-max", "glm-5.4"]
+    listed = {"data": [{"id": name} for name in [*talking, "veo-3.1", "text-embedding-3-large"]]}
+    assert sorted(m.id for m in provider.gateway.read_models(listed)) == sorted(talking)
+
+
+def test_what_a_vendor_itself_has_for_other_purposes_stays_out() -> None:
+    for vendor, names in {
+        "openai": ["davinci-002", "babbage-002", "whisper-1", "sora-2", "omni-moderation-latest"],
+        "google": ["models/gemma-3-27b-it", "models/aqa", "models/learnlm-2.0", "models/imagen-4"],
+    }.items():
+        provider = registry.get(vendor)
+        assert provider is not None and provider.gateway is not None
+        assert provider.gateway.read_models({"data": [{"id": name} for name in names]}) == []
 
 
 def test_the_gateway_says_who_made_each_and_what_every_service_calls_it(hub: Hub) -> None:

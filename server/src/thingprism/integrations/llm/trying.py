@@ -10,6 +10,7 @@ that is in the way, and with it what they can do.
 
 import asyncio
 import difflib
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -220,6 +221,17 @@ def _complete(found: Found, listed: list[Model] | None, target: Target) -> Found
     found.models, found.model = listed, target.vendor.name_of(target.model)
     found.near = target.vendor.name_of(found.near) if found.near else None
     return found
+
+
+async def read_list(client: httpx2.AsyncClient, target: Target) -> tuple[list[Model] | None, Found | None]:
+    """The models of a key nobody has added yet, or what is wrong with it. Neither: the service gives no list,
+    so whether the key is good shows with the first question."""
+    listed, failure = await _read_list(client, target)
+    if failure is None:
+        return listed or None, None
+    if not failure.page and (failure.status == 404 or failure.kind == "model_not_found"):
+        return None, None
+    return None, _wrong(failure, "", target.base_url is not None)
 
 
 async def _ask_other(client: httpx2.AsyncClient, target: Target, makes: Kind | None, told: Told) -> Found:
@@ -537,6 +549,7 @@ def cheapest(names: Sequence[str]) -> str:
     """One that is likely to cost little, by the words makers use for it. The last of its name is the
     newest."""
     for word in _CHEAP:
-        if fitting := [name for name in names if word in name.lower()]:
+        whole = re.compile(rf"(?<![a-z]){word}(?![a-z])", re.I)  # "gemini" is no mini, "abliterated" no lite
+        if fitting := [name for name in names if whole.search(name)]:
             return max(fitting)
     return names[0]

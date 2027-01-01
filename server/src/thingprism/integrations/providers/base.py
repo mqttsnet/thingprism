@@ -101,6 +101,8 @@ class ProviderOut(BaseModel):
     """Of those in ``unproven``: the systems on which it may be opened all the same."""
     """Ways to open it that are not offered yet, and why."""
     needs_base_url: bool
+    default_base_url: str | None = None
+    """Of a service with an API key: its own address, as an account has it that was given no other."""
     supports: list[str]
     """``quota``, ``use_reset`` (a reset of it can be used from here), ``usage``, ``switch``, ``resume``,
     ``copy_space``, ``sign_in_per_space``, ``skills``, ``move``, ``mcp``, ``rules``, ``models``, ``proxy``
@@ -927,6 +929,9 @@ class Provider:
             if self.launch is not None and self.desktop is not None and self.desktop.unproven
             else {},
             needs_base_url=d.needs_base_url,
+            default_base_url=next(filter(None, self.gateway.addresses.values()), None)
+            if self.gateway
+            else None,
             supports=list(self.supports),
             panels=list(self.panels),
             options_schema=self.options_model.model_json_schema() if self.options_model else None,

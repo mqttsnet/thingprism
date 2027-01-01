@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  addressOf,
   emptyForm,
   enumOptionsOf,
   firstUses,
@@ -13,6 +14,7 @@ import {
   signInBody,
   signInOrder,
   toggleUse,
+  unsavedKey,
   whereOf,
 } from './signInForm'
 import type { Provider } from './vendors'
@@ -101,6 +103,30 @@ describe('the request to sign in', () => {
     expect(missing({ ...form, method: 'api_key' }, tool)).toBe('key')
     expect(missing(form, provider({ needs_base_url: true }))).toBe('address')
     expect(missing(form, tool)).toBeNull()
+    expect(missing({ ...emptyForm(), baseUrl: 'http://127.0.0.1:11434/v1' }, provider({ needs_base_url: true, login_methods: ['api_key'] })), 'a service of one\'s own may want none').toBeNull()
+  })
+
+  it('has an address of its own only where that is another one than the official one', () => {
+    const official = { needs_base_url: false, default_base_url: 'https://api.openai.com/v1' }
+    expect(addressOf('https://api.openai.com/v1', official)).toBeNull()
+    expect(addressOf(' https://api.openai.com/v1/ ', official)).toBeNull()
+    expect(addressOf('', official)).toBeNull()
+    expect(addressOf('https://relay.test/v1', official)).toBe('https://relay.test/v1')
+    const local = { needs_base_url: true, default_base_url: 'http://127.0.0.1:11434/v1' }
+    expect(addressOf('http://127.0.0.1:11434/v1', local), 'it is not settled without one').toBe('http://127.0.0.1:11434/v1')
+  })
+
+  it('asks a key just what adding it would send', () => {
+    const openai = provider({ id: 'openai', kind: 'api', use: 'gateway', login_methods: ['api_key'], default_base_url: 'https://api.openai.com/v1' })
+    const filled = { ...emptyForm(), apiKey: ' sk-1 ', baseUrl: 'https://relay.test/v1', proxyId: 'x1' }
+    const asked = unsavedKey(filled, openai)
+    expect(asked).toEqual({ provider: 'openai', api_key: 'sk-1', base_url: 'https://relay.test/v1', options: {}, proxy_id: 'x1' })
+    expect(signInBody(filled, openai)).toMatchObject(asked)
+  })
+
+  it('leaves the way out to the workspace until it is settled', () => {
+    expect(signInBody(emptyForm(), tool)).not.toHaveProperty('proxy_id')
+    expect(signInBody({ ...emptyForm(), proxyId: '' }, tool).proxy_id).toBeNull()
   })
 
   it('extracts protocol options from options_schema and includes them in signInBody', () => {

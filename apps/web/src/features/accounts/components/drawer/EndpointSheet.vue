@@ -9,7 +9,9 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account, AccountUpdate } from '../../api'
 import { useAccountActions } from '../../useAccountActions'
+import { addressOf } from '../../signInForm'
 import { useVendors } from '../../vendors'
+import AddressField from '../AddressField.vue'
 
 /** Update an API account's base URL and/or rotate its API key in one step. */
 const props = defineProps<{ account: Account }>()
@@ -24,6 +26,10 @@ const busy = ref(false)
 
 const provider = computed(() => providerById.value.get(props.account.provider))
 const needsBaseUrl = computed(() => provider.value?.needs_base_url ?? false)
+/** The address as the field shows it: the service's own where the account has no other. */
+const before = computed(() => props.account.base_url ?? provider.value?.default_base_url ?? '')
+/** And as the account gets it. */
+const address = computed(() => (provider.value ? addressOf(baseUrl.value, provider.value) : null))
 
 function hostOf(url: string | null | undefined): string {
   const raw = (url ?? '').trim()
@@ -35,11 +41,11 @@ function hostOf(url: string | null | undefined): string {
   }
 }
 
-const hostChanged = computed(() => hostOf(baseUrl.value) !== hostOf(props.account.base_url))
+const hostChanged = computed(() => hostOf(baseUrl.value) !== hostOf(before.value))
 const keyRequired = computed(() => hostChanged.value && !!props.account.key_hint)
 const trimmedUrl = computed(() => baseUrl.value.trim())
 const trimmedKey = computed(() => apiKey.value.trim())
-const hasChange = computed(() => trimmedUrl.value !== (props.account.base_url ?? '') || trimmedKey.value.length > 0)
+const hasChange = computed(() => address.value !== props.account.base_url || trimmedKey.value.length > 0)
 const ready = computed(() => {
   if (!hasChange.value) return false
   if (needsBaseUrl.value && !trimmedUrl.value) return false
@@ -51,7 +57,7 @@ watch(
   () => [open.value, props.account.id] as const,
   ([isOpen]) => {
     if (!isOpen) return
-    baseUrl.value = props.account.base_url ?? ''
+    baseUrl.value = before.value
     apiKey.value = ''
   },
   { immediate: true },
@@ -62,7 +68,7 @@ async function submit() {
   busy.value = true
   try {
     const body: AccountUpdate = {}
-    if (trimmedUrl.value !== (props.account.base_url ?? '')) body.base_url = trimmedUrl.value || null
+    if (address.value !== props.account.base_url) body.base_url = address.value
     if (trimmedKey.value) body.api_key = trimmedKey.value
     if (await actions.change(props.account, body)) {
       toastDone(t('accounts.endpointUpdated'))
@@ -81,14 +87,7 @@ async function submit() {
     :description="account.name"
     :width="660"
   >
-    <TextField
-      v-model="baseUrl"
-      :label="t(needsBaseUrl ? 'signIn.address' : 'signIn.addressOptional')"
-      :hint="needsBaseUrl ? undefined : t('signIn.addressOptionalHint')"
-      :placeholder="t('signIn.addressExample')"
-      type="url"
-      mono
-    />
+    <AddressField v-if="provider" v-model="baseUrl" :provider="provider" />
     <TextField
       v-model="apiKey"
       :label="t(keyRequired ? 'accounts.endpointKeyRequired' : 'accounts.endpointKeyOptional')"

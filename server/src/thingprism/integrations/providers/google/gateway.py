@@ -31,6 +31,8 @@ _BEFORE_LEVELS = re.compile(r"gemini-[12]\b")
 _BUDGETS = {"NONE": 0, "MINIMAL": 1024, "LOW": 1024, "MEDIUM": 8192}
 _MOST = 24_576
 _CAN_BARELY_THINK = re.compile(r"gemini-(helium|3-flash|3\.[1-7]-flash)")
+_OTHER_OWN = re.compile(r"gemma|learnlm|\baqa\b|bison|lyria|deep-research")
+"""Of its own list: what is not for this. What it does not make itself comes from a relay, and may be."""
 _THINKS_HARDEST = re.compile(r"gemini-(helium|4-(neon|hydrogen))")
 
 
@@ -87,7 +89,7 @@ class Google(Upstream):
         return id.removeprefix("models/")
 
     def converses(self, id: str) -> bool:
-        return "gemini" in id and super().converses(id)
+        return ("gemini" in id or not _OTHER_OWN.search(id)) and super().converses(id)
 
     def makes(self, id: str) -> Kind | None:
         """Its OpenAI-compatible interface has no speech."""

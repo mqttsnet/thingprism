@@ -3,7 +3,7 @@ model protocols and are not described here."""
 
 import uuid
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
@@ -166,6 +166,45 @@ class GatewayTestOut(BaseModel):
     provider: str = ""
     latency_ms: int | None = None
     """The first answer."""
+
+
+class UnsavedKeyIn(BaseModel):
+    """An API key nobody has added yet, with what an account of it would have."""
+
+    provider: str = Field(max_length=40)
+    api_key: str = Field(default="", max_length=1000, repr=False)
+    """Empty only where the service wants none."""
+    base_url: str | None = Field(default=None, max_length=2048)
+    """Empty: the vendor's own address."""
+    options: dict[str, Any] = Field(default_factory=dict)
+    proxy_id: uuid.UUID | None = None
+    """Empty: none, straight to the service."""
+
+
+class UnsavedKeyTestIn(UnsavedKeyIn):
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+    """Empty: one of its own that is likely to cost little."""
+
+
+class UnsavedModel(BaseModel):
+    name: str
+    """As the service calls it."""
+    maker: str | None = None
+    makes: Kind | None = None
+    """What it is for instead of a conversation."""
+
+
+class UnsavedKeyOut(BaseModel):
+    """What is behind a key. Nothing of it was kept."""
+
+    listed: bool
+    """The service gives a list of its models."""
+    models: list[UnsavedModel] = Field(default_factory=list)
+    problem: Reason | None = None
+    help: Reason | None = None
+    fix: Fix | None = None
+    said: str = ""
+    """The service's own words, without secrets."""
 
 
 class GatewayTestStep(BaseModel):

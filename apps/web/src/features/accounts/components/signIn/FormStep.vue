@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useComputers } from '@/features/devices/useComputers'
 import { usePools } from '@/features/pools/api'
-import { useProxies } from '@/features/proxies/api'
+import { useProxies, useProxySettings } from '@/features/proxies/api'
+import { useProxyOptions } from '@/features/proxies/useProxyOptions'
 import { vendor as vendorExtras } from '@/providers/registry'
 import { t } from '@/shared/i18n/text'
 import Banner from '@/shared/ui/Banner.vue'
@@ -13,10 +14,12 @@ import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Account, LoginMethod } from '../../api'
-import { enumOptionsOf, methodOf, METHOD_ICONS, otherMethods, type SignInForm } from '../../signInForm'
+import { enumOptionsOf, methodOf, METHOD_ICONS, missing, otherMethods, type SignInForm } from '../../signInForm'
 import { ignoresProxy, ignoresProxyText, type Provider, type VendorInfo } from '../../vendors'
+import AddressField from '../AddressField.vue'
 import ColorButton from '../ColorButton.vue'
 import EnvironmentLine from './EnvironmentLine.vue'
+import KeyCheck from './KeyCheck.vue'
 import UseChoice from './UseChoice.vue'
 import WhereChoice from './WhereChoice.vue'
 
@@ -75,10 +78,18 @@ const poolOptions = computed(() => [
   { value: '', label: t('signIn.noPool') },
   ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
 ])
-const proxyOptions = computed(() => [
-  { value: '', label: t('accounts.direct') },
-  ...(proxies.data.value ?? []).filter((p) => p.state !== 'down').map((p) => ({ value: p.id, label: p.name })),
-])
+const proxyOptions = useProxyOptions()
+/** 新账号默认出口, as soon as it is known; what somebody has chosen stays. */
+const settings = useProxySettings()
+watch(
+  () => settings.isFetched.value && proxies.isFetched.value,
+  (known) => {
+    const usual = settings.data.value?.default_proxy_id ?? ''
+    if (known && form.value.proxyId === null) form.value.proxyId = proxies.byId.value.has(usual) ? usual : ''
+  },
+  { immediate: true },
+)
+const proxyId = computed({ get: () => form.value.proxyId ?? '', set: (id) => (form.value.proxyId = id) })
 const proxy = computed(() => {
   const id = props.account ? props.account.proxy_id : form.value.proxyId
   return id ? proxies.byId.value.get(id) : undefined
@@ -106,7 +117,7 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
       <TextField v-model="form.name" :label="t('signIn.nameOptional')" :placeholder="t('signIn.nameExample')">
         <ColorButton v-model="color" look="dot" />
       </TextField>
-      <SelectField v-model="form.proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
+      <SelectField v-model="proxyId" :label="t('signIn.proxy')" :options="proxyOptions" />
     </div>
     <EnvironmentLine v-if="!isKey" :proxy="proxy" />
     <p v-if="proxy && deaf" class="tp-sub tp-warn hint">{{ ignoresProxyText(deaf) }}</p>
@@ -127,6 +138,7 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
   <RadioList v-if="showOthers" v-model="method" :options="others" :label="t(byBrowser ? 'signIn.others' : 'signIn.how')" :hide-label="byBrowser" />
   <p v-if="hint" class="tp-sub hint">{{ t(hint) }}</p>
 
+  <AddressField v-if="(provider.needs_base_url || isKey) && !offeredFor" v-model="form.baseUrl" :provider="provider" />
   <SelectField
     v-for="field in enumFields"
     :key="field.key"
@@ -136,24 +148,16 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
     @update:model-value="(value) => setOption(field.key, value)"
   />
   <TextField
-    v-if="(provider.needs_base_url || isKey) && !offeredFor"
-    v-model="form.baseUrl"
-    :label="t(provider.needs_base_url ? 'signIn.address' : 'signIn.addressOptional')"
-    :hint="provider.needs_base_url ? undefined : t('signIn.addressOptionalHint')"
-    :placeholder="t('signIn.addressExample')"
-    type="url"
-    mono
-  />
-  <TextField
     v-if="method === 'api_key'"
     v-model="form.apiKey"
     :label="t('signIn.apiKey')"
-    :hint="t('signIn.keyHint')"
+    :hint="t(provider.needs_base_url ? 'signIn.check.noKey' : 'signIn.keyHint')"
     type="password"
     autocomplete="off"
     mono
     reveal
   />
+  <KeyCheck v-if="isKey" v-model="form" :provider="provider" :disabled="!!missing(form, provider)" />
   <p v-if="!isKey && lacks" class="tp-sub tp-warn hint">{{ t(lacks === 'computer' ? 'devices.connect.first' : 'signIn.noComputer') }}</p>
 </template>
 

@@ -2,8 +2,10 @@
 import { computed, nextTick, ref, toRef, useId, watch } from 'vue'
 
 import { t } from '../i18n/text'
+import Flag from './Flag.vue'
 import Icon from './Icon.vue'
 import { useOverlay } from './overlays'
+import StatusDot, { type Tone } from './StatusDot.vue'
 import { usePresence } from './usePresence'
 
 /**
@@ -14,6 +16,12 @@ export interface SelectOption {
   value: string
   label: string
   hint?: string
+  icon?: string
+  /** A country, whose flag stands in front. */
+  flag?: string
+  /** How it is doing, at the end of the row: a colour and the words for it. */
+  tone?: Tone
+  note?: string
   disabled?: boolean
   /** A heading above the first of several that belong together. */
   group?: string
@@ -55,7 +63,7 @@ const filtered = computed(() => {
   const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return props.options
   return props.options.filter((o) => {
-    const hay = `${o.label} ${o.hint ?? ''} ${o.value}`.toLowerCase()
+    const hay = `${o.label} ${o.hint ?? ''} ${o.note ?? ''} ${o.value}`.toLowerCase()
     return words.every((w) => hay.includes(w))
   })
 })
@@ -199,7 +207,10 @@ useOverlay(open, close)
       @click="toggle"
       @keydown="onTriggerKey"
     >
+      <Flag v-if="selected?.flag" :country="selected.flag" size="xs" />
+      <Icon v-else-if="selected?.icon" :name="selected.icon" :size="15" class="lead" />
       <span class="trigger-text">{{ displayLabel }}</span>
+      <span v-if="selected?.note" class="note"><StatusDot v-if="selected.tone" :tone="selected.tone" />{{ selected.note }}</span>
       <Icon name="down" :size="14" class="chevron" />
     </button>
     <p v-if="hint" class="tp-sub">{{ hint }}</p>
@@ -244,10 +255,13 @@ useOverlay(open, close)
                 @mouseenter="activeIndex = index"
                 @click="choose(option)"
               >
+                <Flag v-if="option.flag" :country="option.flag" />
+                <Icon v-else-if="option.icon" :name="option.icon" :size="16" class="lead" />
                 <span class="opt-body">
                   <span class="opt-label">{{ option.label }}</span>
                   <span v-if="option.hint" class="opt-hint">{{ option.hint }}</span>
                 </span>
+                <span v-if="option.note" class="note"><StatusDot v-if="option.tone" :tone="option.tone" />{{ option.note }}</span>
                 <Icon v-if="option.value === model" name="check" :size="15" class="opt-check" />
               </button>
             </li>
@@ -325,6 +339,21 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lead {
+  flex: none;
+  color: var(--tp-text-muted);
+}
+
+.note {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .chevron {

@@ -12,7 +12,7 @@ import { useSignInFlow, type SignInRequest } from './signInFlow'
 
 /**
  * A page in the browser offers an API key (`thingprism://add?…`). It opens the form for adding an account, filled in;
- * only 「测试并添加」 adds it. What is being filled in already is not disturbed: the offer waits until that is closed.
+ * only 「添加」 adds it, and nothing is sent before a button is pressed. What is being filled in already is not disturbed: the offer waits until that is closed.
  */
 export default defineComponent({
   setup() {

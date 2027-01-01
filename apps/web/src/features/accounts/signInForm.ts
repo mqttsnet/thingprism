@@ -1,5 +1,9 @@
+import type { Schemas } from '@/shared/api/client'
+
 import type { Account, LoginMethod, SignInCreate } from './api'
 import type { Provider, Use, VendorInfo } from './vendors'
+
+export type UnsavedKeyIn = Schemas['UnsavedKeyIn']
 
 export const BROWSERS = ['default', 'chrome', 'safari', 'edge', 'firefox', 'brave', 'arc', 'chromium'] as const
 export type SignInBrowser = (typeof BROWSERS)[number]
@@ -29,7 +33,8 @@ export interface SignInForm {
   place: 'builtin' | 'system_browser'
   browser: (typeof BROWSERS)[number]
   poolId: string
-  proxyId: string
+  /** Empty: a direct connection. Null: not settled yet, which is what the workspace's default is for. */
+  proxyId: string | null
   deviceId: string
   apiKey: string
   baseUrl: string
@@ -110,7 +115,7 @@ export const emptyForm = (
   place: defaults?.place ?? 'builtin',
   browser: defaults?.browser ?? 'default',
   poolId: '',
-  proxyId: '',
+  proxyId: null,
   deviceId: '',
   apiKey: '',
   baseUrl: '',
@@ -158,10 +163,29 @@ export function otherMethods(provider: Provider, { seat = false, own = true } = 
   return provider.login_methods.filter((m) => !cards.includes(m) && !(seat && m === 'api_key') && !(!own && m === 'existing'))
 }
 
-/** What is still missing before it can start; null when nothing is. */
+/**
+ * The address the account gets: none when it is the service's own, so that it stays right when that changes.
+ * Whoever has no address of its own always needs one.
+ */
+export function addressOf(typed: string, provider: Pick<Provider, 'needs_base_url' | 'default_base_url'>): string | null {
+  const plain = (url: string | null | undefined) => (url ?? '').trim().replace(/\/+$/, '')
+  const url = plain(typed)
+  return url && (provider.needs_base_url || url !== plain(provider.default_base_url)) ? url : null
+}
+
+/** What is asked of a key before it is added (`UnsavedKeyIn`): just what adding it would send. */
+export const unsavedKey = (form: SignInForm, provider: Provider): UnsavedKeyIn => ({
+  provider: provider.id,
+  api_key: form.apiKey.trim(),
+  base_url: addressOf(form.baseUrl, provider),
+  options: resolvedOptions(form, provider),
+  proxy_id: form.proxyId || null,
+})
+
+/** What is still missing before it can start; null when nothing is. A service of one's own may want no key. */
 export function missing(form: SignInForm, provider: Provider): 'key' | 'address' | null {
-  if (methodOf(form, provider) === 'api_key' && !form.apiKey.trim()) return 'key'
-  return provider.needs_base_url && !form.baseUrl.trim() ? 'address' : null
+  if (provider.needs_base_url) return form.baseUrl.trim() ? null : 'address'
+  return methodOf(form, provider) === 'api_key' && !form.apiKey.trim() ? 'key' : null
 }
 
 /** The request for one sign-in. `account` is there for another login of an account that exists. */
@@ -174,7 +198,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
     browser: method === 'browser' && form.place === 'system_browser' ? form.browser : null,
     device_id: provider.kind === 'api' ? null : form.deviceId || null,
     api_key: method === 'api_key' ? form.apiKey.trim() : null,
-    base_url: form.baseUrl.trim() || null,
+    base_url: addressOf(form.baseUrl, provider),
     options: resolvedOptions(form, provider),
     models: form.models,
     seat_id: seatId ?? null,
@@ -184,7 +208,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
       : {
           name: form.name.trim(),
           color: form.color || null,
-          proxy_id: form.proxyId || null,
+          ...(form.proxyId === null ? {} : { proxy_id: form.proxyId || null }),
           // Pools are for work and the gateway; a login on a website has none.
           pool_id: provider.use === 'chat' ? null : form.poolId || null,
         }),
