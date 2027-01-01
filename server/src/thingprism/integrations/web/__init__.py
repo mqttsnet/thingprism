@@ -1,4 +1,5 @@
-"""Outbound web access: which addresses may be reached (``addresses``) and the releases API (``releases``)."""
+"""Outbound web access: which addresses may be reached (``addresses``), the releases API (``releases``) and
+the newest versions of packages (``packages``)."""
 
 from dataclasses import dataclass, field
 

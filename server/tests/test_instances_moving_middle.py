@@ -3,10 +3,11 @@
 # ruff: noqa: F401, F811
 
 import io
-import time
+import threading
 import uuid
 import zipfile
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,18 +17,19 @@ from sqlalchemy import select
 from thingprism.core.db import utcnow
 from thingprism.integrations.providers.claude.moving import ClaudeMoving, folder_name
 from thingprism.modules.accounts.models import Account
-from thingprism.modules.devices.models import Device
+from thingprism.modules.devices import service as devices
+from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
-from thingprism.modules.instances import moving
 from thingprism.modules.instances.models import Conversation
 from thingprism.modules.workspace.models import Membership, Workspace
 from thingprism.modules.workspace.schemas import Role
 from thingprism.runner import carrying
+from thingprism.runner.protocol import Kind
 
 from .computer import wait_until
 from .conftest import OWNER, add_member, login_as, login_owner
 from .test_instances import World, running, world
-from .test_instances_moving import ID, files_of, move, talked
+from .test_instances_moving import ID, begin, ended, files_of, move, talked
 from .test_instances_screen import Another, Served, another, served
 
 
@@ -74,7 +76,7 @@ def test_what_fails_at_the_end_can_be_tried_again(world: World, ready: Any, why:
         wrong = world.account("claude", "second@example.com")
     first = move(world, conversation["id"], study.id, study.computer.project, account_id=wrong)
     second = move(world, conversation["id"], study.id, study.computer.project, account_id=there)
-    assert first.status_code >= 400 and second.status_code == 200, second.text
+    assert not first and second, second
 
 
 def test_the_role_ends_in_the_middle(world: World, ready: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -85,8 +87,7 @@ def test_the_role_ends_in_the_middle(world: World, ready: Any, monkeypatch: pyte
             session.scalars(select(Membership)).one().role = Role.VIEWER
 
     in_the_middle(monkeypatch, demote)
-    answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert answer.status_code >= 400
+    assert move(world, conversation["id"], study.id, study.computer.project).why == "permission_denied"
 
 
 @pytest.mark.parametrize("which", ["source", "target"])
@@ -102,10 +103,8 @@ def test_the_permission_of_a_computer_ends_in_the_middle(
 
     in_the_middle(monkeypatch, switch_off)
     answer = move(world, conversation["id"], study.id, study.computer.project)
-    import time
-
-    time.sleep(3)
-    assert answer.status_code >= 400 and state(world, study, number)["there"] == []
+    assert answer.why == "device_not_allowed" and not to_do(world, study)
+    assert state(world, study, number) == {"here": ["ID.jsonl"], "there": []}
 
 
 def test_another_workspace(world: World, ready: Any) -> None:
@@ -127,7 +126,8 @@ def test_another_workspace(world: World, ready: Any) -> None:
     body = {"device_id": str(study.id), "working_dir": str(study.computer.project)}
     out = world.client.post(f"/api/workspaces/{other_id}/conversations/{conversation['id']}/move", json=body)
     into = move(world, conversation["id"], theirs, study.computer.project)
-    assert out.status_code == into.status_code == 404 and state(world, study, number)["there"] == []
+    assert out.status_code == into.status_code == 404, (out.text, into)
+    assert state(world, study, number)["there"] == []
 
 
 def test_gone_on_with_here_in_the_middle(
@@ -139,12 +139,15 @@ def test_gone_on_with_here_in_the_middle(
     def try_both() -> None:
         url = f"{world.url}/conversations/{conversation['id']}"
         answers.append(browser.post(f"{url}/resume", json={}))
-        again = {"device_id": str(study.id), "working_dir": str(study.computer.project)}
-        answers.append(browser.post(f"{url}/move", json=again))
+        body = {"device_id": str(study.id), "working_dir": str(study.computer.project)}
+        answers.append(browser.post(f"{url}/move", json=body))
 
     in_the_middle(monkeypatch, try_both)
-    assert move(world, conversation["id"], study.id, study.computer.project).status_code == 200
-    assert [said(answer) for answer in answers] == [(409, "conversation_moving")] * 2
+    begun = begin(world, conversation["id"], study.id, study.computer.project).json()
+    assert ended(world, begun["id"])
+    gone_on, again = answers
+    assert said(gone_on) == (409, "conversation_moving")
+    assert (again.status_code, again.json()["id"]) == (202, begun["id"]), "it is on its way there already"
     assert state(world, study, number) == {"here": ["ID.jsonl.moved"], "there": ["ID.jsonl"]}
 
 
@@ -156,7 +159,7 @@ def test_opened_there_without_us_in_the_middle(
     there = world.computer.supervisor
     in_the_middle(monkeypatch, lambda: monkeypatch.setattr(there, "has_open", lambda _conversation: True))
     answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert said(answer)[1] == "conversation_open"
+    assert answer.why == "conversation_open"
     wait_until(lambda: state(world, study, number)["there"] == ["ID.jsonl.moved"])
     assert state(world, study, number)["here"] == ["ID.jsonl"]
     (listed,) = world.client.get(f"{world.url}/conversations").json()
@@ -185,11 +188,9 @@ def test_the_list_of_that_computer_is_quicker(
             session.add(row)
 
     monkeypatch.setattr(ClaudeMoving, "place", placed)
-    try:
-        answer = said(move(world, conversation["id"], study.id, study.computer.project))
-    except Exception as exc:
-        answer = (500, type(exc).__name__)
-    assert answer[0] == 200
+    assert move(world, conversation["id"], study.id, study.computer.project)
+    (listed,) = world.client.get(f"{world.url}/conversations").json()
+    assert (listed["id"], listed["device_id"]) == (conversation["id"], str(study.id))
 
 
 def test_a_link_in_the_folder(tmp_path: Path) -> None:
@@ -235,32 +236,62 @@ def test_packages_that_lie() -> None:
 def test_there_and_back(world: World, ready: Any) -> None:
     conversation, study, _, number = ready
     first = move(world, conversation["id"], study.id, study.computer.project)
-    assert first.status_code == 200, first.text
-    world.until(first.json()["id"], running)
-    world.post(first.json()["id"], "stop")
-    world.until(first.json()["id"], lambda r: r["state"] == "stopped")
+    assert first, first
+    world.until(str(first.window), running)
+    world.post(str(first.window), "stop")
+    world.until(str(first.window), lambda r: r["state"] == "stopped")
     wait_until(lambda: all(n.endswith(".moved") for n in state(world, study, number)["here"]))
     back = move(world, conversation["id"], conversation["device_id"], world.computer.project)
-    assert back.status_code == 200, back.text
+    assert back, back
 
 
+@pytest.mark.parametrize("when", ["before it writes", "after it has written"])
 def test_the_second_computer_is_silent_while_it_writes(
-    world: World, ready: Any, monkeypatch: pytest.MonkeyPatch
+    world: World, ready: Any, monkeypatch: pytest.MonkeyPatch, when: str
 ) -> None:
     """Nobody waits any longer, and then it arrives after all. It must not stay in two places."""
     conversation, study, _, number = ready
-    unpacked = carrying._unpacked
+    at_it, go_on = threading.Event(), threading.Event()
+    unpacked, place = carrying._unpacked, ClaudeMoving.place
 
-    def slowly(packed: bytes) -> dict[str, bytes]:
-        time.sleep(3)
+    def stops() -> None:
+        at_it.set()
+        go_on.wait(20)
+
+    def unpacks(packed: bytes) -> dict[str, bytes]:
+        stops()
         return unpacked(packed)
 
-    monkeypatch.setattr(carrying, "_unpacked", slowly)
-    monkeypatch.setattr(moving, "CARRY_SECONDS", 1.0)
-    answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert said(answer) == (502, "device_silent")
-    time.sleep(5)  # by now it has been unpacked there
-    assert state(world, study, number) == {"here": ["ID.jsonl"], "there": []}
-    monkeypatch.setattr(carrying, "_unpacked", unpacked)
-    monkeypatch.setattr(moving, "CARRY_SECONDS", 30.0)
-    assert move(world, conversation["id"], study.id, study.computer.project).status_code == 200
+    def places(*args: Any) -> None:
+        place(*args)
+        stops()
+
+    if when == "before it writes":
+        monkeypatch.setattr(carrying, "_unpacked", unpacks)
+    else:
+        monkeypatch.setattr(ClaudeMoving, "place", places)
+    begun = begin(world, conversation["id"], study.id, study.computer.project).json()
+    assert at_it.wait(20)
+    with world.app.state.session_factory.begin() as session:
+        devices.sweep(session, utcnow() + devices.WAITS[Kind.CONVERSATION_PLACE] + timedelta(minutes=1))
+    assert ended(world, begun["id"]).why == "device_silent"
+    if when == "before it writes":  # it hears that it is called off, and writes nothing any more
+        wait_until(lambda: not to_do(world, study))
+    go_on.set()
+    wait_until(lambda: not any("conversation_" in thread.name for thread in threading.enumerate()))
+    wait_until(lambda: not to_do(world, study))
+    there = [] if when == "before it writes" else ["ID.jsonl.moved"]
+    assert state(world, study, number) == {"here": ["ID.jsonl"], "there": there}
+    monkeypatch.undo()
+    assert move(world, conversation["id"], study.id, study.computer.project)
+
+
+def to_do(world: World, study: Another) -> list[DeviceCommand]:
+    """What the second computer has not done yet of what it was asked about the conversation."""
+    with world.app.state.session_factory() as session:
+        waits = select(DeviceCommand).where(
+            DeviceCommand.device_id == study.id,
+            DeviceCommand.kind.startswith("conversation_", autoescape=True),
+            DeviceCommand.state.in_(("queued", "sent")),
+        )
+        return list(session.scalars(waits))

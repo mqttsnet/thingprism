@@ -28,6 +28,7 @@ CODE_LENGTH = 16
 """78 bits, so that no code can be found by trying from what was said over an open connection."""
 APP_LINK = "thingprism://join"
 PAGE = "/connect"
+SYNC = "sync/"
 NAME, ANSWER = "pairing-name", "pairing-answer"
 
 register_reasons(
@@ -58,6 +59,10 @@ register_reasons(
             "这个连接码过期了、用过了或者不对，请在服务器上重新生成一个",
             "This code has expired, was used, or is wrong. Make a new one on the server",
         ),
+        "join_link_for_sync": (
+            "这个链接是给「同步」用的，请在「设置 → 同步」里粘贴",
+            "This link is for sync. Paste it in Settings → Sync",
+        ),
         "join_already": ("这台电脑已经连接着「{name}」", "This computer is connected to “{name}” already"),
     }
 )
@@ -84,15 +89,19 @@ class JoinLink:
     server: str
     """``https://thingprism.example.com``, with a path when it lives under one."""
     code: str
+    sync: bool = False
+    """For keeping one list on several computers (``runner/keeping.py``), and nothing else: the server gets
+    nothing to say on this computer."""
 
     @property
     def page(self) -> str:
         """For copying. What stands behind # is never sent to a server, so it is in no log."""
-        return f"{self.server}{PAGE}#{written(self.code)}"
+        return f"{self.server}{PAGE}#{SYNC if self.sync else ''}{written(self.code)}"
 
     @property
     def app(self) -> str:
-        return f"{APP_LINK}?server={quote(self.server, safe='')}&code={self.code}"
+        purpose = "&for=sync" if self.sync else ""
+        return f"{APP_LINK}?server={quote(self.server, safe='')}&code={self.code}{purpose}"
 
     @property
     def host(self) -> str:
@@ -110,17 +119,19 @@ def written(code: str) -> str:
 def read_link(text: str) -> JoinLink:
     """Either form of the link. It may come from any web page, so only what is understood is used."""
     text = text.strip()
-    server, code = "", ""
+    server, code, sync = "", "", False
     if text.lower().startswith(APP_LINK):
         query = parse_qs(urlsplit(text).query)
         server, code = query.get("server", [""])[0], query.get("code", [""])[0]
+        sync = query.get("for") == ["sync"]
     elif PAGE in text:
         server, _, code = text.rpartition("#")
         server = server.rstrip("/").removesuffix(PAGE)
+        sync, code = code.startswith(SYNC), code.removeprefix(SYNC)
     code = re.sub(r"[\s-]", "", code).upper()
     if len(code) != CODE_LENGTH or set(code) - set(ALPHABET):
         raise JoinRefused(reason("join_link_unreadable"))
-    return JoinLink(_address(server), code)
+    return JoinLink(_address(server), code, sync)
 
 
 def _address(server: str) -> str:

@@ -19,6 +19,7 @@ from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event
 from thingprism.integrations.providers.base import Identity, LoginMethod
+from thingprism.integrations.providers.common.who import fuller
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
@@ -54,6 +55,11 @@ def keep_otp(box: SecretBox, group: Sequence[Account], text: str) -> None:
         login.otp_sealed = sealed
 
 
+def drop_otp(group: Sequence[Account]) -> None:
+    for login in group:
+        login.otp_sealed = None
+
+
 def describe(row: Account, *, tags: Sequence[str], note: str, cli_timezone: bool) -> None:
     """What belongs to the person, for the first login of a new account; the others take it from there."""
     row.tags, row.note, row.cli_timezone = clean(list(tags), MAX_TAGS), note, cli_timezone
@@ -80,7 +86,8 @@ def arrived(session: Session, ctx: WorkspaceContext, row: Account, brought: Brou
 
     who = brought.who
     row.email, row.plan = who.email or row.email, who.plan or row.plan
-    row.identity_key, row.identity_hint = who.key or row.identity_key, who.hint or row.identity_hint
+    row.identity_key, row.identity_hint = fuller(who.key, row.identity_key), who.hint or row.identity_hint
+    row.vendor_workspace = who.workspace or row.vendor_workspace
     row.expires_on, row.base_url = brought.expires_on, address(brought.base_url)
     share = brought.share
     row.share_skills, row.share_mcp, row.share_history = share.skills, share.mcp, share.history
@@ -97,7 +104,8 @@ def signed_in_again(session: Session, row: Account, identity: dict[str, Any]) ->
 
     who = Identity.model_validate(identity)
     row.email, row.plan = who.email or row.email, who.plan or row.plan
-    row.identity_key, row.identity_hint = who.key or row.identity_key, who.hint or row.identity_hint
+    row.identity_key, row.identity_hint = fuller(who.key, row.identity_key), who.hint or row.identity_hint
+    row.vendor_workspace = who.workspace or row.vendor_workspace
     set_status(session, row, AccountStatus.OK)
     audit.record(
         session,

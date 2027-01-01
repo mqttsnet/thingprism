@@ -6,8 +6,9 @@ import SearchField from '@/shared/ui/SearchField.vue'
 import Tile from '@/shared/ui/Tile.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
-import type { Account } from '../api'
+import { useAccounts, type Account } from '../api'
 import { leftText } from '../quota'
+import { apartText } from '../state'
 import { useVendors } from '../vendors'
 
 /** Ticking several accounts: searchable, full-width readable names and quick bulk selection. */
@@ -18,6 +19,7 @@ export interface PickableAccount {
 
 const props = defineProps<{ options: readonly PickableAccount[]; label: string }>()
 const chosen = defineModel<ReadonlySet<string>>({ required: true })
+const { shared } = useAccounts()
 const { vendorIcon, providerName } = useVendors()
 const query = ref('')
 
@@ -56,7 +58,7 @@ const left = ({ id, account }: PickableAccount) => {
 
 const meta = ({ id, account }: PickableAccount) => {
   const login = account.logins.find((l) => l.account_id === id)
-  return [login ? providerName(login.provider) : '', account.email ?? ''].filter(Boolean).join(' · ')
+  return [login ? providerName(login.provider) : '', apartText(account, shared.value), account.email ?? ''].filter(Boolean).join(' · ')
 }
 </script>
 

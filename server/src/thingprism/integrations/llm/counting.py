@@ -1,4 +1,4 @@
-"""Tokens as the three protocols report them, in our classes. Only what a service says is counted;
+"""Tokens as the protocols report them, in our classes. Only what a service says is counted;
 an answer without numbers has none, and nothing is estimated."""
 
 from typing import Any
@@ -42,6 +42,19 @@ def messages_usage(usage: dict[str, Any]) -> TokenCount | None:
         cache_write=_count(usage.get("cache_creation_input_tokens")),
         output=max(answered, 0),
         reasoning=_part(mapping(usage.get("output_tokens_details")).get("thinking_tokens"), answered),
+    )
+
+
+def generate_usage(usage: dict[str, Any]) -> TokenCount | None:
+    """Google's way: the prompt includes what came from the cache, the thinking stands beside the answer.
+    A number that is nothing is left out."""
+    thought = _count(usage.get("thoughtsTokenCount"))
+    asked = number(usage.get("promptTokenCount"))
+    return inclusive(
+        None if asked is None else asked + _count(usage.get("toolUsePromptTokenCount")),
+        _count(usage.get("candidatesTokenCount")) + thought,
+        read=usage.get("cachedContentTokenCount"),
+        reasoning=thought or None,
     )
 
 

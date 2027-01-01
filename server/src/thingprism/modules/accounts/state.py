@@ -20,7 +20,7 @@ from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 from thingprism.modules.proxies import service as proxies
 
-from . import quota
+from . import cards, quota
 from .cooldown import ErrorKind, rest
 from .models import Account, AccountSettings, Cooldown
 from .quota import Known
@@ -208,6 +208,7 @@ def set_status(session: Session, row: Account, value: AccountStatus, why: Reason
         level="warning",
         owner_id=row.owner_id,
         matter=f"sign_in:{row.id}",
+        card=cards.signed_out(row),
     )
 
 

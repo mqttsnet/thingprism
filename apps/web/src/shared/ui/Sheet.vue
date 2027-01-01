@@ -133,6 +133,7 @@ h2 {
 }
 
 .description {
+  white-space: pre-line;
   margin-top: 4px;
   color: var(--tp-text-muted);
 }

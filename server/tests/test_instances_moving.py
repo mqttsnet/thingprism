@@ -5,6 +5,7 @@
 import json
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from thingprism.integrations.providers.claude.moving import ClaudeMoving, folder
 from thingprism.integrations.providers.codex.moving import CodexMoving
 from thingprism.modules.devices.models import Device, DeviceCommand
 from thingprism.modules.identity.models import User
-from thingprism.modules.instances.models import InstanceRun
+from thingprism.modules.instances.models import ConversationMove, InstanceRun
 from thingprism.runner import carrying
 
 from .computer import wait_until
@@ -49,9 +50,43 @@ def files_of(home: Path, conversation: str) -> list[Path]:
     return [path for folder in folders for path in folder.rglob(f"*{conversation}*") if path.is_file()]
 
 
-def move(world: World, conversation: str, device: object, folder: object, **more: Any):
+def begin(world: World, conversation: str, device: object, folder: object, **more: Any):
     body = {"device_id": str(device), "working_dir": str(folder), **more}
     return world.client.post(f"{world.url}/conversations/{conversation}/move", json=body)
+
+
+@dataclass
+class Ended:
+    """How a move ended: refused at once, or later. ``why`` is None when it has arrived and is open there."""
+
+    status_code: int
+    why: str | None
+    window: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.why is None
+
+
+def move(world: World, conversation: str, device: object, folder: object, **more: Any) -> Ended:
+    """Begin it, and follow it to its end."""
+    begun = begin(world, conversation, device, folder, **more)
+    if begun.status_code != 202:
+        return Ended(begun.status_code, begun.json()["error"]["code"])
+    assert begun.json()["state"] == "running", "the request waits for no computer"
+    return ended(world, begun.json()["id"])
+
+
+def ended(world: World, number: str) -> Ended:
+    def look() -> ConversationMove | None:
+        with world.app.state.session_factory() as session:
+            row = session.get_one(ConversationMove, uuid.UUID(number))
+            return row if row.state != "running" else None
+
+    wait_until(look, 25)
+    row = look()
+    assert row is not None and row.ended_at is not None
+    assert (row.state == "failed") == (row.instance_id is None), row.reason
+    return Ended(202, row.reason.code if row.reason else None, str(row.instance_id))
 
 
 @pytest.mark.parametrize("tool", ["claude", "codex"])
@@ -65,8 +100,8 @@ def test_it_goes_on_there_and_no_longer_here(
     number = world.computer.tools.started[-1]["conversation"]
     (world.computer.project / "geheim.py").write_text("code")
     moved = move(world, conversation["id"], study.id, study.computer.project)
-    assert moved.status_code == 200, moved.text
-    window = world.until(moved.json()["id"], lambda r: running(r) and r["conversation_id"])
+    assert moved, moved
+    window = world.until(str(moved.window), lambda r: running(r) and r["conversation_id"])
     assert (window["device_id"], window["account_id"], window["conversation_id"]) == (
         str(study.id),
         there,
@@ -85,7 +120,7 @@ def test_it_goes_on_there_and_no_longer_here(
     # The server passed it on and could not read it. Nothing of it stays behind, sealed or not.
     with world.app.state.session_factory() as session:
         commands = session.scalars(
-            select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_"))
+            select(DeviceCommand).where(DeviceCommand.kind.startswith("conversation_", autoescape=True))
         ).all()
         assert commands and all(not c.payload_sealed and not c.answers for c in commands)
 
@@ -98,8 +133,8 @@ def test_what_cannot_be_moved_stays(world: World, served: Served, another: Calla
 
     def refused(*where: object, **more: Any) -> str:
         answer = move(world, conversation["id"], *where, **more)
-        assert answer.status_code >= 400, answer.text
-        return answer.json()["error"]["code"]
+        assert answer.why is not None, answer
+        return answer.why
 
     assert refused(study.id, project) == "no_account_there"
     study.account(world.app, world.workspace_id, "b@example.com")
@@ -142,7 +177,7 @@ def test_who_may_use_a_colleagues_computer_carries_nothing_off_and_leaves_nothin
             run.started_by = ann
     number = world.computer.tools.started[-1]["conversation"]
     answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert (answer.status_code, answer.json()["error"]["code"]) == (403, why)
+    assert (answer.status_code, answer.why) == (403, why)
     assert [p.name for p in files_of(world.computer.home, number)] == [f"{number}.jsonl"]
     assert files_of(study.computer.home, number) == []
 
@@ -156,7 +191,7 @@ def test_when_writing_fails_half_way_nothing_is_left_and_nothing_is_lost(
     study.account(world.app, world.workspace_id, "b@example.com")
     monkeypatch.setattr(carrying, "seal", lambda _key, data, _about: b"\x01" + data)
     answer = move(world, conversation["id"], study.id, study.computer.project)
-    assert answer.json()["error"]["code"] == "conversation_not_opened"
+    assert answer.why == "conversation_not_opened"
     assert [p.name for p in files_of(world.computer.home, number)] == [f"{number}.jsonl"]
     assert files_of(study.computer.home, number) == []
 

@@ -1,7 +1,9 @@
-"""Who a change is made through: the member on a page (nothing set), or an application that asks over MCP.
+"""Who a change is made through: the member on a page (nothing set), an application that asks over MCP, or
+another computer of the same person whose list this one follows.
 
-The MCP module sets it around each call with ``acting_via``. ``audit.record`` reads ``current_via`` and
-stores it with the event, so the modules that record their own changes need not know who called them.
+The MCP module sets it around each call with ``acting_via``, and ``modules/sync`` when it takes over what
+was changed elsewhere. ``audit.record`` reads ``current_via`` and stores it with the event, so the modules
+that record their own changes need not know who called them.
 """
 
 import enum
@@ -15,6 +17,8 @@ from dataclasses import dataclass
 class ViaKind(enum.StrEnum):
     MCP = "mcp"
     """An outside client over MCP; ``ref_id`` is the application at the gateway."""
+    SYNC = "sync"
+    """The change was made on another computer (``modules/sync``)."""
 
 
 @dataclass(frozen=True, slots=True)

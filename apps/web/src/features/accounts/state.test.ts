@@ -4,7 +4,7 @@ import { maskEmail } from '@/shared/lib/email'
 
 import type { Account, QuotaWindow } from './api'
 import { isQuotaHint, leadWindow, leftText, tightest, windowValue } from './quota'
-import { accountHint, accountState, needsAttention, stateText, usable, type StateContext } from './state'
+import { accountHint, accountState, needsAttention, shareAddress, stateText, usable, type StateContext } from './state'
 
 const now = new Date('2026-12-27T10:00:00Z')
 const context: StateContext = { proxies: new Map([['down', { state: 'down' }], ['moved', { state: 'changed' }]]), lowPercent: 20, now }
@@ -121,7 +121,7 @@ describe('who it is', () => {
   it('hides the middle of an e-mail address', () => {
     expect(maskEmail('chen.wei@example.com')).toBe('ch•••@example.com')
     expect(maskEmail('a@example.com')).toBe('a•••@example.com')
-    expect(accountHint({ email: null, key_hint: 'sk-…a91f' }, true)).toBe('sk-…a91f')
+    expect(accountHint({ id: '1', email: null, key_hint: 'sk-…a91f', plan: null }, true)).toBe('sk-…a91f')
   })
 })
 
@@ -132,5 +132,23 @@ describe('why there is no newer reading of a quota', () => {
     expect(isQuotaHint({ code: 'quota_asked_lately' })).toBe(true)
     expect(isQuotaHint({ code: 'quota_way_off' })).toBe(true)
     expect(isQuotaHint({ code: 'vendor_unreachable' })).toBe(false)
+  })
+})
+
+describe('one address in several workspaces', () => {
+  const account = (id: string, email: string | null, more: object = {}) =>
+    ({ id, email, key_hint: null, vendor_id: 'v', vendor_workspace: null, plan: null, ...more }) as unknown as Account
+
+  it('tells them apart only where there are two', () => {
+    const own = account('1', 'Me@example.com', { plan: 'Plus' })
+    const company = account('2', 'me@example.com', { vendor_workspace: '某某公司', plan: 'Business' })
+    const other = account('3', 'you@example.com', { vendor_workspace: '某某公司' })
+    const elsewhere = account('4', 'me@example.com', { vendor_id: 'w', plan: 'Pro' })
+    const shared = shareAddress([own, company, other, elsewhere, account('5', null), account('6', null)])
+    expect([...shared].sort()).toEqual(['1', '2'])
+    expect(accountHint(own, false, shared)).toBe('Plus · Me@example.com')
+    expect(accountHint(company, false, shared)).toBe('某某公司 · me@example.com')
+    expect(accountHint(other, false, shared)).toBe('you@example.com')
+    expect(accountHint(company, false)).toBe('me@example.com')
   })
 })

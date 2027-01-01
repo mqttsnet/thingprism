@@ -7,6 +7,8 @@ from typing import Any
 from thingprism.integrations.toolkit.base import EntryShape, JsonServers, McpFile, ToolFiles
 from thingprism.integrations.toolkit.servers import Server
 
+from .cc_switch import SERVICES
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CopilotEntry(EntryShape):
@@ -26,4 +28,5 @@ TOOLKIT = ToolFiles(
     shared_skills=(".agents/skills",),
     copies_skills=True,  # whether it follows a link out of its folder is not documented; a copy always works
     rules=".copilot/copilot-instructions.md",
+    services=SERVICES,
 )

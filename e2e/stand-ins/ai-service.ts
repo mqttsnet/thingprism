@@ -24,7 +24,8 @@ export interface Asked {
 
 /**
  * An AI service with an OpenAI-compatible interface: a list of models and chat completions, whole or
- * as a stream. Every answer reports the same tokens: 1,200 in, 1,000 of them from the cache, 80 out.
+ * as a stream. It understands no other protocol. Given a tool it uses it once, and then says its text.
+ * Every answer reports the same tokens: 1,200 in, 1,000 of them from the cache, 80 out.
  */
 export class AiService {
   readonly asked: Asked[] = []
@@ -59,14 +60,14 @@ export class AiService {
     } else if (req.method === 'GET' && url.pathname === '/v1/models') {
       json(res, 200, { object: 'list', data: plan.models.map((id) => ({ id, object: 'model', owned_by: 'stand-in' })) })
     } else if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
-      await this.chat(res, plan, model ?? '', body?.stream === true)
+      await this.chat(res, plan, model ?? '', body ?? {})
     } else {
       json(res, 404, { error: { message: 'Not found' } })
     }
     return true
   }
 
-  private async chat(res: ServerResponse, plan: KeyPlan, model: string, stream: boolean) {
+  private async chat(res: ServerResponse, plan: KeyPlan, model: string, body: Record<string, unknown>) {
     if (plan.refuse) {
       const { status, message, code, retryAfter } = plan.refuse
       if (retryAfter) res.setHeader('retry-after', String(retryAfter))
@@ -76,19 +77,29 @@ export class AiService {
     const text = plan.text ?? '好'
     const id = `chatcmpl-${this.asked.length}`
     const usage = { prompt_tokens: 1200, completion_tokens: 80, total_tokens: 1280, prompt_tokens_details: { cached_tokens: 1000 } }
-    if (!stream) {
-      const message = { role: 'assistant', content: text }
-      json(res, 200, { id, object: 'chat.completion', model, choices: [{ index: 0, message, finish_reason: 'stop' }], usage })
+    const call = toolCall(body, id)
+    if (body.stream !== true) {
+      const message = call ? { role: 'assistant', content: null, tool_calls: [call] } : { role: 'assistant', content: text }
+      json(res, 200, { id, object: 'chat.completion', model, choices: [{ index: 0, message, finish_reason: call ? 'tool_calls' : 'stop' }], usage })
       return
     }
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const send = (part: object) => res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', model, ...part })}\n\n`)
-    for (const [piece] of text.matchAll(/[\s\S]{1,4}/gu)) {
+    if (call) send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, ...call }] }, finish_reason: null }] })
+    for (const [piece] of (call ? '' : text).matchAll(/[\s\S]{1,4}/gu)) {
       send({ choices: [{ index: 0, delta: { content: piece }, finish_reason: null }] })
       await sleep(5)
     }
-    send({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
+    send({ choices: [{ index: 0, delta: {}, finish_reason: call ? 'tool_calls' : 'stop' }] })
     send({ choices: [], usage })
     res.end('data: [DONE]\n\n')
   }
+}
+
+/** The first tool it was given, with a word; null when there is none, or its result has come back. */
+function toolCall(body: Record<string, unknown>, id: string) {
+  const [tool] = (body.tools ?? []) as { function: { name: string } }[]
+  const last = (body.messages as { role: string }[] | undefined)?.at(-1)
+  if (!tool || last?.role === 'tool') return null
+  return { id: `call-${id}`, type: 'function', function: { name: tool.function.name, arguments: '{"word":"ok"}' } }
 }

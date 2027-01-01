@@ -11,6 +11,7 @@ from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.web.addresses import AddressRule
 
 from .errors import UpstreamFailure, connection_failure
+from .reading_errors import is_page
 from .upstream import Upstream
 
 _LOCAL_SUFFIXES = (".local", ".internal", ".lan", ".home.arpa", ".localhost")
@@ -70,11 +71,14 @@ def check_key(
     addresses: AddressRule | None = None,
     transport: httpx2.BaseTransport | None = None,
 ) -> UpstreamFailure | None:
-    """Try a key by asking for the list of models, which costs nothing. ``None``: it works.
+    """Try a key by asking for the list of models, which costs nothing. ``None``: it works. What is wrong
+    says ``trying.what_is_wrong``.
 
     ``addresses``: what this installation may reach.
 
-    A service without such a list answers 404; whether the key is good shows with the first request.
+    A service without such a list answers 404, or with nothing in it: that comes back as ``no_list``, and
+    whether the key is good shows with the first request. A web page is no such answer: then the address leads
+    to something for people, unless whoever owns it knows better.
     """
     vendor = upstream.configured(options or {})
     try:
@@ -83,9 +87,32 @@ def check_key(
             if transport is not None
             else (addresses or AddressRule()).client(proxy=proxy.url if proxy else None, timeout=TIMEOUT)
         ) as client:
-            response = client.get(vendor.models_url(base_url), headers=vendor.models_headers(key))
+            url, (first, *others) = vendor.models_url(base_url), vendor.ways_to_list(key)
+            response = client.get(url, headers=first)
+            for headers in others:
+                if not _refused(vendor, response):
+                    break
+                response = client.get(url, headers=headers)
     except Exception as exc:
         return connection_failure(exc)
-    if response.status_code < 300 or response.status_code == 404:
+    if is_page(response.content) and response.status_code < 500:
+        return UpstreamFailure("upstream_error", response.status_code, page=True, no_list=True)
+    if response.status_code == 404 or (response.status_code < 300 and not _names_any(vendor, response)):
+        return UpstreamFailure("model_not_found", response.status_code, no_list=True)
+    if response.status_code < 300:
         return None
     return vendor.failure(response.status_code, response.headers, response.content)
+
+
+def _refused(vendor: Upstream, response: httpx2.Response) -> bool:
+    if response.status_code < 300:
+        return False
+    return vendor.failure(response.status_code, response.headers, response.content).kind == "unauthorized"
+
+
+def _names_any(vendor: Upstream, response: httpx2.Response) -> bool:
+    try:
+        data = response.json()
+    except (ValueError, RecursionError):
+        return False
+    return bool(vendor.read_models(data) or vendor.read_others(data))

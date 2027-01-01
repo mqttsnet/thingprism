@@ -1,8 +1,9 @@
 //! Links that begin with `thingprism://`, from a page in the browser or a message.
 //!
 //! Anybody can write one and any page can open it, so a link decides nothing: it brings the window up, and
-//! for the one kind there is, `thingprism://join?…`, the page that asks whether to connect to that server.
-//! It is handed on as it came, as untrusted text.
+//! there are two kinds that open a page of it. `thingprism://join?…` opens the one that asks whether to connect to
+//! that server; it is handed on as it came, as untrusted text. `thingprism://open?page=…`, optionally with
+//! `account=…`, is what a widget of the system opens when it is clicked.
 
 use std::sync::Mutex;
 
@@ -10,7 +11,7 @@ use tauri::plugin::Plugin;
 use tauri::{AppHandle, Manager, Url, Wry};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-use crate::window;
+use crate::{board, window};
 
 const SCHEME: &str = "thingprism";
 /// An address and a code are far below it.
@@ -41,6 +42,10 @@ pub fn setup(app: &AppHandle) {
 
 fn open(app: &AppHandle, url: &Url) {
     window::show(app);
+    if let Some(what) = shown_by(url) {
+        board::ask_page(app, what);
+        return;
+    }
     let Some(path) = page_for(url) else { return };
     if window::has_page(app) {
         window::open_page(app, &path);
@@ -57,6 +62,27 @@ pub fn take_waiting(app: &AppHandle) -> Option<String> {
 fn page_for(url: &Url) -> Option<String> {
     let known = url.scheme() == SCHEME && url.host_str() == Some("join") && url.as_str().len() <= LONGEST;
     known.then(|| format!("/settings/devices?join={}", encoded(url.as_str())))
+}
+
+/// What a click on a widget opens, as the board says it: `page:<name>` or `account:<id>`.
+fn shown_by(url: &Url) -> Option<String> {
+    const PAGES: [&str; 5] = ["accounts", "usage", "pools", "work", "overview"];
+    if url.scheme() != SCHEME || url.host_str() != Some("open") || url.as_str().len() > LONGEST {
+        return None;
+    }
+    let of = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+    };
+    let page = of("page").filter(|page| PAGES.contains(&page.as_str()))?;
+    let id = |text: &str| {
+        (1..=64).contains(&text.len()) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'-'))
+    };
+    match of("account") {
+        None => Some(format!("page:{page}")),
+        Some(account) => id(&account).then(|| format!("account:{account}")),
+    }
 }
 
 /// As `encodeURIComponent` does it, and a little more.
@@ -93,6 +119,30 @@ mod tests {
             assert_eq!(page(other), None, "{other}");
         }
         assert_eq!(page(&format!("thingprism://join?code={}", "9".repeat(LONGEST))), None);
+    }
+
+    #[test]
+    fn a_widget_opens_the_page_it_is_about_and_nothing_else() {
+        let shown = |link: &str| shown_by(&Url::parse(link).unwrap());
+        assert_eq!(shown("thingprism://open?page=usage").unwrap(), "page:usage");
+        assert_eq!(
+            shown("thingprism://open?page=accounts&account=019b2f0e-7c1a").unwrap(),
+            "account:019b2f0e-7c1a"
+        );
+        for other in [
+            "thingprism://open",
+            "thingprism://open?page=settings",
+            "thingprism://open?page=../usage",
+            "thingprism://open?page=accounts&account=",
+            "thingprism://open?page=accounts&account=x'",
+            "thingprism://open?account=019b",
+            "thingprism://join?page=usage",
+            "https://open/?page=usage",
+        ] {
+            assert_eq!(shown(other), None, "{other}");
+        }
+        let long = format!("thingprism://open?page=accounts&account={}", "a".repeat(65));
+        assert_eq!(shown(&long), None);
     }
 
     #[test]

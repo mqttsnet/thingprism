@@ -7,7 +7,7 @@ import { useInstanceApi, useInstances } from '@/features/instances/api'
 import { useLaunch } from '@/features/instances/useLaunch'
 import { bindingOf, sameBinding } from '@/features/instances/windowForm'
 import { useTodo } from '@/features/notifications/todo'
-import { useTodoActions } from '@/features/notifications/useTodoActions'
+import { isQuiet, useTodoActions } from '@/features/notifications/useTodoActions'
 import { usePoolApi, usePools } from '@/features/pools/api'
 import { reportError } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
@@ -70,7 +70,9 @@ export default defineComponent({
         const item = todo.items.value.find((i) => i.id === target.id)
         if (item?.action === 'approve' && item.refs.instance_id) return quietly(() => api.focus(item.refs.instance_id!))
         await showWindow()
-        if (item) await todos.run(item)
+        // The row asks a question; whoever chooses it wants to see it, and has not answered it.
+        if (item && isQuiet(item.action)) todos.look(item)
+        else if (item) await todos.run(item)
       }
       if (target?.kind === 'pool') {
         const pool = pools.data.value?.find((p) => p.id === target.id)

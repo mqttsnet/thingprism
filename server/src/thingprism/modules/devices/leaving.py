@@ -8,6 +8,7 @@ forgotten after a while.
 
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -24,6 +25,14 @@ from .reasons import reason
 log = logging.getLogger("thingprism.devices")
 KEPT_FOR = timedelta(days=60)
 """As long as a command that has to happen waits."""
+_going: list[Callable[[Session, Device], None]] = []
+
+
+def on_let_go(handler: Callable[[Session, Device], None]) -> Callable[[Session, Device], None]:
+    """``handler(session, device)`` right before a computer is disconnected, for what goes on there and
+    would never be answered. What still has to come off it can be sent to it here (``MUST_HAPPEN``)."""
+    _going.append(handler)
+    return handler
 
 
 def waiting(session: Session, device_id: uuid.UUID) -> list[DeviceCommand]:
@@ -66,6 +75,8 @@ def let_go(session: Session, row: Device) -> bool:
     from .service import MUST_HAPPEN, ring_after_commit
 
     take(session, row)
+    for handler in _going:
+        handler(session, row)
     ring_after_commit(session, row.id)  # it may be waiting for work: it hears so at once
     signed_in.ended(session, [row.id])
     due = False

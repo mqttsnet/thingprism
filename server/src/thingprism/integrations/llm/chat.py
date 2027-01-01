@@ -72,7 +72,9 @@ FREE_FORM = {
 
 class ChatCodec:
     protocol: Protocol = "chat"
-    path = "/chat/completions"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/chat/completions", body
 
     # -------------------------------------------------------------- requests
 
@@ -118,7 +120,8 @@ class ChatCodec:
             dropped=tuple(name for name in _NOT_CARRIED if body.get(name)),
         )
 
-    def write_request(self, request: Request) -> dict[str, Any]:
+    def write_request(self, request: Request, *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
         messages: list[dict[str, Any]] = []
         if request.system:
             messages.append({"role": "system", "content": request.system})
@@ -149,7 +152,8 @@ class ChatCodec:
             body |= {"stream": True, "stream_options": {"include_usage": True}}
         return body
 
-    def clean(self, body: dict[str, Any]) -> dict[str, Any]:
+    def clean(self, body: dict[str, Any], *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
         return body  # nothing here comes sealed from another protocol
 
     def only_counts(self, event: ServerEvent) -> bool:

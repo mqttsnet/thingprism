@@ -1,6 +1,7 @@
 """What official tools report: who is signed in, what is left, which conversations there were."""
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Iterator
@@ -15,6 +16,7 @@ from thingprism.integrations.providers.claude.isolation import identify
 from thingprism.integrations.providers.claude.profile import without_other_service
 from thingprism.integrations.providers.claude.quota import ClaudeQuota, asked_a_model
 from thingprism.integrations.providers.codex import quota as codex_quota
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.registry import registry
 from thingprism.runner.host import Host
 from thingprism.runner.protocol import AccountSpec, Command, Kind, ToolSpec
@@ -63,6 +65,97 @@ def test_codex_quota_of_models_with_their_own_limit() -> None:
         ("five_hour", "", 0),
         ("week", "Spark", 95),
     ]
+
+
+JAN = [int(datetime(2027, 1, day, tzinfo=UTC).timestamp()) for day in (20, 8, 12)]
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        (None, None),
+        ({}, None),
+        ({"availableCount": "2"}, None),
+        ({"availableCount": 0, "credits": []}, (0, [])),
+        ({"availableCount": 2, "credits": None}, (2, [])),
+        (
+            {
+                "availableCount": 3,
+                "credits": [
+                    {"id": "a", "status": "available", "expiresAt": JAN[0]},
+                    {"id": "b", "status": "available", "expiresAt": JAN[1]},
+                    {"id": "c", "status": "available", "expiresAt": None},
+                    {"id": "d", "status": "redeemed", "expiresAt": JAN[2]},
+                ],
+            },
+            (3, [8, 20]),
+        ),
+    ],
+)
+def test_codex_says_how_often_the_quota_can_be_filled_up(
+    computer: Computer, said: Any, expected: tuple[int, list[int]] | None
+) -> None:
+    account = computer.account("codex")
+    computer.sign_in(account, "a@example.com")
+    computer.tools.set(resets=said)
+    reading = read_quota(computer, account)
+    found = reading.resets and (reading.resets.count, [at.day for at in reading.resets.until])
+    assert found == expected
+    assert len(reading.windows) == 3, "it is no part of what is left"
+
+
+def test_only_one_request_uses_a_reset_and_it_is_not_this_one(computer: Computer) -> None:
+    """It cannot be undone, and its name is nearly that of the one that only reads."""
+    account = computer.account("codex")
+    computer.sign_in(account, "a@example.com")
+    computer.tools.set(resets={"availableCount": 1, "credits": None})
+    for asked in (False, True):
+        read_quota(computer, account, asked=asked)
+    computer.supervisor.start(computer.spec(account))
+    allowed = {"initialize", "account/read", "account/rateLimits/read", "accountSession/list",
+               "account/login/start", "thread/list"}  # fmt: skip
+    assert set(computer.tools.asked) <= allowed and computer.tools.resets_used == []
+
+
+def test_everything_that_leads_to_using_a_reset() -> None:
+    """One file asks for it, one place on the computer calls that, one function of the server sends it, and
+    one route calls the function. Whoever adds a second way has to come past this."""
+    source = Path(codex_quota.__file__).parents[3]
+
+    def files_with(words: str) -> set[str]:
+        return {
+            str(f.relative_to(source)) for f in source.rglob("*.py") if re.search(words, f.read_text())
+        } - {"integrations/providers/base.py"}
+
+    assert files_with(r"ResetCredit/consume") == {"integrations/providers/codex/resets.py"}
+    assert files_with(r"\buse_reset\(") == {"integrations/providers/codex/resets.py", "runner/resets.py"}
+    assert files_with(r"\bresets\.use\(") == {"runner/host.py"}
+    assert files_with(r'\{"reset": ') == {"modules/accounts/using_resets.py"}
+    assert files_with(r"\busing_resets\.start\b") == {"modules/accounts/api.py"}
+
+
+@pytest.mark.parametrize(
+    ("workspace", "no_names", "name"),
+    [
+        ({"id": "w1", "name": "公司", "kind": "workspace"}, False, "公司"),
+        ({"id": "w1", "name": "公司", "kind": "workspace"}, True, None),
+        ({"id": "w2", "name": "Me", "kind": "personal"}, False, None),
+        (None, False, None),
+    ],
+)
+def test_codex_tells_the_workspace(
+    computer: Computer, workspace: dict[str, str] | None, no_names: bool, name: str | None
+) -> None:
+    computer.tools.set(workspace=workspace, no_names=no_names)
+    account = computer.account("codex")
+    identity = computer.sign_in(account, "A@example.com").identity
+    assert identity is not None and identity.key is not None
+    person, here = who.parts(identity.key)
+    assert identity.workspace == name and bool(here) is bool(workspace)
+    assert (read_quota(computer, account).workspace or "") == here
+    computer.tools.set(workspace=None)
+    plain = computer.sign_in(computer.account("codex"), "a@example.com").identity
+    assert plain is not None and plain.key == person, "the address alone, as it was before"
 
 
 @pytest.mark.parametrize("tool", ["codex", "claude"])

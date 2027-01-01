@@ -30,8 +30,12 @@ export interface Vendor {
   alsoCalled?: readonly string[]
   /** The official page that says how its program is installed. */
   installGuide?: string
+  /** The official page where a reset of the quota is used, which the vendor gives now and then. */
+  resetPage?: string
   /** Its own words for a quota window. */
   quotaLabels?: Partial<Record<QuotaKind, { short: string; long: string }>>
+  /** What is different while its program on a computer uses a key or the gateway. */
+  switchNote?: string
   /** How its program is pointed at our gateway, when it takes more than an address and a key. */
   gateway?: {
     name: string

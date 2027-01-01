@@ -14,6 +14,7 @@ import { useCustomToolFlow } from '@/features/customTools/flow'
 import { useWindowActions } from '@/features/instances/useWindowActions'
 import { useTransferFlow } from '@/features/transfer/transferFlow'
 
+import { useKeyTest } from '../keyTest'
 import { useAccountActions } from '../useAccountActions'
 import { useAccountRights } from '../useAccountRights'
 import { useAccountUses } from '../useAccountUses'
@@ -32,6 +33,7 @@ const otp = useOtp()
 const windows = useWindowActions()
 const custom = useCustomToolFlow()
 const transfer = useTransferFlow()
+const keyTest = useKeyTest()
 
 const uses = computed(() => usesOf(props.account))
 
@@ -55,6 +57,9 @@ const menu = computed<MenuAction[]>(() => {
     ...(work && login ? [{ key: 'temporary', icon: 'clock', label: t('windows.temporary.open'), run: () => void windows.openTemporary(work, login.account_id) }] : []),
     ...(rights.manages.value && works && account.kind === 'tool' && !account.is_default
       ? [{ key: 'default', icon: 'star', label: t('accounts.action.makeDefault'), run: () => void actions.makeDefault(account) }]
+      : []),
+    ...(account.kind === 'api' && allowed('gateway.manage')
+      ? [{ key: 'test', icon: 'radar', label: t('accounts.test.start'), run: () => keyTest.open({ kind: 'account', accountId: account.id, name: account.name }) }]
       : []),
     ...(actions.canApplyToCli(account)
       ? [{ key: 'apply-cli', icon: 'swap', label: t('accounts.action.applyCli'), run: () => void actions.applyToCli(account) }]

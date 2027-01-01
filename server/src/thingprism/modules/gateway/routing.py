@@ -18,7 +18,7 @@ from thingprism.core.crypto import SecretBox
 from thingprism.core.errors import AppError
 from thingprism.core.reasons import reason as any_reason
 from thingprism.core.schemas import Reason
-from thingprism.integrations.llm import Target
+from thingprism.integrations.llm import Protocol, Target
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.modules.accounts import service as accounts
@@ -59,6 +59,8 @@ class Wanted:
     conversation: str
     talks: bool = True
     """``False``: for speech, a picture or embeddings, which other models are for."""
+    speaks: Protocol | None = None
+    """Only accounts that speak this protocol themselves can answer."""
 
 
 def settle(session: Session, caller: Caller, body: Mapping[str, Any], session_hint: str) -> Wanted:
@@ -84,13 +86,14 @@ def conversation_of(caller: Caller, body: Mapping[str, Any], hint: str) -> str:
     if not known and isinstance(metadata, Mapping):
         known = metadata.get("user_id") or metadata.get("session_id")
     if not known:
-        given = body.get("messages") or body.get("input")
+        given = body.get("messages") or body.get("input") or body.get("contents")
         first = (
             next((m for m in given if isinstance(m, dict) and m.get("role") == "user"), None)
             if (isinstance(given, list))
             else given
         )
-        known = [body.get("system") or body.get("instructions"), first]
+        rules = body.get("system") or body.get("instructions") or body.get("systemInstruction")
+        known = [rules, first]
     text = json.dumps(known, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(f"{caller.app_id}\0{text}".encode()).hexdigest()
 
@@ -117,10 +120,14 @@ def next_route(
         raise Refused(reason("gateway_no_accounts"), 503)
     if not offers:
         raise Refused(reason("gateway_model_unknown", model=wanted.asked[:100]), 404)
+    if wanted.speaks is not None:
+        offers = [o for o in offers if wanted.speaks in o.speaks]
+        if not offers:
+            raise Refused(reason("gateway_cannot_count", model=wanted.asked[:100]), 501)
     order = catalog.choices(session, caller.workspace_id).order(wanted.model)
     skipped = set(tried)
     refusals: list[Refused] = []
-    for group in _groups(offers, order):
+    for group in _groups(offers, order, wanted.model):
         why, wait = reason("gateway_all_tried"), None
         while left := [offer for offer in group if offer.account_id not in skipped]:
             found, problem, wait = _first(session, caller, wanted, left, order, now)
@@ -137,7 +144,7 @@ def next_route(
     raise refusals[0]  # about those that surely have the model
 
 
-def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
+def _groups(offers: list[Offer], order: list[uuid.UUID], model: str) -> list[list[Offer]]:
     """Who is asked first, and who when none of them can answer.
 
     Some accounts have no list of models: it has not been read yet, or the service has none. Such an
@@ -145,7 +152,7 @@ def _groups(offers: list[Offer], order: list[uuid.UUID]) -> list[list[Offer]]:
     those that are likely to: of a vendor that has it, or a service whose address the user has typed in.
     The conversation is not sent to an unrelated vendor who can only refuse it.
     """
-    sure = [o for o in offers if o.listed or o.account_id in order]
+    sure = [o for o in offers if o.listed or model in o.typed or o.account_id in order]
     if not sure:
         return [offers]
     vendors = {o.provider for o in sure}
@@ -241,7 +248,7 @@ def target_of(session: Session, box: SecretBox, workspace_id: uuid.UUID, account
 def route_for_account(
     session: Session, box: SecretBox, workspace_id: uuid.UUID, account_id: uuid.UUID, model: str
 ) -> Route:
-    """Build a direct route for a specific API key account and model, used by live connectivity probes."""
+    """Build a direct route for a specific API key account and model, for whoever tries it."""
     offers = catalog.offers(session, workspace_id)
     offer = next((o for o in offers if o.account_id == account_id), None)
     if offer is None:

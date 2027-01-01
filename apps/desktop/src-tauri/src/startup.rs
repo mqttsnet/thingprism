@@ -130,7 +130,6 @@ pub fn window_let_in(app: AppHandle, next: String) -> bool {
 #[derive(Deserialize)]
 struct Entered {
     code: String,
-    new: bool,
 }
 
 impl Entered {

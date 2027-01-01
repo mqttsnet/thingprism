@@ -41,6 +41,7 @@ from thingprism.modules.devices import api as devices_api
 from thingprism.modules.devices import pairing_api, runner_api
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.embedded import EmbeddedRunners, runner_folder
+from thingprism.modules.devices.newest import NewestTools
 from thingprism.modules.devices.sealed_requests import SealedRequests
 from thingprism.modules.diagnostics import api as diagnostics_api
 from thingprism.modules.environments import api as environments_api
@@ -68,6 +69,10 @@ from thingprism.modules.notifications.mailer import Mailer
 from thingprism.modules.pools import api as pools_api
 from thingprism.modules.proxies import api as proxies_api
 from thingprism.modules.proxies.worker import ProxyMonitor
+from thingprism.modules.sync import api as sync_api
+from thingprism.modules.sync import service as sync
+from thingprism.modules.sync.exchanging import Tools
+from thingprism.modules.sync.syncer import Syncer
 from thingprism.modules.team import api as team_api
 from thingprism.modules.todo import api as todo_api
 from thingprism.modules.toolkit import api as toolkit_api
@@ -78,12 +83,15 @@ from thingprism.modules.updates import api as updates_api
 from thingprism.modules.updates import service as updates
 from thingprism.modules.updates.checker import UpdateChecker
 from thingprism.modules.usage import api as usage_api
+from thingprism.modules.vault import api as vault_api
+from thingprism.modules.vault import service as vault
 from thingprism.modules.webviews import api as webviews_api
 from thingprism.modules.webviews import service as webviews
 from thingprism.modules.webviews import shell_api as webviews_shell
 from thingprism.modules.webviews.exits import exits as page_exits
 from thingprism.modules.workspace import api as workspace_api
 from thingprism.modules.workspace import shell_api as workspace_shell_api
+from thingprism.runner import keeping
 from thingprism.runner.connections import Connections
 from thingprism.runner.workers import Workers
 
@@ -131,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 mailer,
                 Forwarder(session_factory, box, lambda: app.state.outbound),
                 UpdateChecker(session_factory, app.state.update_context),
+                app.state.newest_tools,
                 app.state.proxy_monitor,
                 AccountKeeper(session_factory, box=box, outbound=app.state.outbound),
                 InstanceKeeper(session_factory, box=box),
@@ -143,6 +152,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
             if settings.embedded_runner:
                 scheduled.append(EmbeddedRunners(session_factory, settings=settings))
+            if app.state.syncer is not None:
+                scheduled.append(app.state.syncer)
             with session_factory.begin() as session:
                 webviews.after_a_start(session)
             for worker in scheduled:
@@ -190,15 +201,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     instances.configure(box=app.state.secret_box)
     addresses = AddressRule(own_network=settings.allow_private_addresses)
     toolkit.configure(box=app.state.secret_box, data_dir=settings.data_dir, addresses=addresses)
+    sync.configure(box=app.state.secret_box)
     with session_factory() as session:
         devices.learn_custom_tools(session)
     # The other servers this computer works for. A server in a container is nobody's computer.
     here = settings.embedded_runner and settings.deployment != "docker"
     app.state.workers = Workers(Connections(runner_folder(settings))) if here else None
     app.state.join_limit = RateLimit(10, 600)  # per address: wrong codes for connecting a computer
+    app.state.vault_writes = RateLimit(10, 60)  # per computer: new boxes
+    app.state.vault_tries = RateLimit(40, 60)  # and all tries, also when somebody else was faster
     app.state.log_keeper = LogKeeper(session_factory, settings.data_dir)
     app.state.proxy_monitor = ProxyMonitor(
         session_factory, app.state.secret_box, settings.proxy_check_url, addresses=addresses
+    )
+    app.state.syncer = (
+        None
+        if settings.deployment == "docker"  # nobody's computer: it keeps the boxes of others
+        else Syncer(
+            Tools(session_factory, app.state.secret_box, settings.data_dir, app.state.proxy_monitor.check)
+        )
     )
     app.state.gateway = Gateway(session_factory, app.state.secret_box, addresses=addresses)
     app.state.gateway_models = ModelLists(session_factory, app.state.secret_box, app.state.gateway)
@@ -214,6 +235,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         transport=app.state.outbound.transport,
         count_remote=devices.count_remote,
     )
+    app.state.newest_tools = NewestTools(session_factory, app.state.update_context, settings.npm_registry_url)
     app.state.entry_codes = EntryCodes()
     app.state.oauth_clients = identity_oauth.clients_from_settings(settings)
     # The deployer's mail server (THINGPRISM_SMTP_*) sends sign-up codes and super admin test mail;
@@ -227,6 +249,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
     app.add_middleware(SealedRequests, key_of=_channel_keys(session_factory))
+    app.add_middleware(
+        SealedRequests, key_of=_vault_keys(session_factory, app.state.secret_box), place=keeping.PLACE
+    )
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(health.VersionHeaderMiddleware)
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
@@ -242,6 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit_api.security)
     app.include_router(accounts_api.router)
     app.include_router(transfer_api.router)
+    app.include_router(sync_api.router)
     app.include_router(environments_api.router)
     app.include_router(pools_api.router)
     app.include_router(usage_api.router)
@@ -251,6 +277,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pairing_api.router)  # before the one that reads what follows /devices/ as an id
     app.include_router(pairing_api.computers)
     app.include_router(computer_api.router)
+    app.include_router(vault_api.router)
+    app.include_router(vault_api.computers)
     app.include_router(devices_api.router)
     app.include_router(runner_api.router)
     app.include_router(folders_api.router)  # before /instances/{instance_id}
@@ -281,6 +309,17 @@ def _channel_keys(session_factory: sessionmaker[Session]) -> Callable[[uuid.UUID
     def key_of(device_id: uuid.UUID) -> bytes | None:
         with session_factory() as session:
             return devices.channel_key(session, device_id)
+
+    return key_of
+
+
+def _vault_keys(factory: sessionmaker[Session], box: SecretBox) -> Callable[[uuid.UUID], bytes | None]:
+    """Apart from those of ``_channel_keys``: these computers choose their numbers themselves, and must not be
+    taken for one that starts windows because they chose its number."""
+
+    def key_of(computer_id: uuid.UUID) -> bytes | None:
+        with factory() as session:
+            return vault.channel_key(session, box, computer_id)
 
     return key_of
 
@@ -339,6 +378,8 @@ def _mount_spa(app: FastAPI, dist: Path) -> None:
         if path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
         candidate = (dist / path).resolve()
+        # A page names the scripts of its own build, so an old one must not be kept (index.html, board.html).
+        fresh = {"Cache-Control": "no-cache"}
         if path and candidate.is_file() and candidate.is_relative_to(dist):
-            return FileResponse(candidate)
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+            return FileResponse(candidate, headers=fresh if candidate.suffix == ".html" else None)
+        return FileResponse(index, headers=fresh)

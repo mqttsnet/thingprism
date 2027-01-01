@@ -105,6 +105,11 @@ export function deleteNotification(workspaceId: string, notificationId: string) 
   )
 }
 
+/** Everything up to the newest one that was on the screen. */
+export function clearNotifications(workspaceId: string, upTo: string) {
+  return unwrap(api.POST('/api/workspaces/{workspace_id}/notifications/clear', { params: { path: ws(workspaceId) }, body: { up_to: upTo } }))
+}
+
 export function markAnnouncementRead(workspaceId: string, announcementId: string) {
   return unwrap(
     api.POST('/api/workspaces/{workspace_id}/announcements/{announcement_id}/read', {

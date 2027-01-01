@@ -1,0 +1,234 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Everything in a folder belongs to its target: a new file needs no change here (Xcode 16 and later). */
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* Icons.xcassets */; };
+		A10000000000000000000002 /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* Icons.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* Icons.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Icons.xcassets; path = ../.build/widgets/Icons.xcassets; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000003 /* Entitlements.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Entitlements.plist; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000011 /* ThingPrismWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ThingPrismWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000012 /* libthingprism_widgets.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = libthingprism_widgets.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000013 /* Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Tests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A30000000000000000000001 /* The tests make no widgets of their own */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Bundle.swift,
+			);
+			target = A60000000000000000000003 /* Tests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A40000000000000000000001 /* Widgets */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (A30000000000000000000001 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); path = Widgets; sourceTree = "<group>"; };
+		A40000000000000000000002 /* Reload */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Reload; sourceTree = "<group>"; };
+		A40000000000000000000003 /* Tests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		A50000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000000000000000000001 /* Widgets */,
+				A40000000000000000000002 /* Reload */,
+				A40000000000000000000003 /* Tests */,
+				A20000000000000000000001 /* Icons.xcassets */,
+				A20000000000000000000002 /* Info.plist */,
+				A20000000000000000000003 /* Entitlements.plist */,
+				A50000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A50000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000011 /* ThingPrismWidgets.appex */,
+				A20000000000000000000012 /* libthingprism_widgets.dylib */,
+				A20000000000000000000013 /* Tests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A60000000000000000000001 /* ThingPrismWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000002;
+			buildPhases = (
+				A70000000000000000000001 /* Sources */,
+				A70000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A40000000000000000000001 /* Widgets */,
+			);
+			name = ThingPrismWidgets;
+			productName = ThingPrismWidgets;
+			productReference = A20000000000000000000011 /* ThingPrismWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A60000000000000000000002 /* thingprism_widgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000003;
+			buildPhases = (
+				A70000000000000000000003 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A40000000000000000000002 /* Reload */,
+			);
+			name = thingprism_widgets;
+			productName = thingprism_widgets;
+			productReference = A20000000000000000000012 /* libthingprism_widgets.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		A60000000000000000000003 /* Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000004;
+			buildPhases = (
+				A70000000000000000000004 /* Sources */,
+				A70000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A40000000000000000000001 /* Widgets */,
+				A40000000000000000000003 /* Tests */,
+			);
+			name = Tests;
+			productName = Tests;
+			productReference = A20000000000000000000013 /* Tests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A90000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+			};
+			buildConfigurationList = A80000000000000000000001;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+			);
+			mainGroup = A50000000000000000000001;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A50000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A60000000000000000000001 /* ThingPrismWidgets */,
+				A60000000000000000000002 /* thingprism_widgets */,
+				A60000000000000000000003 /* Tests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A70000000000000000000002 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* Icons.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000002 /* Icons.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A70000000000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A70000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AB0000000000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				/* scripts/build-widgets.mjs signs, with the identity of the app. */
+				CODE_SIGNING_ALLOWED = NO;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = "$(MARKETING_VERSION)";
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				/* The app itself starts on older ones, without widgets. */
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				/* Both come from the script: they follow the app. */
+				MARKETING_VERSION = 0.0.0;
+				THINGPRISM_IDENTIFIER = com.mqttsnet.thingprism;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AB0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ThingPrism;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026-present MqttsNet";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THINGPRISM_IDENTIFIER).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AB0000000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				EXECUTABLE_PREFIX = lib;
+				LD_DYLIB_INSTALL_NAME = "@rpath/$(EXECUTABLE_PATH)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		AB0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(THINGPRISM_IDENTIFIER).widgets.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000001 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000002 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000003 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000004 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A90000000000000000000001 /* Project object */;
+}

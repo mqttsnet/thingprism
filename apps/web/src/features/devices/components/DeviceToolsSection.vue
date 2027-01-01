@@ -6,7 +6,7 @@ import { activeClientEntry, clientEntriesFor, type ClientAuthEntry } from '@/fea
 import ClientAuthSwitchSheet from '@/features/accounts/components/ClientAuthSwitchSheet.vue'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useAccountRights } from '@/features/accounts/useAccountRights'
-import { useVendors, type Provider } from '@/features/accounts/vendors'
+import { modeText, useVendors, type Provider } from '@/features/accounts/vendors'
 import { useInstances } from '@/features/instances/api'
 import { isLive } from '@/features/instances/state'
 import { attempt, traceLog } from '@/shared/api/attempt'
@@ -166,6 +166,11 @@ async function begin(provider: Provider, action: ToolPackage['action']) {
   busyKey.value = null
 }
 
+function upgradeText(row: InstalledCliRow): string {
+  if (isRunning(row.provider.id, 'upgrade')) return t('devices.cli.upgrading')
+  return row.newerVersion ? t('devices.cli.upgradeTo', { version: row.newerVersion }) : t('devices.cli.upgrade')
+}
+
 async function revert(row: InstalledCliRow) {
   busyKey.value = `revert:${row.provider.id}`
   try {
@@ -187,6 +192,7 @@ async function revert(row: InstalledCliRow) {
             <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
             <b class="tp-strong tp-ellipsis">{{ row.provider.name }}</b>
             <span v-if="row.version" class="tp-tag ver">v{{ row.version }}</span>
+            <span v-if="row.newerVersion" class="tp-tag newer">{{ t('devices.cli.newer', { version: row.newerVersion }) }}</span>
             <span class="tp-spacer" />
             <IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" />
           </div>
@@ -215,6 +221,9 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
+          <p v-if="row.desktop?.path && row.desktop.path !== row.path" class="tp-sub tp-ellipsis app" :title="row.desktop.path">
+            {{ modeText(row.provider, 'desktop') }}<template v-if="row.desktop.version"> {{ row.desktop.version }}</template> · {{ row.desktop.path }}
+          </p>
           <PackageFailure v-if="failure(row.provider.id, 'upgrade')" :failed="failure(row.provider.id, 'upgrade')!" />
           <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
@@ -255,17 +264,17 @@ async function revert(row: InstalledCliRow) {
               {{ t('devices.cli.revert') }}
             </UiButton>
             <UiButton
-              v-if="row.upgradeCmd && (ready || isRunning(row.provider.id, 'upgrade'))"
+              v-if="(row.upgradable && ready) || isRunning(row.provider.id, 'upgrade')"
               size="s"
               icon="up"
               :loading="busyKey === `upgrade:${row.provider.id}` || isRunning(row.provider.id, 'upgrade')"
               :disabled="!!busyKey || installing"
               @click="begin(row.provider, 'upgrade')"
             >
-              {{ t(isRunning(row.provider.id, 'upgrade') ? 'devices.cli.upgrading' : 'devices.cli.upgrade') }}
+              {{ upgradeText(row) }}
             </UiButton>
             <UiButton v-else-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
-              {{ t('devices.cli.docs') }}
+              {{ t(row.newerVersion ? 'devices.cli.upgradeThere' : 'devices.cli.docs') }}
             </UiButton>
           </div>
         </li>
@@ -388,6 +397,12 @@ async function revert(row: InstalledCliRow) {
   font-size: 11.5px;
 }
 
+.newer {
+  flex: none;
+  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
+  color: var(--tp-text);
+}
+
 .auth-row {
   display: flex;
   align-items: center;
@@ -422,6 +437,10 @@ async function revert(row: InstalledCliRow) {
   padding: 5px 8px;
   border-radius: 6px;
   background: var(--tp-soft);
+}
+
+.app {
+  margin: 0;
 }
 
 .tool-card.muted .path-row {

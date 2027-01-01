@@ -21,9 +21,11 @@ from thingprism.core.errors import AppError, Conflict, Forbidden
 from thingprism.core.live_rows import follow
 from thingprism.core.trace import register_hints
 from thingprism.integrations.providers.base import ProviderKind, Use
+from thingprism.integrations.providers.common import who
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import RestingModel
 from thingprism.modules.audit import service as audit
+from thingprism.modules.notifications import service as notifications
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -269,6 +271,7 @@ def delete(session: Session, ctx: WorkspaceContext, pool_id: uuid.UUID) -> None:
     """Dissolve a pool. Its accounts stay; windows that used it keep the account they run with."""
     pool = visible(session, ctx, pool_id)
     _audit(session, ctx, "pool.deleted", pool)
+    notifications.settle_about(session, ctx.workspace_id, pool.id)
     session.delete(pool)
     session.flush()
 
@@ -343,13 +346,22 @@ def _check_fits(
         raise Forbidden.because(why)
     if account.identity_key is None:
         return
-    for other in accounts.rows_of(session, pool.workspace_id, others):
+    rows = accounts.rows_of(session, pool.workspace_id, others)
+    crowded = who.crowded([account.identity_key, *(other.identity_key for other in rows)])
+    for other in rows:
+        if not who.same(other.identity_key, account.identity_key, crowded):
+            continue
         if other.identity_key == account.identity_key:
             raise Conflict(
                 f"它和「{other.name}」是同一个账号，额度只有一份",
                 code="pool_same_account",
                 params={"name": other.name},
             )
+        raise Conflict(
+            f"它和「{other.name}」是同一个邮箱，还不知道是不是同一份额度。先刷新两边的额度，再放到一起",
+            code="pool_maybe_same_account",
+            params={"name": other.name},
+        )
 
 
 def _take_out(session: Session, pool: Pool, row: PoolMemberRow) -> None:

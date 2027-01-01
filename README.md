@@ -51,7 +51,7 @@ Accounts are used in three ways:
 | | Work | Chat | Gateway |
 |---|---|---|---|
 | What for | Let AI do things on your computer: code, documents, files | Ask and talk, as on the vendor's website | Give AI to your other apps |
-| How | Starts the vendor's own command line, for Codex also the desktop app | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI and Anthropic protocols |
+| How | Starts the vendor's own command line, for Codex also the desktop app | Opens the vendor's own website, in a separate space for each account | One address and one key, with the OpenAI, Anthropic and Gemini protocols |
 | With | Codex, Claude Code, Kimi Code, Grok Build, OpenCode, GitHub Copilot, Antigravity | ChatGPT, Claude, Gemini, Copilot, Grok, Perplexity, Doubao, Qwen, Kimi, DeepSeek and more | API keys of OpenAI, Claude, Google, Grok, DeepSeek, Qwen, Kimi, Zhipu, Doubao, MiniMax, Mistral, OpenRouter, Ollama and any compatible API |
 
 Signing in is always done by the official programs and websites. ThingPrism does not copy sign-ins between computers, though you can move one of your own to another of your computers, and does not record what you talk about.
@@ -71,7 +71,7 @@ flowchart LR
     API["api<br/>accounts, pools, proxies"]
     WORKER["worker<br/>quota and jobs"]
     RUNNER["runner<br/>starts the official tools"]
-    GW["gateway<br/>OpenAI and Anthropic protocols"]
+    GW["gateway<br/>OpenAI, Anthropic and Gemini protocols"]
   end
   DB[("SQLite / PostgreSQL")]
   WEB --> API
@@ -98,7 +98,9 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 | **Chat** | The vendors' own websites, each account signed in for itself, in the desktop app or in a window of your Chrome or Edge |
 | **Separate space** | Each account has its own directory, browser data and settings. Time zone and language follow the proxy and can be changed. A check shows what a website would see |
 | **Computers** | Connect your own computers to a server and work with the accounts on them. Take accounts to another computer in a file locked with a password |
-| **Gateway** | One address and one key for your other apps, speaking the OpenAI and Anthropic protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
+| **Sync** | Keep one list on all your computers: accounts, tags, notes, proxies and pools. It is encrypted before it passes through a server, and neither the server nor whoever runs it can read it |
+| **Always in view** | Rest the pointer on the menu bar icon to see your quotas, put the figures you choose on a floating board, or use widgets on a Mac. Notifications say who it is about, what happened, and have a button for the next step |
+| **Gateway** | One address and one key for your other apps, speaking the OpenAI, Anthropic and Gemini protocols, with a fallback order and a token limit per app. It uses API keys, not subscription sign-ins |
 | **Skills and MCP** | One list for Codex, Claude Code and the others: what you add in one tool shows up here, and you choose which tool uses it |
 | **Usage** | Tokens by account, project and model, with input, cache, output and reasoning counted separately |
 | **Logs** | One action, one entry: each step, what failed, why, and a button to fix it. Keys, passwords and conversations are never written down |
@@ -197,7 +199,7 @@ Migrations run when the new version starts. On SQLite the database is backed up 
 
 **Backup and restore.** `docker compose exec -T thingprism thingprism backup -o - > thingprism-backup.tar.gz` writes the database and the generated secret key into one file while the server runs (SQLite or PostgreSQL; a backup of either restores into either). To restore into an installation without data, run `docker compose stop thingprism`, then `docker compose run --rm -T thingprism thingprism restore - < thingprism-backup.tar.gz`, then `docker compose up -d`. Sign-ins of subscriptions are not in it: they exist only on each computer, so sign in once more after moving to another one. The file opens the stored keys and passwords: keep it safe. See 备份与恢复 in [Release and maintenance](docs/release-maintenance.md).
 
-ThingPrism tells super admins when a new release is out (设置 → 关于, Settings → About, sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Set `THINGPRISM_UPDATE_CHECK=false` to turn the check off. Other installations:
+ThingPrism tells super admins when a new release is out (设置 → 关于, Settings → About, sets how often it looks, daily by default, and whether release candidates count) and shows how to update this installation. It never updates itself. Next to an official tool on a computer it also says when there is a newer version of it, which it asks the npm registry for once a day. Set `THINGPRISM_UPDATE_CHECK=false` to turn both off. Other installations:
 
 - **Built from source** (`make image && make up`): run `make update` in the checkout. It moves to the newest release tag (`TAG=vX.Y.Z` for another), rebuilds the image and restarts personal mode. It stops without changing anything if the checkout has local changes or commits that are not in the release. Running without Docker, use `scripts/update-source.sh --native`. Data stays in the volume, or in `.data/` (`THINGPRISM_DATA_DIR`) for a native run.
 - **Desktop app**: install the new package over the old one; the data directory is kept.
@@ -276,7 +278,8 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 
 | Version | Scope | Status |
 |---------|-------|--------|
-| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Current |
+| 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Released |
+| 0.2 | Sync between computers, a glance at the menu bar, the floating board, widgets for the Mac, quota resets and workspaces of Codex, keys from CC Switch | Current |
 | Later | More official tools, connecting computers without a screen, operating your computers from a phone | In development |
 
 ## Use and Licensing

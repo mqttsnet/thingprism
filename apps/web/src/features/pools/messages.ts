@@ -24,6 +24,7 @@ export default defineMessages({
       modelNobody: '{model} 现在没有账号能用',
       nobody: '没有可用的账号',
       back: '最早 {when}恢复（{name}）',
+      canReset: '「{name}」还可以重置 {count} 次',
       start: '启动',
       toGateway: '查看网关',
       dissolve: '删除号池',
@@ -59,7 +60,6 @@ export default defineMessages({
       pinned: '一直用「{name}」，不自动换号',
       unpinned: '已取消固定，恢复自动选号',
       action: {
-        probe: '测试连通性',
         main: '当主力',
         backup: '当备用',
         limit: '单独设下限…',
@@ -135,6 +135,7 @@ export default defineMessages({
       modelNobody: 'no account can be used for {model}',
       nobody: 'no account can be used',
       back: 'first one back {when} ({name})',
+      canReset: '“{name}” can still be reset once | “{name}” can still be reset {count} times',
       start: 'Start',
       toGateway: 'Show gateway',
       dissolve: 'Delete pool',
@@ -170,7 +171,6 @@ export default defineMessages({
       pinned: 'Always uses “{name}”, no switching',
       unpinned: 'Unpinned; accounts are picked again',
       action: {
-        probe: 'Test connectivity',
         main: 'Use first',
         backup: 'Make a backup',
         limit: 'Own limit…',

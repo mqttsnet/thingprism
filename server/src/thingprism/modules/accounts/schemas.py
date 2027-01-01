@@ -4,7 +4,7 @@ import zoneinfo
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 from thingprism.core.live import Live
 from thingprism.core.schemas import Reason
@@ -24,8 +24,28 @@ class AccountStatus(enum.StrEnum):
     """Nobody has looked yet: an imported key, for example."""
 
 
+class ResetUseOut(BaseModel):
+    """The latest time somebody used a reset of the account's quota."""
+
+    state: Literal["running", "unsure", "done", "failed"]
+    """``unsure``: no answer came. Using it again is the same attempt and takes no second one. ``failed``: it
+    was not used."""
+    message: Reason | None
+    asked_at: datetime
+
+
+class ResetsOut(BaseModel):
+    """What the vendor has given to fill up the quota at once. Only a person uses one, and cannot undo it."""
+
+    count: int
+    until: datetime | None
+    """When the first of them lapses; ``None``: not told, or never."""
+
+
 class QuotaOut(BaseModel):
     windows: list[QuotaWindow]
+    resets: ResetsOut | None = None
+    """``None``: there are none, or the vendor does not say."""
     source: str
     observed_at: datetime | None
     """When the numbers were read; ``None``: never."""
@@ -97,6 +117,7 @@ class AccountOut(BaseModel):
     options: dict[str, Any]
     quota: QuotaOut | None
     """``None``: the provider reports none."""
+    reset_use: ResetUseOut | None = None
     cooldown_until: datetime | None
     cooldown_reason: Reason | None
     resting_models: list[RestingModel] = Field(default_factory=list)
@@ -105,6 +126,8 @@ class AccountOut(BaseModel):
     base_url: str | None
     has_otp: bool
     identity_hint: str | None
+    vendor_workspace: str | None = None
+    """What the vendor calls the workspace the sign-in is for. One address may be in several."""
     environment_note: Reason | None
     last_used_at: datetime | None
     created_at: datetime
@@ -122,6 +145,23 @@ class AccountQuota(Live):
     account_id: uuid.UUID
 
 
+def _names(value: list[str]) -> list[str]:
+    return list(dict.fromkeys(name for one in value if (name := one.strip())))
+
+
+ModelNames = Annotated[
+    list[Annotated[str, Field(max_length=200)]], Field(max_length=200), AfterValidator(_names)
+]
+"""Names of models that somebody has typed, for a service that gives no list."""
+
+
+class AccountModels(BaseModel):
+    listed: bool
+    """Its service gives a list of its models."""
+    typed: list[str]
+    """Names that somebody has typed and the list does not have, as they were typed."""
+
+
 class AccountIn(BaseModel):
     """A new account with an API key. Every other kind is added by signing in (``POST /sign-ins``)."""
 
@@ -136,6 +176,7 @@ class AccountIn(BaseModel):
     proxy_id: uuid.UUID | None = None
     """Left out: the workspace's default proxy. ``null``: none, straight to the service."""
     pool_id: uuid.UUID | None = None
+    models: ModelNames = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
     note: str = Field(default="", max_length=500)
 
@@ -160,6 +201,8 @@ class AccountUpdate(BaseModel):
     options: dict[str, Any] | None = None
     api_key: str | None = Field(default=None, min_length=1, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
+    models: ModelNames | None = None
+    """The names somebody types in place of the ones typed before; what the service lists stays."""
 
     @field_validator("tags")
     @classmethod
@@ -215,6 +258,48 @@ class AccountImportResult(BaseModel):
     skipped: list[ImportSkipped]
 
 
+class CcSwitchService(BaseModel):
+    """A service with an API key that CC Switch has, once for all tools that use it there."""
+
+    rows: list[str]
+    """What to ask for to take it over."""
+    name: str
+    provider: str
+    """What the account will be of: the vendor whose address it is, or a service of one's own."""
+    base_url: str | None
+    """``None``: the vendor's own."""
+    speaks: list[str]
+    key_hint: str
+    """The end of the key. The key itself has not been sent."""
+    tools: list[str]
+    own_proxy: bool
+    """CC Switch reaches it through a proxy of its own. That is not taken along."""
+    known: bool
+    """This key is here already."""
+
+
+class CcSwitchSkipped(BaseModel):
+    name: str
+    reason: Reason
+
+
+class CcSwitchFound(BaseModel):
+    found: bool
+    """Whether CC Switch is on that computer."""
+    services: list[CcSwitchService]
+    left_out: list[CcSwitchSkipped]
+    """What cannot be taken over, a subscription's sign-in above all."""
+
+
+class CcSwitchTake(BaseModel):
+    rows: list[str] = Field(min_length=1, max_length=2000)
+
+
+class CcSwitchTaken(BaseModel):
+    created: list[AccountOut]
+    skipped: list[CcSwitchSkipped]
+
+
 # ---------------------------------------------------------------- signing in
 
 SignInStateName = Literal[
@@ -240,6 +325,8 @@ class SignInCreate(BaseModel):
     api_key: str | None = Field(default=None, max_length=1000)
     base_url: str | None = Field(default=None, max_length=2048)
     options: dict[str, Any] = Field(default_factory=dict)
+    models: ModelNames = Field(default_factory=list)
+    """With these an API key is kept although its service shows a web page where the list should be."""
     place: Literal["builtin", "system_browser"] | None = None
     """For ``browser``: where the official page opens. ``builtin``: in the account's own window, out through
     its proxy. ``system_browser``, and when nothing is said: in the user's own, with this computer's network
@@ -262,6 +349,8 @@ class SignInOut(BaseModel):
     url: str | None
     user_code: str | None
     message: Reason | None
+    help: Reason | None = None
+    """What to do about it."""
     account_id: uuid.UUID
     expires_at: datetime
     trace_id: str | None

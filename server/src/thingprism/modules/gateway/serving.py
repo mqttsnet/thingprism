@@ -8,7 +8,6 @@ The database is only touched between the steps, on other threads, and never held
 import asyncio
 import contextlib
 import logging
-import time
 import uuid
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -25,21 +24,29 @@ from thingprism.core.db import transaction_again, utcnow
 from thingprism.core.errors import AppError
 from thingprism.core.ratelimit import RateLimit
 from thingprism.core.schemas import Reason
+from thingprism.core.trace import help_with
 from thingprism.integrations.llm import (
+    Found,
     MediaAnswer,
+    Outcome,
     Part,
     Protocol,
     RequestError,
+    Target,
+    Upstream,
     UpstreamFailure,
+    count_tokens,
     field_of,
     send,
     send_endpoint,
+    try_out,
 )
 from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.exchange import CODECS, Answer
 from thingprism.integrations.proxies import ProxyEndpoint
 from thingprism.integrations.web import AddressRule, no_cookies
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountStatus
 
 from . import apps, catalog, records, routing
 from .callers import Caller, Refused
@@ -47,7 +54,7 @@ from .reasons import reason
 from .records import Step, Story
 from .routing import Route
 from .running import REQUESTS, Running
-from .schemas import GatewayModelTestOut
+from .schemas import GatewayTestOut
 from .telling import TELLING
 
 log = logging.getLogger("thingprism.gateway")
@@ -68,6 +75,8 @@ CONNECTIONS = 400
 """To all vendors together that are reached in the same way."""
 COUNT_ON_SECONDS = 5.0
 """How long an answer is read on after its client has left. The vendor counts the tokens at the very end."""
+
+AskWhole = Callable[[httpx2.AsyncClient, Target], Awaitable[MediaAnswer]]
 
 STATUS = {
     "rate_limited": 429,
@@ -181,11 +190,28 @@ class Gateway:
     ) -> Reply:
         """OpenAI-compatible non-chat endpoint (embeddings, images, audio) with full routing and failover.
         ``body``: JSON, or the parts of a form."""
-        story = Story(caller, "chat", streamed=False)
-        running = REQUESTS.begin(caller, story.id)
-        story.shown = TELLING.begins(caller)
+        model = body.get("model") if isinstance(body, dict) else field_of(body, "model")
+
+        def one(client: httpx2.AsyncClient, target: Target) -> Awaitable[MediaAnswer]:
+            return send_endpoint(client, target, path, body=body, headers=headers)
+
+        return await self._answer_whole(Story(caller, "chat"), model, one)
+
+    async def count(self, caller: Caller, body: dict[str, Any]) -> Reply:
+        """How many tokens a request would be, counted by a service that can. It is asked for free, so no
+        use of the account is written down."""
+
+        def one(client: httpx2.AsyncClient, target: Target) -> Awaitable[MediaAnswer]:
+            return count_tokens(client, target, body)
+
+        return await self._answer_whole(Story(caller, "generate"), body.get("model"), one, counts=True)
+
+    async def _answer_whole(self, story: Story, model: Any, ask: AskWhole, *, counts: bool = False) -> Reply:
+        """Everything that is no conversation: asked and answered in one piece."""
+        running = REQUESTS.begin(story.caller, story.id)
+        story.shown = TELLING.begins(story.caller)
         try:
-            reply = await self._answer_endpoint(story, running, path, body, headers)
+            reply = await self._answer_in_one_piece(story, running, model, ask, counts)
         except BaseException:
             REQUESTS.over(running)
             _tell_ended(story)
@@ -193,13 +219,8 @@ class Gateway:
         REQUESTS.over(running)
         return reply
 
-    async def _answer_endpoint(
-        self,
-        story: Story,
-        running: Running,
-        path: str,
-        body: dict[str, Any] | list[Part],
-        headers: Mapping[str, str],
+    async def _answer_in_one_piece(
+        self, story: Story, running: Running, model: Any, ask: AskWhole, counts: bool
     ) -> Reply:
         if REQUESTS.of_app(story.caller.app_id) > AT_ONCE:
             return await self._refuse(story, reason("gateway_too_many_at_once", limit=AT_ONCE), 429, 2)
@@ -208,11 +229,15 @@ class Gateway:
             why = reason("gateway_person_too_many_at_once", limit=AT_ONCE_PERSON)
             return await self._refuse(story, why, 429, 2)
         try:
-            answer = await running.unless_cut(self._ask_endpoint(story, running, path, body, headers))
+            answer = await running.unless_cut(self._ask_whole(story, running, model, ask, counts))
         except Refused as exc:
             if story.steps and story.steps[-1].left_because is None:
                 story.steps[-1].left_because = exc.reason.code
             return await self._refuse(story, exc.reason, exc.status, exc.retry_after)
+        except RequestError as exc:
+            story.status, story.note = 400, reason("upstream_bad_request")
+            await self._write(story)
+            return Reply(400, CODECS[story.protocol].write_error(400, exc.message, "invalid_request"))
         except UpstreamFailure as exc:
             status = STATUS.get(exc.kind, 502)
             wait = round(exc.retry_after) if exc.retry_after is not None else None
@@ -223,30 +248,23 @@ class Gateway:
             with anyio.CancelScope(shield=True):
                 await self._write(story)
             raise
-        story.outcome = answer.outcome
+        story.outcome = answer.outcome if not counts else None
         if story.shown:
             TELLING.speaks(story.caller, story.id, story.steps[-1].account_id)
         await self._write(story)
         return Reply(200, raw=answer.content, media_type=answer.media_type, headers=_reply_headers(story))
 
-    async def _ask_endpoint(
-        self,
-        story: Story,
-        running: Running,
-        path: str,
-        body: dict[str, Any] | list[Part],
-        headers: Mapping[str, str],
+    async def _ask_whole(
+        self, story: Story, running: Running, model: Any, ask: AskWhole, counts: bool
     ) -> MediaAnswer:
-        model = body.get("model") if isinstance(body, dict) else field_of(body, "model")
         named = {"model": model if isinstance(model, str) else ""}
 
         async def one(route: Route) -> MediaAnswer:
             client = self._client(route.proxy)
-            return await self._patiently(
-                route, lambda: send_endpoint(client, route.target, path, body=body, headers=headers)
-            )
+            return await self._patiently(route, lambda: ask(client, route.target))
 
-        return await self._whoever_can(story, running, named, "", one, talks=False)
+        speaks: Protocol | None = "generate" if counts else None
+        return await self._whoever_can(story, running, named, "", one, talks=counts, speaks=speaks)
 
     async def _answer(
         self, story: Story, running: Running, body: dict[str, Any], headers: Mapping[str, str]
@@ -292,99 +310,41 @@ class Gateway:
             return Reply(200, answer.body, headers=reply_headers)
         return Reply(200, chunks=self._passed_on(story, answer, running), headers=reply_headers)
 
-    async def probe(
-        self, workspace_id: uuid.UUID, model: str, account_id: uuid.UUID | None = None, *, by: uuid.UUID
-    ) -> GatewayModelTestOut:
-        """Send a minimal live probe to verify connectivity, routing and latency for a gateway model. It takes
-        a few tokens: so only when somebody (``by``) wants to know, and they are counted."""
-        started, at = time.monotonic(), utcnow()
+    async def try_out(
+        self, workspace_id: uuid.UUID, model: str | None, account_id: uuid.UUID | None, *, by: uuid.UUID
+    ) -> GatewayTestOut:
+        """Somebody (``by``) wants to know whether a key or a model works. It takes a few tokens: so only
+        then, and they are counted."""
 
-        def pick(session: Session) -> tuple[str, Route]:
-            resolved = catalog.choices(session, workspace_id).resolve(model)
+        def pick(session: Session) -> tuple[Route, Mapping[Protocol, Upstream], list[str]]:
+            resolved = catalog.choices(session, workspace_id).resolve(model) if model else ""
             if account_id is not None:
-                return resolved, routing.route_for_account(
-                    session, self._box, workspace_id, account_id, resolved
-                )
-            admin_caller = Caller(uuid.UUID(int=0), workspace_id, "probe", "", None, None, False, None)
-            wanted = routing.Wanted(model, resolved, "")
-            return resolved, routing.next_route(
-                session, self._box, admin_caller, wanted, frozenset(), utcnow()
-            )
+                route = routing.route_for_account(session, self._box, workspace_id, account_id, resolved)
+            else:
+                nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
+                wanted = routing.Wanted(model or "", resolved, "")
+                route = routing.next_route(session, self._box, nobody, wanted, frozenset(), utcnow())
+            return route, *catalog.about(session, workspace_id, route.account_id)
 
         try:
-            resolved, route = await self._with_session(pick)
+            route, formats, known = await self._with_session(pick)
         except Refused as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=model,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=exc.status,
-                error=exc.reason,
-            )
+            return _tried(Found(exc.reason, model=model or ""), None)
         except AppError as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=model,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=exc.status,
-                error=Reason(code=exc.code, text=exc.message, params=exc.params),
+            why = Reason(code=exc.code, text=exc.message, params=exc.params)
+            return _tried(Found(why, "proxy" if exc.code == "proxy_down" else None, model=model or ""), None)
+
+        async def told(outcome: Outcome, took: int) -> None:
+            await self._with_session(
+                lambda session: records.count_probe(
+                    session, workspace_id, route, outcome, by=by, at=utcnow(), took=took
+                )
             )
 
         client = self._client(route.proxy)
-        probe_body: dict[str, Any] = {
-            "model": route.target.model,
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 1,
-            "stream": False,
-        }
-        try:
-            asked = send(client, route.target, "chat", probe_body, headers={})
-            answer = await asyncio.wait_for(asked, timeout=20.0)
-        except TimeoutError:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=resolved,
-                account_id=route.account_id,
-                account_name=route.account_name,
-                provider=route.provider,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=504,
-                error=reason("vendor_unreachable"),
-                detail="timeout",
-            )
-        except UpstreamFailure as exc:
-            return GatewayModelTestOut(
-                ok=False,
-                model=model,
-                resolved_model=resolved,
-                account_id=route.account_id,
-                account_name=route.account_name,
-                provider=route.provider,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                status=STATUS.get(exc.kind, 502),
-                error=reason(exc.reason_code),
-                detail=exc.detail,
-            )
-        took = round((time.monotonic() - started) * 1000)
-
-        def note(session: Session) -> None:
-            accounts.succeeded(session, route.account_id, route.scope)
-            records.count_probe(session, workspace_id, route, answer.outcome, by=by, at=at, took=took)
-
-        await self._with_session(note)
-        return GatewayModelTestOut(
-            ok=True,
-            model=model,
-            resolved_model=resolved,
-            account_id=route.account_id,
-            account_name=route.account_name,
-            provider=route.provider,
-            latency_ms=took,
-            status=200,
-        )
+        found = await try_out(client, route.target, formats=formats, known=known, told=told)
+        await self._with_session(lambda session: _note_tried(session, workspace_id, route, found))
+        return _tried(found, route)
 
     async def _refuse(
         self, story: Story, why: Reason, status: int, retry_after: int | None, detail: str = ""
@@ -418,15 +378,16 @@ class Gateway:
         ask: Callable[[Route], Awaitable[T]],
         *,
         talks: bool = True,
+        speaks: Protocol | None = None,
     ) -> T:
         """Ask one account after the other, first for the model that was asked for and then for those that
-        may stand in for it."""
+        may stand in for it. Nobody stands in when something is counted: they count differently."""
         story.asked = "".join(c for c in str(body.get("model") or "")[:200] if c.isprintable())
 
         def settle(session: Session) -> tuple[routing.Wanted, list[str]]:
             apps.check_still_welcome(session, story.caller, utcnow())
             wanted = routing.settle(session, story.caller, body, hint)
-            return wanted, _fallback_chain(session, story.caller, wanted)
+            return wanted, _fallback_chain(session, story.caller, wanted) if speaks is None else []
 
         wanted, fallbacks = await self._with_session(settle)
         story.model, story.conversation = wanted.model, wanted.conversation
@@ -435,7 +396,7 @@ class Gateway:
         last_refused: Refused | None = None
         remaining = MOST_ACCOUNTS
         for current_model in candidates:
-            model_wanted = routing.Wanted(wanted.asked, current_model, wanted.conversation, talks)
+            model_wanted = routing.Wanted(wanted.asked, current_model, wanted.conversation, talks, speaks)
             tried_here: set[uuid.UUID] = set()
             while remaining > 0:
                 try:
@@ -617,6 +578,35 @@ def _tell_ended(story: Story) -> None:
         ok=story.status < 400,
         shown=story.shown,
     )
+
+
+def _tried(found: Found, route: Route | None) -> GatewayTestOut:
+    return GatewayTestOut(
+        works=found.works,
+        problem=found.problem,
+        help=help_with(found.problem),
+        fix=found.fix,
+        format=found.format,
+        near=found.near,
+        said=found.said,
+        model=found.model,
+        account_id=route.account_id if route is not None else None,
+        account_name=route.account_name if route is not None else "",
+        provider=route.provider if route is not None else "",
+        latency_ms=found.took_ms,
+    )
+
+
+def _note_tried(session: Session, workspace_id: uuid.UUID, route: Route, found: Found) -> None:
+    """What was learned by the way: the list of models, and whether the account can be used."""
+    row = accounts.get(session, workspace_id, route.account_id)
+    if found.models:
+        catalog.store_list(session, workspace_id, row.id, found.models)
+    if found.works:
+        accounts.succeeded(session, row.id, route.scope)
+        accounts.set_status(session, row, AccountStatus.OK)
+    elif found.problem is not None and found.problem.code == "try_key_refused":
+        accounts.failed(session, row.id, "", "unauthorized", utcnow())
 
 
 async def _next(chunks: AsyncIterator[bytes]) -> bytes | None:

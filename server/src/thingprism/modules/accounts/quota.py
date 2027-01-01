@@ -15,10 +15,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core.db import get_or_add
-from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow, Resets
 
 from .models import QuotaState, QuotaWindowRow
-from .schemas import QuotaOut
+from .schemas import QuotaOut, ResetsOut
 
 SOON = timedelta(minutes=1)
 """For an account near its limit, a doubtful number, and just after a reset."""
@@ -59,6 +59,7 @@ class Known:
             return None
         return QuotaOut(
             windows=list(self.windows),
+            resets=resets_left(self.state, now),
             source=self.state.source,
             observed_at=self.state.observed_at,
             stale=not self.fresh(now, every),
@@ -75,6 +76,16 @@ class Known:
 
 
 NOTHING = Known(None, ())
+
+
+def resets_left(state: QuotaState | None, now: datetime) -> ResetsOut | None:
+    """The resets that have not lapsed since the reading."""
+    if state is None or state.resets is None:
+        return None
+    told = Resets.model_validate(state.resets)
+    ahead = [at for at in told.until if at > now]
+    count = told.count - (len(told.until) - len(ahead))
+    return ResetsOut(count=count, until=min(ahead, default=None)) if count > 0 else None
 
 
 def known(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Known]:
@@ -103,16 +114,23 @@ def known(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUI
 
 
 def record(
-    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, reading: QuotaReading, now: datetime
+    session: Session,
+    workspace_id: uuid.UUID,
+    account_id: uuid.UUID,
+    reading: QuotaReading,
+    now: datetime,
+    *,
+    expected: bool = False,
 ) -> bool:
-    """Keep a reading. False: its numbers were not taken over (it failed, or is to be confirmed)."""
+    """Keep a reading. False: its numbers were not taken over (it failed, or is to be confirmed).
+    ``expected``: somebody has just had it filled up, so a jump is believed."""
     state = _state(session, workspace_id, account_id)
     if reading.error is not None:
         state.error = reading.error
         state.attempts += 1
         return False
     before = known(session, [account_id])[account_id]
-    if not state.confirm and _jumped(before.windows, reading.windows, now):
+    if not expected and not state.confirm and _jumped(before.windows, reading.windows, now):
         state.confirm = True
         return False
     state.confirm = False
@@ -120,6 +138,7 @@ def record(
     state.error = None
     state.source = reading.source
     state.observed_at = reading.observed_at
+    state.resets = reading.resets.model_dump(mode="json") if reading.resets and reading.resets.count else None
     session.execute(delete(QuotaWindowRow).where(QuotaWindowRow.account_id == account_id))
     seen: set[tuple[str, str]] = set()
     for w in reading.windows:

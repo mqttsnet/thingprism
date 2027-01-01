@@ -48,7 +48,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await page.reload()
     await expect(page.getByTestId('account-item').filter({ hasText: '公司' })).not.toContainText('正常')
     await page.getByTestId('notification-bell').click()
-    await expect(page.getByText('「公司」的登录收好了，还没有搬走')).toBeVisible()
+    await expect(page.getByTestId('todo-item').filter({ hasText: '公司' })).toContainText('登录收好了，保存文件才算搬走')
     await page.getByRole('button', { name: '去确认' }).click()
     await expect(page.getByRole('dialog', { name: '通知' })).toHaveCount(0) // it leaves with a movement
     const saved = page.waitForEvent('download')
@@ -61,7 +61,7 @@ test('accounts go to another computer in a locked file: the sign-in moves, it is
     await open(page, owner, 'accounts')
     await expect(page.getByTestId('account-item').filter({ hasText: '公司' })).not.toContainText('正常')
     await page.getByTestId('notification-bell').click()
-    await expect(page.getByText('「公司」的登录搬走了，那边能用了吗')).toBeVisible()
+    await expect(page.getByTestId('todo-item').filter({ hasText: '公司' })).toContainText('登录搬走了')
   })
 
   const there = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, locale: 'zh-CN' })

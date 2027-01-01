@@ -19,7 +19,7 @@ from thingprism.integrations.mail import Mailer, MailError
 from thingprism.modules.identity import service as identity
 from thingprism.modules.identity.schemas import UserOut
 from thingprism.modules.notifications import service as notifications
-from thingprism.modules.notifications.schemas import Category
+from thingprism.modules.notifications.schemas import Card, Category
 
 log = logging.getLogger("thingprism")
 
@@ -105,4 +105,5 @@ def _tell(session: Session, actor: UserOut, user: UserOut, code: str) -> None:
         title=reason(code, by=actor.display_name),
         detail=reason("note_not_you"),
         level="warning",
+        card=Card(kind="sign_in", line=reason(code.replace("note_", "line_"), by=actor.display_name)),
     )

@@ -34,6 +34,7 @@ from thingprism.integrations.providers.base import (
     ShareGroup,
     Use,
 )
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
@@ -46,12 +47,14 @@ from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
-from . import expiring, quota
+from . import cards as cards  # how a notice shows one
+from . import expiring, quota, resetting
 from . import watching as watching  # what open pages hear is said there
 from .arriving import (
     Brought,
     arrived,
     describe,
+    drop_otp,
     keep_otp,
     left,
     otp_secret,
@@ -60,11 +63,12 @@ from .arriving import (
     signed_in_again,
 )
 from .cooldown import ErrorKind
-from .models import Account, AccountSettings
-from .ports import Pools, connect_pools, pools
+from .models import Account, AccountSettings, ResetUse
+from .ports import Pools, connect_models, connect_pools, models, pools
 from .schemas import (
     AccountIn,
     AccountLoginOut,
+    AccountModels,
     AccountOut,
     AccountSettingsIO,
     AccountStatus,
@@ -98,9 +102,11 @@ __all__ = [
     "ErrorKind",
     "Pools",
     "arrived",
+    "connect_models",
     "connect_pools",
     "cool_down",
     "describe",
+    "drop_otp",
     "failed",
     "get",
     "in_use",
@@ -131,11 +137,12 @@ SHARED = ("name", "color", "tags", "note", "proxy_id", "cli_timezone", "otp_seal
 NOTE_FOR = timedelta(days=7)
 """How long a change of what the vendor sees is pointed out."""
 LOW_AGAIN = timedelta(hours=12)
-SIGNED_OUT = frozenset({"sign_in_needed", "sign_in_not_found", "api_key_refused"})
-"""Reasons of a failed reading that mean the sign-in is gone, not that reading went wrong."""
+SIGNED_OUT = frozenset({"sign_in_needed", "sign_in_not_found", "api_key_refused", "other_workspace"})
+"""Reasons of a failed reading that mean the sign-in is gone, or another one, not that reading went wrong."""
 
 register_reasons(
     {
+        "other_workspace": "这个邮箱现在登录的是另一个工作区，额度是分开的。重新登录时选原来的那个",
         "env_exit_changed": "{date} 换过出口",
         "env_proxy_changed": "{date} 换过代理",
         "env_region_changed": "{date} 改过时区或语言",
@@ -225,6 +232,12 @@ def logins(session: Session, row: Account, asker: Asker | None = None) -> list[A
         .order_by(Account.created_at, Account.id)
     )
     return [r for r in rows if asker is None or _may_see(asker, r)]
+
+
+def of_identity(session: Session, workspace_id: uuid.UUID, identity_id: uuid.UUID) -> list[Account]:
+    """The logins of an account, whoever may see them, the first one first."""
+    rows = select(Account).where(Account.workspace_id == workspace_id, Account.identity_id == identity_id)
+    return list(session.scalars(rows.order_by(Account.created_at, Account.id)))
 
 
 def statuses(session: Session, workspace_id: uuid.UUID) -> dict[str, dict[str, int]]:
@@ -333,6 +346,10 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
     pool_of = pools().pool_of(session, workspace_id)
     refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
     chosen = environments.settings_in(session, workspace_id)
+    uses = {
+        u.account_id: u
+        for u in session.scalars(select(ResetUse).where(ResetUse.workspace_id == workspace_id))
+    }
     grouped: dict[uuid.UUID, list[Account]] = {}
     for row in rows:
         grouped.setdefault(row.identity_id, []).append(row)
@@ -374,6 +391,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 share=Share(skills=first.share_skills, mcp=first.share_mcp, history=first.share_history),
                 options=dict(first.options),
                 quota=reading(first),
+                reset_use=resetting.shown(uses.get(first.id), now),
                 cooldown_until=rest.resting_until,
                 cooldown_reason=rest.resting_reason,
                 resting_models=tired.get(first.id, []),
@@ -381,6 +399,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 base_url=first.base_url,
                 has_otp=first.otp_sealed is not None,
                 identity_hint=first.identity_hint,
+                vendor_workspace=first.vendor_workspace,
                 environment_note=_environment(first, now),
                 last_used_at=max((r.last_used_at for r in group if r.last_used_at), default=None),
                 created_at=first.created_at,
@@ -496,6 +515,7 @@ def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSp
             id=row.id,
             provider=row.provider,
             email=row.email,
+            identity=row.identity_key,
             existing=row.login_method == LoginMethod.EXISTING,
             share=[name for name, on in share.items() if on],
             timezone=timezone,
@@ -523,8 +543,10 @@ def record_quota(
         return
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
-    was_used_up = quota.known(session, [row.id]).get(row.id, quota.NOTHING).used_up()
-    taken = quota.record(session, row.workspace_id, row.id, reading, now)
+    reading = _of_this_workspace(row, reading)
+    before = quota.known(session, [row.id]).get(row.id, quota.NOTHING)
+    by_hand = resetting.filled_by_hand(session, row.id, now)
+    taken = quota.record(session, row.workspace_id, row.id, reading, now, expected=by_hand)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
     elif reading.error is None:
@@ -540,9 +562,32 @@ def record_quota(
         limit=chosen.low_quota_percent,
     )
     if taken:
+        if _filled_up(before, quota.known(session, [row.id]).get(row.id, quota.NOTHING)):
+            notifications.over(session, row.workspace_id, Category.QUOTA_LOW, row.id)
         _tell_low(session, row, chosen.low_quota_percent)
-        if was_used_up:
+        if before.used_up() and not by_hand:  # whoever has just done that knows
             _tell_back(session, row)
+
+
+def _of_this_workspace(row: Account, reading: QuotaReading) -> QuotaReading:
+    """The first reading that tells the workspace completes what was noted before tools told it. Later ones
+    have to be of the same: the numbers of another workspace are another quota, and are not taken over."""
+    person, here = who.parts(row.identity_key)
+    if not reading.workspace or not person:
+        return reading
+    if not here:
+        row.identity_key = who.with_workspace(person, reading.workspace)
+    elif here != reading.workspace:
+        return QuotaReading(
+            source=reading.source, observed_at=reading.observed_at, error=reason("other_workspace")
+        )
+    return reading
+
+
+def _filled_up(before: quota.Known, after: quota.Known) -> bool:
+    """A new period has begun. A number that goes up and down by a little says nothing of the kind."""
+    was, left = before.tightest(), after.tightest()
+    return was is not None and left is not None and left - was > quota.JUMP
 
 
 def _tell_back(session: Session, row: Account) -> None:
@@ -557,6 +602,7 @@ def _tell_back(session: Session, row: Account) -> None:
         link=f"/w/{row.workspace_id}/accounts?id={row.identity_id}",
         ref_id=row.id,
         owner_id=row.owner_id,
+        card=cards.back(session, row),
     )
 
 
@@ -577,6 +623,7 @@ def _tell_low(session: Session, row: Account, limit: int) -> None:
         level="warning",
         quiet_for=LOW_AGAIN,
         owner_id=row.owner_id,
+        card=cards.low(session, row, None),
     )
 
 
@@ -749,6 +796,8 @@ def update(
     if data.api_key is not None and row.login_method == LoginMethod.API_KEY:
         keep_key(box, row, data.api_key.strip())
         set_status(session, row, AccountStatus.UNKNOWN)
+    if data.models is not None and row.kind == ProviderKind.API:
+        models().type_in(session, row, data.models)
     region_given = {name: getattr(data, name) for name in given & {"timezone", "locale"}}
     environments.change(session, row.workspace_id, row.identity_id, region_given)
     if row.proxy_id != proxy_before:
@@ -763,6 +812,10 @@ def update(
     if changed:
         _audit(session, ctx, "account.updated", row, {"fields": changed})
     return account_out(session, ctx, row)
+
+
+def models_of(session: Session, ctx: WorkspaceContext, account_id: uuid.UUID) -> AccountModels:
+    return models().known(session, get(session, ctx, account_id).id)
 
 
 def _set_all(group: Iterable[Account], field: str, value: Any) -> None:
@@ -897,8 +950,7 @@ def remove(session: Session, row: Account) -> None:
             {"provider": row.provider, "account_id": str(row.id)},
             None,
         )
-    notifications.settle(session, row.workspace_id, f"sign_in:{row.id}")
-    expiring.clear(session, row.workspace_id, row.id)
+    notifications.settle_about(session, row.workspace_id, row.id)
     session.delete(row)
     session.flush()
     if not logins(session, row):

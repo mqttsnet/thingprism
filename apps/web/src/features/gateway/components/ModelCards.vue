@@ -1,35 +1,23 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { ref } from 'vue'
 
-import { attempt } from '@/shared/api/attempt'
-import { reasonText } from '@/shared/i18n/reasons'
+import { useKeyTest } from '@/features/accounts/keyTest'
 import { t } from '@/shared/i18n/text'
-import { elapsedText } from '@/shared/lib/time'
 import IconButton from '@/shared/ui/IconButton.vue'
 import { RowOf } from '@/shared/ui/row'
-import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useGatewayApi, type GatewayModel, type GatewayModelTestOut } from '../api'
+import { isTyped, type GatewayModel } from '../api'
 import { useGatewayActions } from '../useGatewayActions'
 import FallbackSheet from './FallbackSheet.vue'
 import RouteSteps from './RouteSteps.vue'
 
-/** Card grid for gateway models: provider routing order, fallback chain, live latency probe and switch. */
+/** Card grid for gateway models: provider routing order, models that stand in for it, and a switch. */
 defineProps<{ models: readonly GatewayModel[]; allModels: readonly GatewayModel[]; editable: boolean }>()
-const api = useGatewayApi()
 const actions = useGatewayActions()
+const keyTest = useKeyTest()
 
 const editingFallbacks = ref<GatewayModel | null>(null)
-const testing = reactive<Record<string, boolean>>({})
-const results = reactive<Record<string, GatewayModelTestOut>>({})
-
-async function runTest(model: GatewayModel) {
-  testing[model.name] = true
-  const answer = await attempt(api.testModel({ model: model.name }), t('common.failed'))
-  testing[model.name] = false
-  if (answer) results[model.name] = answer.value
-}
 </script>
 
 <template>
@@ -39,6 +27,7 @@ async function runTest(model: GatewayModel) {
         <div class="title-block">
           <b class="tp-strong tp-ellipsis" :title="model.name">{{ model.name }}</b>
           <span v-if="model.alias_of" class="tp-sub tp-ellipsis sub">{{ t('gateway.aliasOf', { model: model.alias_of }) }}</span>
+          <span v-else-if="isTyped(model)" class="tp-sub sub">{{ t('gateway.typed') }}</span>
         </div>
         <UiSwitch
           :model-value="model.enabled"
@@ -54,28 +43,10 @@ async function runTest(model: GatewayModel) {
         {{ t('gateway.fallbackList', { list: model.fallbacks.join(' → ') }) }}
       </div>
 
-      <div v-if="results[model.name]" class="probe tp-sub">
-        <StatusDot :tone="results[model.name]!.ok ? 'ok' : 'error'" />
-        <span v-if="results[model.name]!.ok" class="tp-number">
-          {{
-            t('gateway.probeOk', {
-              ms: elapsedText(results[model.name]!.latency_ms),
-              account: results[model.name]!.account_name || results[model.name]!.provider,
-            })
-          }}
-        </span>
-        <span v-else class="tp-warn">
-          {{
-            reasonText(results[model.name]!.error) ||
-              t('gateway.requestFailed', { status: results[model.name]!.status })
-          }}
-        </span>
-      </div>
-
       <div v-if="editable" class="foot">
         <RowOf :name="model.name">
           <template v-if="!model.name.endsWith('*')">
-            <IconButton icon="play" :label="t('gateway.testModel')" :loading="!!testing[model.name]" @click="runTest(model)" />
+            <IconButton icon="radar" :label="t('accounts.test.start')" @click="keyTest.open({ kind: 'model', name: model.name })" />
             <IconButton icon="sliders" :label="t('gateway.setFallbacks')" @click="editingFallbacks = model" />
           </template>
           <IconButton v-if="model.order.length > 1" icon="swap" :label="t('gateway.reorder')" @click="actions.setFirst(model)" />
@@ -136,13 +107,6 @@ async function runTest(model: GatewayModel) {
 }
 
 .fallback {
-  font-size: 12px;
-}
-
-.probe {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: 12px;
 }
 

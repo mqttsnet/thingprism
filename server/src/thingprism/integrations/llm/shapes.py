@@ -1,4 +1,4 @@
-"""Small helpers shared by the three translators: reading loose JSON, and names and ids."""
+"""Small helpers shared by the translators: reading loose JSON, and names and ids."""
 
 import json
 import re
@@ -8,8 +8,8 @@ from typing import Any, Literal
 
 from .conversation import EFFORTS, Document, Effort, Image
 
-Protocol = Literal["chat", "responses", "messages"]
-PROTOCOLS: tuple[Protocol, ...] = ("chat", "responses", "messages")
+Protocol = Literal["chat", "responses", "messages", "generate"]
+PROTOCOLS: tuple[Protocol, ...] = ("chat", "responses", "messages", "generate")
 
 _DATA_URL = re.compile(r"^data:([\w.+-]+/[\w.+-]+)?(?:;[\w=.+-]+)*;base64,(.*)$", re.DOTALL)
 _UNSAFE = re.compile(r"[^A-Za-z0-9_-]")

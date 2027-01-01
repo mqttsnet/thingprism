@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
+import { timeZone } from '@/features/usage/api'
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
@@ -8,7 +9,7 @@ export type Gateway = Schemas['GatewayOut']
 export type GatewayApp = Schemas['GatewayAppOut']
 export type GatewayAppUpdate = Schemas['GatewayAppUpdate']
 export type GatewayModel = Schemas['GatewayModelOut']
-export type GatewayModelTestOut = Schemas['GatewayModelTestOut']
+export type GatewayTestOut = Schemas['GatewayTestOut']
 export type GatewayRequest = Schemas['GatewayRequestOut']
 export type GatewayRequestStats = Schemas['GatewayRequestStats']
 export type GatewayRequestStatusFilter = 'all' | 'ok' | 'error' | 'fallback'
@@ -36,11 +37,22 @@ export function useGatewayApps(everyMs = 15_000, enabled: MaybeRefOrGetter<boole
   })
 }
 
-export function useGatewayModels() {
+/** Nobody's service lists it: the name is there because somebody has typed it. */
+export const isTyped = (model: Pick<GatewayModel, 'order'>) => model.order.length > 0 && model.order.every((s) => s.typed)
+
+const WHICH = {
+  talk: (all: GatewayModel[]) => all.filter((m) => !m.makes),
+  other: (all: GatewayModel[]) => all.filter((m) => m.makes),
+  all: undefined,
+}
+
+/** Models that hold a conversation, unless somebody asks for the `other` ones (embeddings, pictures, speech). */
+export function useGatewayModels(which: keyof typeof WHICH = 'talk') {
   const workspaceId = useWorkspaceId()
   return useQuery({
     queryKey: ['gateway-models', workspaceId],
     queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/gateway/models', { params: inWorkspace(workspaceId.value) })),
+    select: WHICH[which],
   })
 }
 
@@ -104,6 +116,23 @@ export function useGatewayRequestStats(appId: MaybeRefOrGetter<string | null> = 
   })
 }
 
+/** How many requests came in each hour of today, where the reader is. */
+export function useGatewayToday(enabled: MaybeRefOrGetter<boolean> = true) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: ['gateway-today', workspaceId],
+    queryFn: async () => {
+      const query = { hours: '1', tz: timeZone() } as const
+      const stats = await unwrap(
+        api.GET('/api/workspaces/{workspace_id}/gateway/requests/stats', { params: { ...inWorkspace(workspaceId.value), query } }),
+      )
+      return stats.today ?? []
+    },
+    enabled: computed(() => toValue(enabled)),
+    refetchInterval: 60_000,
+  })
+}
+
 export function useGatewayApi() {
   const workspaceId = useWorkspaceId()
   const client = useQueryClient()
@@ -111,9 +140,9 @@ export function useGatewayApi() {
   const app = (id: string) => ({ params: inWorkspace(workspaceId.value, { app_id: id }) })
   const named = (name: string) => ({ params: inWorkspace(workspaceId.value, { name }) })
 
-  async function after<T>(work: Promise<T>, key: string): Promise<T> {
+  async function after<T>(work: Promise<T>, ...keys: string[]): Promise<T> {
     const result = await work
-    void client.invalidateQueries({ queryKey: [key] })
+    for (const key of keys) void client.invalidateQueries({ queryKey: [key] })
     return result
   }
 
@@ -137,8 +166,9 @@ export function useGatewayApi() {
       after(unwrap(api.PATCH('/api/workspaces/{workspace_id}/gateway/models/{name}', { ...named(name), body })), 'gateway-models'),
     refreshModels: () =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/refresh', here())), 'gateway-models'),
-    testModel: (body: Schemas['GatewayModelTestIn']) =>
-      unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/test', { ...here(), body })),
+    /** It tells what became of the account as well, and reads its list of models by the way. */
+    testModel: (body: Schemas['GatewayTestIn']) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/models/test', { ...here(), body })), 'gateway-models', 'accounts', 'pools'),
     addAlias: (body: Schemas['GatewayAliasIn']) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/aliases', { ...here(), body })), 'gateway-models'),
     removeAlias: (name: string) =>

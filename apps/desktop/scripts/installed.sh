@@ -49,6 +49,12 @@ case "$pkg" in
     hdiutil detach "$mnt" >/dev/null
     app=/Applications/ThingPrism.app
     codesign --verify --deep --strict --verbose=2 "$app"
+    # The widgets: the system starts them only in a sandbox, and reads what one can choose from their description.
+    widgets="$app/Contents/PlugIns/ThingPrismWidgets.appex"
+    codesign -d --entitlements - --xml "$widgets" 2>/dev/null | grep -q 'com.apple.security.app-sandbox' \
+      || { echo "::error::the widgets are missing or have no sandbox"; exit 1; }
+    test -f "$widgets/Contents/Resources/Metadata.appintents/extract.actionsdata"
+    codesign --verify --strict "$app/Contents/Frameworks/libthingprism_widgets.dylib"
     accepted=0
     spctl --assess --type execute -vvv "$app" >"$logs/gatekeeper.txt" 2>&1 || accepted=$?
     cat "$logs/gatekeeper.txt"

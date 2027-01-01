@@ -33,6 +33,7 @@ from thingprism.core.redact import hiding
 from thingprism.core.trace import trace
 from thingprism.integrations.bundle import BundleError, seal, unseal
 from thingprism.integrations.providers.base import Movable, Provider, ToolFailed
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.common.files import write_atomic
 from thingprism.integrations.providers.common.links import OWN, is_link
 
@@ -214,7 +215,7 @@ class Moves:
                     identity = provider.isolation.identity(call)
                 if identity is None:
                     raise ToolFailed(reason("move_not_accepted", tool=provider.descriptor.name))
-                if person and identity.key and identity.key != person:
+                if person and identity.key and not who.same(identity.key, person):
                     raise ToolFailed(reason("move_other_person"))
             except BaseException:
                 for name in files:

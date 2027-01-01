@@ -24,8 +24,8 @@ from thingprism.core.errors import AppError, BadGateway, Conflict, Forbidden, No
 from thingprism.core.reasons import reason, register_reasons
 from thingprism.core.redact import hiding
 from thingprism.core.schemas import Reason
-from thingprism.core.trace import event, trace
-from thingprism.integrations.llm import check_key
+from thingprism.core.trace import event, help_with, trace
+from thingprism.integrations.llm import check_key, what_is_wrong
 from thingprism.integrations.providers.base import (
     Identity,
     LoginMethod,
@@ -34,7 +34,7 @@ from thingprism.integrations.providers.base import (
     SignInProgress,
     SignInState,
 )
-from thingprism.integrations.providers.common import custom_tool
+from thingprism.integrations.providers.common import custom_tool, who
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
@@ -47,7 +47,7 @@ from thingprism.runner.environments.sign_in import SignInPlace
 
 from . import service
 from .models import Account, SignIn
-from .ports import pools
+from .ports import models, pools
 from .schemas import (
     AccountIn,
     AccountOut,
@@ -71,7 +71,12 @@ register_reasons(
     {
         "sign_in_replaced": "已经开始了新的一次登录",
         "sign_in_other_account": "这次登录的是另一个账号，已经更新邮箱",
+        "sign_in_other_workspace": "这次登录的是同一个邮箱的另一个工作区，已经换成它",
         "sign_in_already_added": "这个账号已经在列表里了",
+        "sign_in_maybe_added": "「{name}」是同一个邮箱，还没读到它是哪个工作区。先刷新它的额度"
+        "（登录失效就重新登录），再加这一个",
+        "sign_in_workspace_untold": "已经有同一个邮箱的「{name}」，这个版本的 {tool} 说不出现在是哪个工作区。"
+        "要加另一个工作区，先更新 {tool}",
         "not_in_pool": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次",
         "page_signed_out": ("官方网页上已经退出登录了", "Signed out on the official page"),
     }
@@ -134,6 +139,8 @@ def start(
             sign_in.state = SignInState.WAITING_BROWSER.value
         else:
             t.step("device", "交给这台电脑上的官方程序")
+            if row.draft:
+                _ask_who_is_there(session, row)
             _send(session, sign_in, row, data, box)
     return _out(sign_in)
 
@@ -169,6 +176,8 @@ def _account(
         device_id = _device(session, ctx, wanted)
         if found.id.startswith(custom_tool.PREFIX) and _home_of(session, ctx, found) != device_id:
             raise Conflict("这个工具不在那台电脑上", code="tool_on_another_computer")
+    if device_id is not None:
+        devices.hold(session, device_id)
     row, belongs_to = None, old
     if old is not None:
         if service.vendor_of(old.provider) != found.descriptor.vendor_id:
@@ -192,11 +201,12 @@ def _account(
             draft=True,
             belongs_to=belongs_to,
         )
+        if old is not None and not service.hold(session, old.id):
+            # Removed since it was found, and with it the login. It must not come back as a new account.
+            raise service.AccountNotFound("账号不存在")
         if data.options:
             created.options = service.checked_options(found, data.options)
         return created
-    if device_id is not None:
-        devices.hold(session, device_id)
     if not service.hold(session, row.id):  # or it would be signed in there for nobody
         raise service.AccountNotFound("账号不存在")
     if row.device_id is not None and row.device_id != device_id:
@@ -333,12 +343,16 @@ def _try_key(
     key = (data.api_key or "").strip()
     base_url = service.address(data.base_url)
     sign_in.state = SignInState.CHECKING.value
-    problem = _key_problem(session, row, found, base_url, key, box, outbound)
-    if problem is not None:
+    problem, listed = _key_problem(session, row, found, base_url, key, box, outbound)
+    if problem is not None and (listed or not data.models):
         return problem
     row.base_url = base_url
     service.keep_key(box, row, key)
+    if data.models:
+        models().type_in(session, row, data.models)
     _done(session, ctx, sign_in, row, None)
+    if not listed and sign_in.message is None:
+        sign_in.message = problem or (reason("try_no_list") if not data.models else None)
     return None
 
 
@@ -350,9 +364,10 @@ def _key_problem(
     key: str,
     box: SecretBox,
     outbound: Outbound,
-) -> Reason | None:
+) -> tuple[Reason | None, bool]:
+    """What is wrong with the key, and whether the service has given a list of its models."""
     if found.gateway is None:
-        return None
+        return None, True
     proxy = proxies.endpoint(session, box, row.proxy_id) if row.proxy_id is not None else None
     with hiding(key):
         failure = check_key(
@@ -364,7 +379,11 @@ def _key_problem(
             addresses=outbound.addresses,
             transport=outbound.transport,
         )
-    return None if failure is None else reason(failure.reason_code)
+    if failure is None:
+        return None, True
+    if failure.no_list and not failure.page:
+        return None, False
+    return what_is_wrong(failure, own_address=base_url is not None)[0], not failure.no_list
 
 
 def add_key(
@@ -384,6 +403,7 @@ def add_key(
             api_key=data.api_key,
             base_url=data.base_url,
             options=data.options,
+            models=data.models,
         ),
         box,
         outbound=outbound,
@@ -402,10 +422,10 @@ def recheck_key(session: Session, row: Account, box: SecretBox, *, outbound: Out
     """See whether a stored key still works (刷新)."""
     found = service.provider(row.provider)
     key = service.secret(session, box, row.id)
-    problem = _key_problem(session, row, found, row.base_url, key, box, outbound)
-    if problem is None:
+    problem, listed = _key_problem(session, row, found, row.base_url, key, box, outbound)
+    if problem is None or (not listed and models().known(session, row.id).typed):
         service.set_status(session, row, AccountStatus.OK)
-    elif problem.code in ("upstream_unauthorized", "upstream_forbidden"):
+    elif problem.code in ("try_key_refused", "try_place_refused"):
         service.set_status(session, row, AccountStatus.NEEDS_LOGIN, problem)
     else:
         raise BadGateway.because(problem)
@@ -506,6 +526,14 @@ def pasted(session: Session, _device: Any, ref: str | None, result: dict[str, An
         row.state, row.message = SignInState.WAITING_PASTE.value, why
 
 
+def signed_in_since(session: Session, account_id: uuid.UUID, moment: datetime) -> bool:
+    """Whether a sign-in has worked since. What was asked before that may be about somebody else."""
+    found = select(SignIn.id).where(
+        SignIn.account_id == account_id, SignIn.state == SignInState.DONE.value, SignIn.ended_at > moment
+    )
+    return session.scalar(found.limit(1)) is not None
+
+
 def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: str | None = None) -> None:
     """The official page of a chat login shows that somebody is, or that nobody is, signed in there."""
     account = session.get(Account, account_id)
@@ -561,12 +589,17 @@ def _done(
             _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
             return
     if identity is not None:
-        if first and _same_person(session, row, identity) is not None:
-            _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
+        if first and (other := _same_person(session, row, identity)) is not None:
+            _finish(sign_in, SignInState.FAILED, _why_not_twice(session, other, identity))
             return
-        if row.identity_key and identity.key and row.identity_key != identity.key:
+        if who.elsewhere(row.identity_key, identity.key):
+            message = reason("sign_in_other_workspace")
+        elif row.identity_key and identity.key and not who.same(row.identity_key, identity.key):
             message = reason("sign_in_other_account")
-        row.identity_key = identity.key or row.identity_key
+        if identity.key:
+            kept = who.same(row.identity_key, identity.key)
+            row.vendor_workspace = identity.workspace or (row.vendor_workspace if kept else None)
+        row.identity_key = who.fuller(identity.key, row.identity_key)
         row.identity_hint = identity.hint or row.identity_hint
         row.email = identity.email or row.email
         row.plan = identity.plan or row.plan
@@ -600,17 +633,46 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
     """The same account of the vendor, signed in on the same computer under another entry."""
     if not identity.key:
         return None
-    return session.scalar(
+    others = session.scalars(
         select(Account).where(
             Account.workspace_id == row.workspace_id,
             Account.provider == row.provider,
-            Account.identity_key == identity.key,
+            Account.identity_key.is_not(None),
             Account.owner_id.is_not_distinct_from(row.owner_id),
             Account.device_id == row.device_id,
             Account.id != row.id,
             Account.draft.is_(False),
         )
+    ).all()
+    crowded = who.crowded([identity.key, *(o.identity_key for o in others)])
+    return next((o for o in others if who.same(o.identity_key, identity.key, crowded)), None)
+
+
+def _why_not_twice(session: Session, other: Account, identity: Identity) -> Reason:
+    """The same account, or one of the same person where one of the two does not say its workspace. That is
+    not claimed to be the same."""
+    if other.identity_key == identity.key:
+        return reason("sign_in_already_added")
+    if who.parts(other.identity_key)[1]:
+        tool = service.provider(other.provider).descriptor.name
+        return reason("sign_in_workspace_untold", name=other.name, tool=tool)
+    service.read_soon(session, other.id)
+    return reason("sign_in_maybe_added", name=other.name)
+
+
+def _ask_who_is_there(session: Session, row: Account) -> None:
+    """Somebody is about to add another one. Those here that came before their tool told the workspace are
+    read meanwhile, so that it is known by then which of them is the same."""
+    there = select(Account).where(
+        Account.workspace_id == row.workspace_id,
+        Account.provider == row.provider,
+        Account.device_id == row.device_id,
+        Account.identity_key.is_not(None),
+        Account.draft.is_(False),
     )
+    for other in session.scalars(there).all():
+        if not who.parts(other.identity_key)[1]:
+            service.read_soon(session, other.id)
 
 
 def _finish(row: SignIn, state: SignInState, message: Reason | None) -> None:
@@ -688,6 +750,7 @@ def _out(row: SignIn) -> SignInOut:
         url=row.url,
         user_code=row.user_code,
         message=row.message,
+        help=help_with(row.message) if row.state in (SignInState.FAILED, SignInState.DONE) else None,
         account_id=row.account_id,
         expires_at=row.created_at + TIMEOUT,
         trace_id=row.trace_id,

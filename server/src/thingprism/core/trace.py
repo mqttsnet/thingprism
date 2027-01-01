@@ -156,6 +156,12 @@ def hint_for(code: str) -> Hint | None:
     return _hints.get(code)
 
 
+def help_with(why: Reason | None) -> Reason | None:
+    """What helps, to be shown beside the reason itself."""
+    hint = _hints.get(why.code) if why is not None else None
+    return Reason(code=f"{HINT}{why.code}", text=hint.text) if why is not None and hint is not None else None
+
+
 # ---------------------------------------------------------------- the current action
 
 

@@ -23,7 +23,7 @@ import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 import UiSwitch from '@/shared/ui/UiSwitch.vue'
 
-import { useGateway, useGatewayApi, useGatewayApps, useGatewayModels, type GatewayApp } from '../api'
+import { useGateway, useGatewayApi, useGatewayApps, useGatewayModels, type GatewayApp, type GatewayModel } from '../api'
 import { mcpAddress, modelAddress } from '../clients'
 import AddressCard from '../components/AddressCard.vue'
 import AliasSheet from '../components/AliasSheet.vue'
@@ -33,6 +33,7 @@ import AppTable from '../components/AppTable.vue'
 import ConnectSheet from '../components/ConnectSheet.vue'
 import ModelCards from '../components/ModelCards.vue'
 import ModelTable from '../components/ModelTable.vue'
+import OtherModels from '../components/OtherModels.vue'
 import RequestTable from '../components/RequestTable.vue'
 import ScopePicker from '../components/ScopePicker.vue'
 import { useGatewayActions } from '../useGatewayActions'
@@ -48,6 +49,7 @@ const gateway = useGateway()
 const gatewayApi = useGatewayApi()
 const apps = useGatewayApps()
 const models = useGatewayModels()
+const others = useGatewayModels('other')
 const pools = usePools()
 const signIn = useSignInFlow()
 const now = useNow()
@@ -95,13 +97,10 @@ const allModels = computed(() => models.data.value ?? [])
 const enabledModelCount = computed(() => allModels.value.filter((m) => m.enabled).length)
 const disabledModelCount = computed(() => allModels.value.length - enabledModelCount.value)
 const aliasModelCount = computed(() => allModels.value.filter((m) => !!m.alias_of).length)
-const shownModels = computed(() => {
+function searched(models: readonly GatewayModel[]) {
   const words = modelSearch.value.toLowerCase().split(/\s+/).filter(Boolean)
-  return allModels.value.filter((model) => {
-    if (modelStatus.value === 'enabled' && !model.enabled) return false
-    if (modelStatus.value === 'disabled' && model.enabled) return false
-    if (modelStatus.value === 'alias' && !model.alias_of) return false
-    if (!words.length) return true
+  if (!words.length) return models
+  return models.filter((model) => {
     const text = [
       model.name,
       model.alias_of ?? '',
@@ -112,7 +111,15 @@ const shownModels = computed(() => {
       .toLowerCase()
     return words.every((w) => text.includes(w))
   })
-})
+}
+const shownModels = computed(() =>
+  searched(allModels.value).filter((model) => {
+    if (modelStatus.value === 'enabled') return model.enabled
+    if (modelStatus.value === 'disabled') return !model.enabled
+    return modelStatus.value !== 'alias' || !!model.alias_of
+  }),
+)
+const shownOthers = computed(() => (modelStatus.value === 'all' ? searched(others.data.value ?? []) : []))
 const hasModelFilters = computed(() => !!modelSearch.value.trim() || modelStatus.value !== 'all')
 
 const state = computed(() => {
@@ -145,7 +152,7 @@ function nameModel(name = '') {
   <AsyncState :query="gateway" :what="t('nav.gateway')">
     <div v-if="gateway.data.value" class="tp-scroll">
       <div class="addresses">
-        <AddressCard icon="gate" :name="t('gateway.modelAddress')" :address="modelAddress(gateway.data.value)" :speaks="['OpenAI', 'Responses', 'Anthropic']" :off="!gateway.data.value.enabled" />
+        <AddressCard icon="gate" :name="t('gateway.modelAddress')" :address="modelAddress(gateway.data.value)" :speaks="['OpenAI', 'Anthropic', 'Gemini']" :off="!gateway.data.value.enabled" />
         <AddressCard icon="mcp" :name="t('gateway.mcpAddress')" :address="mcpAddress(gateway.data.value)" :speaks="['MCP']" :off="!gateway.data.value.enabled" />
       </div>
       <ScopePicker :gateway="gateway.data.value" :editable="manages" />
@@ -240,6 +247,7 @@ function nameModel(name = '') {
           <ModelCards v-else-if="preferences.gatewayView === 'cards'" :models="shownModels" :all-models="allModels" :editable="manages" />
           <ModelTable v-else :models="shownModels" :editable="manages" />
         </template>
+        <OtherModels v-if="shownOthers.length" :models="shownOthers" />
       </AsyncState>
 
       <RequestTable v-else :now="now" />

@@ -6,13 +6,15 @@
 //! - `server`: the bundled server, started and stopped with the app; `port`: where it listens; `appimage`: what is
 //!   particular when the app is a mounted file (Linux)
 //! - `startup`: from the start of the program to the first page
-//! - `window`, `downloads`: the main window, its links and what is saved from it
+//! - `window`, `downloads`: the main window, its links and what is saved from it; `awake`: its page goes on while it
+//!   is hidden (macOS)
 //! - `lock`: covers what is shown when nobody is there
 //! - `menu`: the menu at the top of the screen (macOS)
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
 //! - `line`: what only this app may ask the server
 //! - `links`: `thingprism://…`
 //! - `tray`, `autostart`: staying alive without a window, starting with the system
+//! - `board`: the board on the desktop and the glance under the icon
 //! - `identity`: is it really the owner who sits here
 //! - `folder`: the system's folder dialog
 //! - `update`: updates of the app itself
@@ -25,6 +27,9 @@
 #[cfg(target_os = "linux")]
 mod appimage;
 mod autostart;
+#[cfg(target_os = "macos")]
+mod awake;
+mod board;
 mod commands;
 mod downloads;
 mod folder;
@@ -94,6 +99,13 @@ fn main() {
             tray::tray_get,
             tray::tray_set,
             tray::tray_fill,
+            board::board_state,
+            board::board_fill,
+            board::board_ready,
+            board::board_shape,
+            board::board_drag,
+            board::board_over,
+            board::board_do,
             identity::identity_available,
             identity::identity_confirm,
             folder::pick_folder,
@@ -109,6 +121,7 @@ fn main() {
             views::web_view_attach,
         ])
         .setup(|app| {
+            board::setup(app.handle());
             startup::begin(app.handle())?;
             Ok(())
         })

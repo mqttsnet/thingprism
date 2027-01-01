@@ -75,7 +75,9 @@ CACHE = {"type": "ephemeral"}
 
 class MessagesCodec:
     protocol: Protocol = "messages"
-    path = "/v1/messages"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/v1/messages", body
 
     # -------------------------------------------------------------- requests
 
@@ -124,10 +126,10 @@ class MessagesCodec:
             dropped=tuple(dropped),
         )
 
-    def write_request(self, request: Request) -> dict[str, Any]:
+    def write_request(self, request: Request, *, reasons_back: bool = False) -> dict[str, Any]:
         messages = [
             {"role": message.role, "content": [_write_block(part) for part in message.parts]}
-            for message in paired(_spoken(request.messages))
+            for message in paired(_spoken(request.messages, reasons_back))
         ]
         messages = [message for message in messages if message["content"]]
         if not messages or messages[0]["role"] != "user":
@@ -159,12 +161,16 @@ class MessagesCodec:
         }
         return body | {name: value for name, value in optional.items() if value is not None}
 
-    def clean(self, body: dict[str, Any]) -> dict[str, Any]:
+    def clean(self, body: dict[str, Any], *, reasons_back: bool = False) -> dict[str, Any]:
+        def without_seal(block: Any) -> Any:
+            sealed = mapping(block).get("type") == "thinking" and is_sealed(text(block.get("signature")))
+            return block | {"signature": ""} if sealed and reasons_back else block
+
         def foreign(block: Any) -> bool:
             kind = mapping(block).get("type")
             if kind == "thinking":
                 signature = text(block.get("signature"))
-                return not signature or is_sealed(signature)
+                return is_sealed(signature) or (not signature and not reasons_back)
             return kind == "redacted_thinking" and is_sealed(text(block.get("data")))
 
         found = any(
@@ -176,7 +182,7 @@ class MessagesCodec:
             return body
         body = copy.copy(body)
         body["messages"] = [
-            {**message, "content": [b for b in message["content"] if not foreign(b)]}
+            {**message, "content": [b for b in map(without_seal, message["content"]) if not foreign(b)]}
             if isinstance(message.get("content"), list)
             else message
             for message in items(body["messages"])
@@ -336,9 +342,10 @@ def _output(value: dict[str, Any]) -> OutputFormat | None:
 # ------------------------------------------------------------------ writing requests
 
 
-def _spoken(messages: tuple[Message, ...]) -> Iterator[Message]:
+def _spoken(messages: tuple[Message, ...], reasons_back: bool) -> Iterator[Message]:
     """Instructions in the middle of a conversation, which not every model takes, as text of the user.
-    Reasoning without this protocol's own seal is refused, so it stays out."""
+    Reasoning without this protocol's own seal is refused, so it stays out, except where the service asks for
+    it back as it is."""
     for message in messages:
         if message.role == "system":
             said = "\n\n".join(part.text for part in message.parts if isinstance(part, Text))
@@ -349,6 +356,7 @@ def _spoken(messages: tuple[Message, ...]) -> Iterator[Message]:
                 for part in message.parts
                 if not isinstance(part, Thinking)
                 or (part.origin == "messages" and (part.signature or part.hidden))
+                or (reasons_back and part.text)
             )
             yield Message(message.role, kept)
 
@@ -364,8 +372,9 @@ def _write_block(part: Part) -> dict[str, Any]:
             return block | {"title": part.name} if part.name else block
         case Thinking(hidden=hidden) if hidden:
             return {"type": "redacted_thinking", "data": hidden}
-        case Thinking(thought, signature):
-            return {"type": "thinking", "thinking": thought, "signature": signature}
+        case Thinking(thought, signature, _, origin):
+            own = signature if origin == "messages" else ""
+            return {"type": "thinking", "thinking": thought, "signature": own}
         case ToolCall(id, name, raw):
             return {"type": "tool_use", "id": id, "name": name, "input": arguments(raw)}
         case ToolResult(call_id, parts, is_error):

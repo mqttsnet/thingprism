@@ -15,10 +15,12 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from thingprism.core.db import utcnow
+from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import Conflict, NotFound
-from thingprism.integrations.llm import Model, UpstreamFailure
+from thingprism.integrations.llm import KINDS, Kind, Model, Protocol, Upstream, UpstreamFailure
+from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.accounts.schemas import AccountModels
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace.service import WorkspaceContext
 
@@ -51,11 +53,16 @@ class Offer:
     models: Mapping[str, str] = field(default_factory=dict)
     """Name here -> the vendor's own name."""
     others: Mapping[str, str] = field(default_factory=dict)
-    """The same for speech, pictures, embeddings and the like. They are in no list to choose from."""
+    """The same for speech, pictures, embeddings and the like. Nobody chooses them for a conversation."""
+    makes: Mapping[str, Kind] = field(default_factory=dict)
+    """What those are for, by their name here; the ones no endpoint asks for are not in it."""
+    typed: frozenset[str] = frozenset()
+    """Those of all these names that somebody has typed."""
     listed: bool = True
     """``False``: the vendor gave no list, so it may know any model."""
     has_own_address: bool = False
     """A service at an address the user has typed in. What it knows is anybody's guess."""
+    speaks: tuple[Protocol, ...] = ()
 
     def model(self, name: str, *, talks: bool = True) -> str | None:
         """What the vendor calls it, or ``None`` when it does not have it. ``talks``: for a conversation."""
@@ -119,10 +126,46 @@ def offers(session: Session, workspace_id: uuid.UUID) -> list[Offer]:
         known = lists.get(row.id)
         entries = known.models if known is not None else []
         models = {e["name"]: e["id"] for e in entries if "for" not in e}
-        others = {e["name"]: e["id"] for e in entries if "for" in e}
+        others = [e for e in entries if "for" in e]
         own = row.base_url is not None
-        out.append(Offer(row.id, row.provider, row.name, models, others, bool(entries), own))
+        vendor = provider.gateway if (provider := registry.get(row.provider)) is not None else None
+        vendor = vendor.configured(row.options or {}) if vendor is not None else None
+        out.append(
+            Offer(
+                row.id,
+                row.provider,
+                row.name,
+                models,
+                {e["name"]: e["id"] for e in others},
+                {e["name"]: kind for e in others if (kind := _kind(e, vendor)) is not None},
+                frozenset(e["name"] for e in entries if "typed" in e),
+                listed=any("typed" not in e for e in entries),
+                has_own_address=own,
+                speaks=tuple(vendor.addresses) if vendor is not None else (),
+            )
+        )
     return out
+
+
+def _kind(entry: Mapping[str, str], vendor: Upstream | None) -> Kind | None:
+    """Lists that were read before 0.2.0 do not say it, and stay for a day."""
+    for kind in KINDS:
+        if kind == entry["for"]:
+            return kind
+    return vendor.makes(entry["id"]) if vendor is not None else None
+
+
+def about(
+    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
+) -> tuple[Mapping[Protocol, Upstream], list[str]]:
+    """What can be chosen for an account when it is tried: the formats, and its models by the vendor's own
+    names."""
+    row = accounts.get(session, workspace_id, account_id)
+    provider = registry.get(row.provider)
+    vendor = provider.gateway if provider is not None else None
+    formats = vendor.formats(row.options or {}) if vendor is not None else {}
+    known = session.get(GatewayCatalog, account_id)
+    return formats, [e["id"] for e in known.models if "for" not in e] if known is not None else []
 
 
 def choices(session: Session, workspace_id: uuid.UUID) -> Choices:
@@ -137,39 +180,66 @@ def in_order(found: Sequence[Offer], order: Sequence[uuid.UUID]) -> list[Offer]:
 
 
 def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelOut]:
+    """Those for conversations, aliases first, and then what makes something else (``makes``)."""
     known, changed = offers(session, workspace_id), choices(session, workspace_id)
     names = {name for offer in known for name in offer.models}
     aliases = {name: row for name, row in changed.rows.items() if row.alias_of}
+    makes: dict[str, Kind] = {
+        name: kind for offer in known for name, kind in offer.makes.items() if name not in names
+    }
     out = []
-    for name in sorted(names | aliases.keys(), key=lambda n: (n not in aliases, n.lower())):
+    everything = names | aliases.keys() | makes.keys()
+    for name in sorted(everything, key=lambda n: (_other(n, makes, aliases), n not in aliases, n.lower())):
         row = changed.rows.get(name)
         target = aliases[name].alias_of or name if name in aliases else name
-        steps = in_order([offer for offer in known if target in offer.models], changed.order(target))
+        other = _other(name, makes, aliases)
+        steps = in_order(
+            [offer for offer in known if target in (offer.makes if other else offer.models)],
+            changed.order(target),
+        )
         out.append(
             GatewayModelOut(
                 name=name,
                 alias_of=aliases[name].alias_of if name in aliases else None,
                 enabled=row.enabled if row is not None else True,
                 order=[
-                    GatewayModelStep(provider=o.provider, account_id=o.account_id, account_name=o.name)
+                    GatewayModelStep(
+                        provider=o.provider,
+                        account_id=o.account_id,
+                        account_name=o.name,
+                        typed=target in o.typed,
+                    )
                     for o in steps
                 ],
                 fallbacks=list(row.fallback_models or []) if row is not None else [],
+                makes=makes[name] if other else None,
             )
         )
     return out
 
 
+def _other(name: str, makes: Mapping[str, Kind], aliases: Mapping[str, GatewayModel]) -> bool:
+    return name in makes and name not in aliases
+
+
+def for_talking(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelOut]:
+    return [model for model in list_models(session, workspace_id) if model.makes is None]
+
+
 def names_for(
-    session: Session, workspace_id: uuid.UUID, allowed: Sequence[str] | None, members: set[uuid.UUID] | None
-) -> list[str]:
-    """What an application may ask for: ``allowed`` are its own models, ``members`` its accounts."""
+    session: Session,
+    workspace_id: uuid.UUID,
+    allowed: Sequence[str] | None,
+    members: set[uuid.UUID] | None,
+) -> list[tuple[str, Kind | None]]:
+    """What an application may ask for, and what it is for when it is no conversation: ``allowed`` are its
+    own models, ``members`` its accounts."""
     out = []
     for model in list_models(session, workspace_id):
         steps = [s for s in model.order if members is None or s.account_id in members]
         may = allowed is None or model.name in allowed or model.alias_of in allowed
         if may and model.enabled and steps and not model.name.endswith("*"):
-            out.append(model.name)
+            out.append((model.name, model.makes))
     return out
 
 
@@ -192,7 +262,7 @@ def update(session: Session, ctx: WorkspaceContext, name: str, data: GatewayMode
             raise NotFound("账号不存在", code="account_not_found")
         row.order = [str(id) for id in dict.fromkeys(data.order)] or None
     if data.fallbacks is not None:
-        known_models = {m.name for m in list_models(session, ctx.workspace_id) if not m.name.endswith("*")}
+        known_models = {m.name for m in for_talking(session, ctx.workspace_id) if not m.name.endswith("*")}
         cleaned: list[str] = []
         for item in dict.fromkeys(s.strip() for s in data.fallbacks if s.strip()):
             if item == name or (row.alias_of and item == row.alias_of):
@@ -219,7 +289,7 @@ def add_alias(session: Session, ctx: WorkspaceContext, data: GatewayAliasIn) -> 
     if data.name in known:
         raise Conflict.because(reason("gateway_same_name", name=data.name))
     target = known.get(data.alias_of)
-    if target is None or target.alias_of is not None:
+    if target is None or target.alias_of is not None or target.makes is not None:
         raise ModelNotFound("没有这个模型")
     row = choices(session, ctx.workspace_id).rows.get(data.name)
     if row is None:
@@ -267,10 +337,7 @@ def store_list(
     session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, found: list[Model] | UpstreamFailure
 ) -> None:
     """A list that could not be read leaves the last one in place."""
-    row = session.get(GatewayCatalog, account_id)
-    if row is None:
-        row = GatewayCatalog(account_id=account_id, workspace_id=workspace_id, models=[])
-        session.add(row)
+    row = _held(session, workspace_id, account_id)
     row.fetched_at = utcnow()
     if isinstance(found, UpstreamFailure):
         row.error_code = found.reason_code
@@ -281,5 +348,44 @@ def store_list(
     names: dict[str, dict[str, str]] = {}
     for model in found:
         entry = {"id": model.id, "name": model.name}
-        names.setdefault(model.name, entry if model.talks else {**entry, "for": "other"})
-    row.models = list(names.values())
+        names.setdefault(model.name, entry if model.talks else {**entry, "for": model.makes or "other"})
+    for entry in row.models:
+        if "typed" in entry and names:  # what somebody has typed stays, unless the list has it now
+            names.setdefault(entry["name"], entry)
+    if names or not any("typed" in entry for entry in row.models):
+        row.models = list(names.values())
+
+
+def _held(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> GatewayCatalog:
+    """The list and what somebody types into it may come at the same moment, and both go into one row."""
+    get_or_add(session, GatewayCatalog, account_id, workspace_id=workspace_id, models=[])
+    row = hold_row(session, GatewayCatalog, account_id)
+    if row is None:
+        raise NotFound("账号不存在", code="account_not_found")
+    return row
+
+
+def known(session: Session, account_id: uuid.UUID) -> AccountModels:
+    row = session.get(GatewayCatalog, account_id)
+    entries = row.models if row is not None else []
+    return AccountModels(
+        listed=any("typed" not in entry for entry in entries),
+        typed=[entry["id"] for entry in entries if "typed" in entry],
+    )
+
+
+def type_in(session: Session, account: accounts.Account, names: Sequence[str]) -> None:
+    """The names somebody types for an account, in place of those typed before."""
+    provider = registry.get(account.provider)
+    if provider is None or provider.gateway is None:
+        return
+    vendor, row = provider.gateway, _held(session, account.workspace_id, account.id)
+    vendor = vendor.configured(account.options or {})
+    found = {entry["name"]: entry for entry in row.models if "typed" not in entry}
+    for name in names:
+        entry = {"id": name, "name": vendor.name_of(name), "typed": "yes"}
+        if (kind := vendor.makes(name)) is not None:
+            entry["for"] = kind
+        found.setdefault(entry["name"], entry)
+    row.models = list(found.values())
+    session.flush()

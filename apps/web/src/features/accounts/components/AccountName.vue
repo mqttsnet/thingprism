@@ -3,13 +3,14 @@ import { usePreferences } from '@/app/preferences'
 import { t } from '@/shared/i18n/text'
 import Tile from '@/shared/ui/Tile.vue'
 
-import type { Account } from '../api'
+import { useAccounts, type Account } from '../api'
 import { accountHint } from '../state'
 import { useVendors } from '../vendors'
 
 /** Who an account is, in lists: its vendor's logo, its name and tags, and its e-mail or key. */
 defineProps<{ account: Account; /** Without the word 默认 and the tags. */ plain?: boolean }>()
 const preferences = usePreferences()
+const { shared } = useAccounts()
 const { vendorIcon } = useVendors()
 </script>
 
@@ -24,7 +25,7 @@ const { vendorIcon } = useVendors()
           <span v-for="tag in account.tags" :key="tag" class="tp-tag spare">{{ tag }}</span>
         </template>
       </span>
-      <span class="tp-sub tp-ellipsis">{{ accountHint(account, preferences.hideEmails) }}</span>
+      <span class="tp-sub tp-ellipsis">{{ accountHint(account, preferences.hideEmails, shared) }}</span>
     </span>
   </span>
 </template>

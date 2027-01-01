@@ -15,22 +15,27 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import actions, batch, codes, service, sign_ins
+from . import actions, batch, codes, from_cc_switch, service, sign_ins, using_resets
 from .schemas import (
     AccountBatch,
     AccountBatchResult,
     AccountImport,
     AccountImportResult,
     AccountIn,
+    AccountModels,
     AccountOut,
     AccountSettingsIO,
     AccountUpdate,
     ActionIn,
     ActionOut,
     ActionRun,
+    CcSwitchFound,
+    CcSwitchTake,
+    CcSwitchTaken,
     ExistingSignInOut,
     OtpCode,
     OtpIn,
+    ResetUseOut,
     SignInCreate,
     SignInOut,
     SignInPaste,
@@ -105,6 +110,20 @@ def import_accounts(data: AccountImport, ctx: Manager, session: DB, box: Box) ->
     return batch.import_text(session, ctx, data.text, box)
 
 
+@router.get("/accounts/cc-switch/{device_id}", operation_id="lookIntoCcSwitch")
+def look_into_cc_switch(device_id: uuid.UUID, ctx: Manager, session: DB, box: Box) -> CcSwitchFound:
+    """The services with an API key that CC Switch has on a computer of this member. No key is sent."""
+    return from_cc_switch.look(session, ctx, device_id, box)
+
+
+@router.post("/accounts/cc-switch/{device_id}", operation_id="takeFromCcSwitch")
+def take_from_cc_switch(
+    device_id: uuid.UUID, data: CcSwitchTake, ctx: Manager, session: DB, box: Box
+) -> CcSwitchTaken:
+    """Add the chosen ones. CC Switch keeps its own as they are."""
+    return from_cc_switch.take(session, ctx, device_id, data.rows, box)
+
+
 @router.get(
     "/accounts/export",
     operation_id="exportAccounts",
@@ -126,6 +145,12 @@ def export_accounts(ctx: Manager, session: DB) -> Response:
 @router.get("/accounts/{account_id}", operation_id="getAccount")
 def get_account(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountOut:
     return service.account_out(session, ctx, service.get(session, ctx, account_id))
+
+
+@router.get("/accounts/{account_id}/models", operation_id="getAccountModels")
+def get_account_models(account_id: uuid.UUID, ctx: Reader, session: DB) -> AccountModels:
+    """Whether the service of an API key lists its models, and the names somebody has typed instead."""
+    return service.models_of(session, ctx, account_id)
 
 
 @router.patch("/accounts/{account_id}", operation_id="updateAccount")
@@ -154,6 +179,13 @@ def refresh_account(account_id: uuid.UUID, ctx: User, session: DB, box: Box, req
     row = service.get(session, ctx, account_id)
     batch.refresh(session, ctx, row, box, outbound=request.app.state.outbound)
     return service.account_out(session, ctx, row)
+
+
+@router.post("/accounts/{account_id}/use-reset", operation_id="useQuotaReset")
+def use_quota_reset(account_id: uuid.UUID, ctx: User, session: DB, box: Box) -> ResetUseOut:
+    """Fill up the quota at once with one of the resets the vendor has given. It cannot be undone, so ask
+    first. Only the owner of the account may. The computer answers in its own time: see ``reset_use``."""
+    return using_resets.start(session, ctx, account_id, box)
 
 
 @router.post("/accounts/{account_id}/wake", operation_id="wakeAccount")

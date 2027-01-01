@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 import { remember } from '@/shared/lib/remember'
 
+import { shareAddress } from './state'
 import { ownVendor } from './vendors'
 
 /** One account at one vendor, with a login for each use it was signed in to. */
@@ -40,7 +41,21 @@ export function useAccounts() {
     refetchInterval: REFRESH_MS,
   })
   const byId = computed(() => accountsById(query.data.value))
-  return { ...query, byId }
+  /** Of which accounts the address alone does not say who they are. */
+  const shared = computed(() => shareAddress(query.data.value))
+  return { ...query, byId, shared }
+}
+
+/** Whether an API key's service lists its models, and the names somebody has typed. ``null``: not asked. */
+export function useAccountModels(accountId: MaybeRefOrGetter<string | null>) {
+  const workspaceId = useWorkspaceId()
+  const id = computed(() => toValue(accountId))
+  return useQuery({
+    queryKey: ['account-models', workspaceId, id],
+    queryFn: () =>
+      unwrap(api.GET('/api/workspaces/{workspace_id}/accounts/{account_id}/models', { params: inWorkspace(workspaceId.value, { account_id: id.value! }) })),
+    enabled: () => id.value !== null,
+  })
 }
 
 export function useAccountSettings() {
@@ -60,7 +75,7 @@ export function useAccountApi() {
 
   /** Look again at everything that shows accounts or counts them. */
   function changed() {
-    for (const key of ['accounts', 'pools', 'proxies', 'devices', 'instances']) void client.invalidateQueries({ queryKey: [key] })
+    for (const key of ['accounts', 'pools', 'proxies', 'devices', 'instances', 'gateway-models', 'account-models']) void client.invalidateQueries({ queryKey: [key] })
   }
 
   async function after<T>(work: Promise<T>): Promise<T> {
@@ -77,6 +92,8 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/batch', { ...here(), body }))),
     refresh: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/refresh', at(id)))),
+    useReset: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/use-reset', at(id)))),
     wake: (id: string, model?: string) =>
       after(
         unwrap(
@@ -89,6 +106,20 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/default', at(id)))),
     importKeys: (text: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { ...here(), body: { text } }))),
+    /** What CC Switch has on a computer of one's own. The keys stay there. */
+    lookIntoCcSwitch: (deviceId: string) =>
+      unwrap(
+        api.GET('/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}', { params: inWorkspace(workspaceId.value, { device_id: deviceId }) }),
+      ),
+    takeFromCcSwitch: (deviceId: string, rows: string[]) =>
+      after(
+        unwrap(
+          api.POST('/api/workspaces/{workspace_id}/accounts/cc-switch/{device_id}', {
+            params: inWorkspace(workspaceId.value, { device_id: deviceId }),
+            body: { rows },
+          }),
+        ),
+      ).finally(() => void client.invalidateQueries({ queryKey: ['cc-switch'] })),
     saveSettings: async (body: AccountSettings) => {
       const saved = await unwrap(api.PUT('/api/workspaces/{workspace_id}/account-settings', { ...here(), body }))
       client.setQueryData(['account-settings', workspaceId.value], saved)

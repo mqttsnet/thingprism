@@ -1,8 +1,10 @@
 """Two routers: managing the gateway (signed-in members), and what applications call with a key."""
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
-from typing import Annotated, Literal
+from types import MappingProxyType
+from typing import Annotated, Any, Literal
 
 import anyio.to_thread
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -11,18 +13,20 @@ from sqlalchemy.orm import Session
 
 from thingprism.core.db import DB, only_waiting
 from thingprism.core.errors import ERROR_RESPONSES
-from thingprism.integrations.llm import Protocol
+from thingprism.integrations.llm import Kind, Protocol
 from thingprism.integrations.llm.exchange import CODECS
+from thingprism.integrations.llm.sse import dumps
 from thingprism.modules.pools import service as pools
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
 from . import apps, catalog, records, service
-from .apps import key_of
+from .apps import key_in_address, key_of
 from .callers import Caller, Refused
 from .listener import GatewayListener
 from .origin import came_from
 from .reading import read_a_form, read_json
+from .reasons import reason
 from .schemas import (
     GatewayAliasIn,
     GatewayAppCreated,
@@ -31,8 +35,6 @@ from .schemas import (
     GatewayAppUpdate,
     GatewayCatalogRefreshOut,
     GatewayModelOut,
-    GatewayModelTestIn,
-    GatewayModelTestOut,
     GatewayModelUpdate,
     GatewayOut,
     GatewayRequestOriginFilter,
@@ -40,8 +42,10 @@ from .schemas import (
     GatewayRequestStats,
     GatewayRequestStatusFilter,
     GatewaySettingsIn,
+    GatewayTestIn,
+    GatewayTestOut,
 )
-from .serving import Gateway
+from .serving import Gateway, Reply
 from .worker import ModelLists
 
 router = APIRouter(
@@ -125,7 +129,8 @@ def restore_app(app_id: uuid.UUID, ctx: Connector, session: DB) -> GatewayAppOut
 
 @router.get("/models", operation_id="listGatewayModels")
 def list_models(ctx: Reader, session: DB, lists: Lists) -> list[GatewayModelOut]:
-    """Every model the API keys offer, aliases first. Lists that are old are read again meanwhile."""
+    """Every model the API keys offer, aliases first and those that hold no conversation (``makes``) last.
+    Lists that are old are read again meanwhile."""
     lists.refresh_soon(ctx.workspace_id)
     return catalog.list_models(session, ctx.workspace_id)
 
@@ -136,15 +141,16 @@ def refresh_models(ctx: Manager, session: DB, lists: Lists) -> GatewayCatalogRef
     session.commit()
     with only_waiting(session):  # for the vendors
         count = lists.refresh_now(ctx.workspace_id)
-    models = catalog.list_models(session, ctx.workspace_id)
+    models = catalog.for_talking(session, ctx.workspace_id)
     return GatewayCatalogRefreshOut(accounts=count, models=len(models))
 
 
 @router.post("/models/test", operation_id="testGatewayModel")
-async def test_model(data: GatewayModelTestIn, ctx: Manager, request: Request) -> GatewayModelTestOut:
-    """Run a minimal live connectivity and latency probe for a gateway model."""
+async def test_model(data: GatewayTestIn, ctx: Manager, request: Request) -> GatewayTestOut:
+    """Try a key or a model: whether it answers and can use tools, and if not, what is wrong and what helps.
+    It asks the model something, which takes a few tokens."""
     gateway: Gateway = request.app.state.gateway
-    return await gateway.probe(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id)
+    return await gateway.try_out(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id)
 
 
 @router.patch("/models/{name:path}", operation_id="updateGatewayModel")
@@ -194,9 +200,11 @@ def request_stats(
     session: DB,
     hours: Literal["1", "24", "168"] = "24",
     app_id: uuid.UUID | None = None,
+    tz: str | None = None,
 ) -> GatewayRequestStats:
-    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window."""
-    return records.stats(session, ctx, hours=int(hours), app_id=app_id)
+    """Success rate (excluding client cancels), fallbacks, TTFT and P95 latency over the chosen window. With
+    the reader's time zone also how many requests came in each hour of today."""
+    return records.stats(session, ctx, hours=int(hours), app_id=app_id, tz=tz)
 
 
 @router.get(
@@ -238,10 +246,23 @@ def export_requests(
 protocol = APIRouter(tags=["gateway"], include_in_schema=False)
 
 
-def _refused(refused: Refused, speaks: Protocol) -> JSONResponse:
+def _refused(refused: Refused, speaks: Protocol, more: Mapping[str, str] = MappingProxyType({})) -> Response:
     body = CODECS[speaks].write_error(refused.status, refused.reason.text, refused.reason.code)
-    headers = {"Retry-After": str(refused.retry_after)} if refused.retry_after else None
-    return JSONResponse(body, status_code=refused.status, headers=headers)
+    return _sent(Reply(refused.status, body, retry_after=refused.retry_after), more)
+
+
+def _sent(reply: Reply, more: Mapping[str, str] = MappingProxyType({})) -> Response:
+    headers = {**reply.headers, **more}
+    if reply.retry_after:
+        headers["Retry-After"] = str(reply.retry_after)
+    if reply.chunks is not None:
+        # Proxies in between must neither keep nor collect it.
+        headers = {"Cache-Control": "no-cache", **headers, "X-Accel-Buffering": "no"}
+        return StreamingResponse(reply.chunks, media_type="text/event-stream", headers=headers)
+    if reply.raw is not None:
+        kind = reply.media_type or "application/json"
+        return Response(content=reply.raw, status_code=reply.status, media_type=kind, headers=headers)
+    return JSONResponse(reply.body, status_code=reply.status, headers=headers)
 
 
 async def _answer(request: Request, speaks: Protocol) -> Response:
@@ -256,16 +277,7 @@ async def _answer(request: Request, speaks: Protocol) -> Response:
             400, "The request body has to be a JSON object.", "invalid_request"
         )
         return JSONResponse(error, status_code=400)
-    reply = await gateway.answer(caller, speaks, body, request.headers)
-    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
-    if reply.chunks is None:
-        return JSONResponse(reply.body, status_code=reply.status, headers=headers)
-    return StreamingResponse(
-        reply.chunks,
-        media_type="text/event-stream",
-        # Proxies in between must neither keep nor collect it.
-        headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return _sent(await gateway.answer(caller, speaks, body, request.headers))
 
 
 @protocol.post("/v1/chat/completions")
@@ -286,6 +298,45 @@ async def messages(request: Request) -> Response:
     return await _answer(request, "messages")
 
 
+# Programs made for Gemini put the model into the address, and often the key as well. Whatever answers them
+# is kept nowhere and tells no other site where it was.
+_UNKEPT = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+_METHODS = frozenset({"generateContent", "streamGenerateContent", "countTokens"})
+
+
+@protocol.post("/v1beta/models/{asked:path}")
+async def generate_content(asked: str, request: Request) -> Response:
+    """Google's ``generateContent``, for Gemini CLI."""
+    gateway: Gateway = request.app.state.gateway
+    key = key_in_address(request)
+    try:
+        caller = await gateway.caller(key, came_from(request))
+    except Refused as exc:
+        return _refused(exc, "generate", _UNKEPT)
+
+    def wrong(status: int, message: str) -> JSONResponse:
+        error = CODECS["generate"].write_error(status, message, "invalid_request")
+        return JSONResponse(error, status_code=status, headers=_UNKEPT)
+
+    model, _, method = asked.rpartition(":")
+    if not model or method not in _METHODS:
+        return wrong(404, f"There is no {method or asked} here, only {', '.join(sorted(_METHODS))}.")
+    body = await read_json(request)
+    if not isinstance(body, dict):
+        return wrong(400, "The request body has to be a JSON object.")
+    streamed = method == "streamGenerateContent"
+    # Without ``alt=sse`` the pieces are wanted as one list. It is a list of one, when all of it is there.
+    events = streamed and request.query_params.get("alt") == "sse"
+    body |= {"model": model, "stream": events}
+    if method == "countTokens":
+        reply = await gateway.count(caller, body)
+    else:
+        reply = await gateway.answer(caller, "generate", body, request.headers)
+    if streamed and not events and reply.status == 200:
+        reply.body, reply.raw = None, dumps([reply.body]).encode()
+    return _sent(reply, _UNKEPT)
+
+
 async def _answer_endpoint(request: Request, path: str, *, form: bool = False) -> Response:
     gateway: Gateway = request.app.state.gateway
     try:
@@ -299,16 +350,7 @@ async def _answer_endpoint(request: Request, path: str, *, form: bool = False) -
             400, f"The request body has to be {wanted}, of at most 64 MB.", "invalid_request"
         )
         return JSONResponse(error, status_code=400)
-    reply = await gateway.answer_endpoint(caller, path, body, headers=request.headers)
-    headers = {**reply.headers, **({"Retry-After": str(reply.retry_after)} if reply.retry_after else {})}
-    if reply.raw is not None:
-        return Response(
-            content=reply.raw,
-            status_code=reply.status,
-            media_type=reply.media_type or "application/json",
-            headers=headers,
-        )
-    return JSONResponse(reply.body, status_code=reply.status, headers=headers)
+    return _sent(await gateway.answer_endpoint(caller, path, body, headers=request.headers))
 
 
 @protocol.post("/v1/embeddings")
@@ -337,7 +379,34 @@ async def audio_transcriptions(request: Request) -> Response:
 
 @protocol.get("/v1/models")
 async def models(request: Request) -> Response:
-    """What this application may ask for, in a form that OpenAI's and Anthropic's clients both read."""
+    """What this application may ask for, in a form that OpenAI's and Anthropic's clients both read. A program
+    for conversations offers everything it finds here, so what makes something else is only named to who asks
+    for it (``output_modalities``), as OpenRouter does."""
+    asked = {word.strip() for word in request.query_params.get("output_modalities", "text").split(",")}
+    return await _models(request, asked)
+
+
+@protocol.get("/v1/embeddings/models")
+async def embedding_models(request: Request) -> Response:
+    return await _models(request, {"embeddings"})
+
+
+@protocol.get("/v1/images/models")
+async def image_models(request: Request) -> Response:
+    return await _models(request, {"image"})
+
+
+@protocol.get("/v1/audio/speech/models")
+async def speech_models(request: Request) -> Response:
+    return await _models(request, {"speech"})
+
+
+@protocol.get("/v1/audio/transcriptions/models")
+async def transcription_models(request: Request) -> Response:
+    return await _models(request, {"transcription"})
+
+
+async def _models(request: Request, asked: set[str]) -> Response:
     gateway: Gateway = request.app.state.gateway
     speaks: Protocol = "messages" if "anthropic-version" in request.headers else "chat"
     try:
@@ -345,11 +414,8 @@ async def models(request: Request) -> Response:
     except Refused as exc:
         return _refused(exc, speaks)
 
-    def look() -> list[str]:
-        with request.app.state.session_factory() as session:
-            return _names(session, caller)
-
-    names = await anyio.to_thread.run_sync(look)
+    found = await _names_for(request, caller)
+    named = [(name, kind or "text") for name, kind in found if {"all", kind or "text"} & asked]
     data = [
         {
             "id": name,
@@ -359,14 +425,47 @@ async def models(request: Request) -> Response:
             "created": 0,
             "created_at": "1970-01-01T00:00:00Z",
             "owned_by": "thingprism",
+            "architecture": {"output_modalities": [made]},
         }
-        for name in names
+        for name, made in named
     ]
-    ends = {"first_id": names[0] if names else None, "last_id": names[-1] if names else None}
+    ends = {"first_id": data[0]["id"] if data else None, "last_id": data[-1]["id"] if data else None}
     return JSONResponse({"object": "list", "data": data, "has_more": False, **ends})
 
 
-def _names(session: Session, caller: Caller) -> list[str]:
+@protocol.get("/v1beta/models")
+@protocol.get("/v1beta/models/{name:path}")
+async def models_with_methods(request: Request, name: str = "") -> Response:
+    """The same in Google's form, all of them or one."""
+    gateway: Gateway = request.app.state.gateway
+    key = key_in_address(request)
+    try:
+        caller = await gateway.caller(key, came_from(request))
+    except Refused as exc:
+        return _refused(exc, "generate", _UNKEPT)
+    names = [one for one, makes in await _names_for(request, caller) if makes is None]
+    if not name:
+        return JSONResponse({"models": [_with_methods(one) for one in names]}, headers=_UNKEPT)
+    if name in names:
+        return JSONResponse(_with_methods(name), headers=_UNKEPT)
+    return _refused(Refused(reason("gateway_model_unknown", model=name[:100]), 404), "generate", _UNKEPT)
+
+
+def _with_methods(name: str) -> dict[str, Any]:
+    """What is not known of a model, such as how much it reads or whether its vendor counts, is not said."""
+    methods = ["generateContent"]
+    return {"name": f"models/{name}", "displayName": name, "supportedGenerationMethods": methods}
+
+
+async def _names_for(request: Request, caller: Caller) -> list[tuple[str, Kind | None]]:
+    def look() -> list[tuple[str, Kind | None]]:
+        with request.app.state.session_factory() as session:
+            return _names(session, caller)
+
+    return await anyio.to_thread.run_sync(look)
+
+
+def _names(session: Session, caller: Caller) -> list[tuple[str, Kind | None]]:
     members = None
     if caller.pool_id is not None:
         rows = pools.member_rows(session, [caller.pool_id]).get(caller.pool_id, [])

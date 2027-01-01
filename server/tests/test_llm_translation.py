@@ -1,4 +1,4 @@
-"""The three protocols of the gateway mean the same: requests, whole answers and streams, in every
+"""The protocols of the gateway mean the same: requests, whole answers and streams, in every
 direction, with tools, pictures and reasoning."""
 
 import asyncio
@@ -42,6 +42,7 @@ from .llm_fakes import (
     FakeService,
     Script,
     chat_stream,
+    generate_stream,
     messages_stream,
     read_stream,
     responses_stream,
@@ -181,6 +182,68 @@ ASKED: dict[Protocol, dict[str, Any]] = {
         "output_config": {"effort": "high"},
         "stream": True,
     },
+    "generate": {
+        "model": "any",
+        "stream": True,
+        "systemInstruction": {"parts": [{"text": "Be brief."}]},
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"text": "看看这张图"},
+                    {"inlineData": {"mimeType": "image/png", "data": PIXEL}},
+                ],
+            },
+            {
+                "role": "model",
+                "parts": [
+                    {"text": "I will look."},
+                    {"functionCall": {"id": "call_1", "name": "read_file", "args": {"path": "a.py"}}},
+                    {"functionCall": {"id": "call_2", "name": "read_file", "args": {"path": "b.py"}}},
+                ],
+            },
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "functionResponse": {
+                            "id": "call_1",
+                            "name": "read_file",
+                            "response": {"output": "print(1)"},
+                        }
+                    },
+                    {
+                        "functionResponse": {
+                            "id": "call_2",
+                            "name": "read_file",
+                            "response": {"output": "no such file"},
+                        }
+                    },
+                    {"text": "Go on."},
+                ],
+            },
+        ],
+        "tools": [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": "read_file",
+                        "description": "Reads a file",
+                        "parameters": {
+                            "type": "OBJECT",
+                            "properties": {"path": {"type": "STRING"}},
+                            "required": ["path"],
+                        },
+                    }
+                ]
+            }
+        ],
+        "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+        "generationConfig": {
+            "maxOutputTokens": 500,
+            "thinkingConfig": {"thinkingLevel": "HIGH", "includeThoughts": True},
+        },
+    },
 }
 
 MEANT = Request(
@@ -214,6 +277,11 @@ MEANT = Request(
 )
 
 
+def _meant(*protocols: Protocol) -> Request:
+    """``generate`` has no word for "only one tool at a time"."""
+    return replace(MEANT, parallel_tools=None) if "generate" in protocols else MEANT
+
+
 def _normal(request: Request) -> Request:
     """Without the differences that do not matter: messages split in several, ``strict`` spelled out."""
 
@@ -227,19 +295,20 @@ def _normal(request: Request) -> Request:
         tools=tuple(loose(tool) for tool in request.tools),
         tool_choice=loose(choice) if isinstance(choice, Tool) else choice,
         wants_usage=True,
+        wants_thoughts=True,
     )
 
 
 @pytest.mark.parametrize("protocol", PROTOCOLS)
 def test_every_protocol_reads_the_same_request(protocol: Protocol) -> None:
-    assert _normal(CODECS[protocol].read_request(ASKED[protocol])) == MEANT
+    assert _normal(CODECS[protocol].read_request(ASKED[protocol])) == _meant(protocol)
 
 
 @pytest.mark.parametrize("protocol", PROTOCOLS)
 def test_a_request_survives_being_written_and_read(protocol: Protocol) -> None:
-    codec = CODECS[protocol]
-    written = json.loads(json.dumps(codec.write_request(MEANT)))
-    assert _normal(codec.read_request(written)) == MEANT
+    codec, meant = CODECS[protocol], _meant(protocol)
+    written = json.loads(json.dumps(codec.write_request(meant)))
+    assert _normal(codec.read_request(written)) == meant
     # Other settings, in every way the protocols share them.
     for changes in (
         {"tool_choice": MEANT.tools[0]},
@@ -247,7 +316,7 @@ def test_a_request_survives_being_written_and_read(protocol: Protocol) -> None:
         {"output": OutputFormat(SCHEMA, "answer", None), "tools": (), "tool_choice": None},
         {"temperature": 0.5, "top_p": 0.9, "effort": None, "stream": False},
     ):
-        wanted = replace(MEANT, **changes)
+        wanted = replace(meant, **changes)
         if not wanted.tools:
             wanted = replace(wanted, parallel_tools=None)
         found = _normal(codec.read_request(json.loads(json.dumps(codec.write_request(wanted)))))
@@ -309,6 +378,13 @@ def _answered(protocol: Protocol) -> Script:
                 for id, n, args in CALLS
             ]
             return Script(responses_stream(*items), cut=13)
+        case "generate":
+            calls: list[dict[str, Any]] = [
+                {"functionCall": {"id": id, "name": n, "args": args}} for id, n, args in CALLS
+            ]
+            calls[0]["thoughtSignature"] = "SIG=="
+            thought = {"text": "先想一想", "thought": True}
+            return Script(generate_stream(thought, {"text": "你好，世界"}, *calls), cut=17)
 
 
 def _heard(protocol: Protocol, raw: bytes) -> Reply:
@@ -325,7 +401,7 @@ class _Service(Upstream):
     keeps_reasoning = True
 
     def __init__(self, protocol: Protocol) -> None:
-        self.addresses = {protocol: "https://service.test/v1"}
+        self.addresses = {protocol: "https://service.test" + ("" if protocol == "generate" else "/v1")}
 
 
 def _calls(parts: Any) -> list[tuple[str, str, Any]]:
@@ -362,12 +438,17 @@ def test_streams_in_every_direction(client: Protocol, upstream: Protocol) -> Non
     assert outcome.protocol == upstream and outcome.response_id and outcome.usage
 
     (request,) = service.requests
-    assert request.url.host == "service.test" and service.bodies[0]["model"] == "real-model"
+    path, body = str(request.url), service.bodies[0]
+    assert request.url.host == "service.test"
+    if upstream == "generate":  # what the others say in the request, it says in the address
+        assert path == "https://service.test/v1beta/models/real-model:streamGenerateContent?alt=sse"
+        body |= {"model": "real-model", "stream": True}
+    assert body["model"] == "real-model"
     # What the service was asked means the same as what the client asked.
-    asked = _normal(CODECS[upstream].read_request(service.bodies[0]))
-    assert replace(asked, model="any") == MEANT
-    key = request.headers.get("authorization") or request.headers["x-api-key"]
-    assert "sk-canary-0123456789" in key
+    asked = _normal(CODECS[upstream].read_request(body))
+    assert replace(asked, model="any") == _meant(client, upstream)
+    key = [request.headers.get(name, "") for name in ("authorization", "x-api-key", "x-goog-api-key")]
+    assert "sk-canary-0123456789" in "".join(key) and "canary" not in path
 
 
 @pytest.mark.parametrize("upstream", PROTOCOLS)
@@ -389,7 +470,9 @@ def test_whole_answers_in_every_direction(client: Protocol, upstream: Protocol) 
     for script in (whole, _answered(upstream)):
         _, outcome, body = _exchange(client, upstream, script, stream=False)
         heard = collect(CODECS[client].read_reply(json.loads(json.dumps(body))))
-        assert [type(part) for part in heard.parts[:3]] == [Thinking, Text, ToolCall]
+        # A seal that stands by itself belongs to the call after it.
+        parts = [part for part in heard.parts if not isinstance(part, Thinking) or part.text]
+        assert [type(part) for part in parts[:3]] == [Thinking, Text, ToolCall]
         assert heard.finish.reason == "tools" and outcome.tokens is not None
         assert outcome.tokens.total == count.total and outcome.complete
 
@@ -607,6 +690,11 @@ def test_what_cannot_be_carried_over_is_refused(body: dict[str, Any]) -> None:
         ("chat", {"messages": [{"role": "user", "content": [{"type": "input_audio"}]}]}),
         ("messages", {"messages": []}),
         ("messages", {"messages": [{"role": "tool"}]}),
+        ("generate", {}),
+        ("generate", {"contents": [{"role": "robot", "parts": []}]}),
+        ("generate", {"contents": [{"parts": [{"text": "x"}]}], "cachedContent": "cachedContents/1"}),
+        ("generate", {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/mp3", "data": "eA=="}}]}]}),
+        ("generate", {"contents": [{"parts": [{"file_data": {"mime_type": "image/png"}}]}]}),
         ("responses", {"input": [{"type": "item_reference", "id": "x"}]}),
         ("responses", {"input": [{"role": "user", "content": [{"type": "input_image", "file_id": "f"}]}]}),
     ],

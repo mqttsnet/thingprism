@@ -7,7 +7,7 @@ import io
 import json
 import uuid
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -18,6 +18,7 @@ from sqlalchemy import select
 from thingprism.core.db import utcnow
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.cooldown import ErrorKind
+from thingprism.modules.gateway import records
 from thingprism.modules.gateway.models import GatewayRequest
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.usage.models import UsageRecord
@@ -53,6 +54,11 @@ class ScriptedUpstream:
                 json={"error": {"message": f"failed {model}", "type": err_type}},
                 headers=headers,
             )
+        if request.url.path.endswith("/responses"):
+            said = {"type": "message", "content": [{"type": "output_text", "text": "ok"}]}
+            usage = {"input_tokens": 5, "output_tokens": 2, "total_tokens": 7}
+            answer = {"id": "resp", "status": "completed", "model": model, "output": [said], "usage": usage}
+            return httpx2.Response(200, json=answer)
         return httpx2.Response(
             200,
             json={
@@ -145,8 +151,8 @@ def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: Scri
 
     # Probe healthy model.
     ok_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
-    assert ok_res["ok"] is True
-    assert ok_res["status"] == 200
+    assert ok_res["works"] is True
+    assert ok_res["problem"]["code"] == "try_no_tools", "the stand-in never calls one"
     assert ok_res["provider"] == "openai"
     assert ok_res["account_id"] == str(acc_id)
     assert ok_res["latency_ms"] >= 0
@@ -159,9 +165,9 @@ def test_live_model_probe_and_on_demand_catalog_refresh(hub: Hub, upstream: Scri
     # Probe failing model returns diagnostic payload cleanly (HTTP 200 with ok=False).
     upstream.fail_model["gpt-5-pro"] = (500, "server_error")
     fail_res = hub.call("POST", "/gateway/models/test", json={"model": "gpt-5-pro"})
-    assert fail_res["ok"] is False
-    assert fail_res["status"] == 502
-    assert fail_res["error"] is not None
+    assert fail_res["works"] is False
+    assert fail_res["problem"]["code"] == "try_down" and fail_res["help"]["code"] == "hint/try_down"
+    assert fail_res["fix"] is None
 
     # Adding a new model upstream appears immediately after on-demand refresh.
     upstream.models_by_key[KEY_PRIMARY].append("gpt-5-turbo")
@@ -250,6 +256,39 @@ def test_gateway_request_stats_exclude_499_from_errors(hub: Hub) -> None:
     assert len(errors) == 1 and errors[0]["model"] == "claude-sonnet"
     by_model = hub.call("GET", "/gateway/requests?model=sonnet")
     assert len(by_model) == 1 and by_model[0]["model"] == "claude-sonnet"
+
+
+def test_requests_by_the_hour_of_the_readers_day(hub: Hub) -> None:
+    def came(at: datetime) -> GatewayRequest:
+        return GatewayRequest(
+            workspace_id=hub.ws,
+            app_name="App",
+            at=at,
+            protocol="chat",
+            model="gpt-5",
+            route=[],
+            status=200,
+            duration_ms=1,
+            streamed=False,
+        )
+
+    # 01:30 on 2 March in Shanghai is still the evening before in UTC.
+    now = datetime(2026, 3, 1, 17, 30, tzinfo=UTC)
+    midnight = datetime(2026, 3, 1, 16, 0, tzinfo=UTC)
+    with hub.session() as session:
+        moments = (midnight - timedelta(seconds=1), midnight, midnight + timedelta(minutes=59), now)
+        session.add_all([came(at) for at in moments])
+        session.flush()
+        here = [GatewayRequest.workspace_id == hub.ws]
+        assert records.today_by_hour(session, here, now, "Asia/Shanghai") == [2, 1]
+        assert records.today_by_hour(session, here, now, "UTC") == [0] * 15 + [1, 2, 1]
+        # The night on which the clocks go forward has no third hour.
+        spring = datetime(2026, 3, 29, 1, 30, tzinfo=UTC)
+        assert records.today_by_hour(session, here, spring, "Europe/Berlin") == [0, 0, 0]
+
+    assert hub.call("GET", "/gateway/requests/stats")["today"] is None
+    assert sum(hub.call("GET", "/gateway/requests/stats?tz=UTC")["today"]) == 0
+    assert hub.refused("GET", "/gateway/requests/stats?tz=Nowhere")["code"] == "time_zone_unknown"
 
 
 def test_cooldown_never_shrinks_and_instant_wake(hub: Hub) -> None:

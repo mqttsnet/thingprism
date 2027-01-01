@@ -51,6 +51,24 @@
     "params": [],
     "text": "把登录放回原处"
   },
+  "account.reset_asked": {
+    "params": [
+      "tool"
+    ],
+    "text": "请 {tool} 恢复额度"
+  },
+  "account.reset_over": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」的额度重置有结果了"
+  },
+  "account.reset_used": {
+    "params": [
+      "name"
+    ],
+    "text": "用一次「{name}」的额度重置"
+  },
   "account.resting": {
     "params": [
       "name"
@@ -303,6 +321,36 @@
     "params": [],
     "text": "不能在这里重置自己的两步验证，请到「账户安全」里操作"
   },
+  "cc_switch_changed": {
+    "params": [],
+    "text": "它在 CC Switch 里已经改了或删了，请重新打开这个窗口再选"
+  },
+  "cc_switch_no_key": {
+    "params": [],
+    "text": "里面没有保存 API Key"
+  },
+  "cc_switch_only_there": {
+    "params": [
+      "name"
+    ],
+    "text": "这个地址只有「{name}」自己能连上"
+  },
+  "cc_switch_other_format": {
+    "params": [],
+    "text": "它的接口格式这里还不能用"
+  },
+  "cc_switch_other_tool": {
+    "params": [],
+    "text": "它是给这里还不认识的工具用的"
+  },
+  "cc_switch_ours": {
+    "params": [],
+    "text": "它就是 ThingPrism 自己的网关"
+  },
+  "cc_switch_sign_in": {
+    "params": [],
+    "text": "这是订阅账号的登录，不是 API Key，不能搬。请在「添加账号」里登录一次"
+  },
   "changed_meanwhile": {
     "params": [],
     "text": "刚好有人同时在改，这次没有改成，请再试一次"
@@ -414,6 +462,12 @@
     ],
     "text": "把一个 {tool} 对话移到「{to}」"
   },
+  "conversation_computer_gone": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」已经断开，对话没有搬过去"
+  },
   "conversation_gone": {
     "params": [],
     "text": "这台电脑上找不到这个对话"
@@ -455,6 +509,12 @@
   "conversation_open": {
     "params": [],
     "text": "这个对话在另一个窗口里开着，同时写会丢消息"
+  },
+  "conversation_settling": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」还在收拾这个对话上一次搬动留下的文件，过几秒再试"
   },
   "conversation_stays": {
     "params": [
@@ -864,6 +924,12 @@
   "gateway_app_paused": {
     "params": [],
     "text": "这个应用已暂停使用网关"
+  },
+  "gateway_cannot_count": {
+    "params": [
+      "model"
+    ],
+    "text": "提供「{model}」的服务不会先数 token，ThingPrism 也不估算"
   },
   "gateway_client_left": {
     "params": [],
@@ -1466,6 +1532,22 @@
     "params": [],
     "text": "看看新账号为什么没有打开，再试一次"
   },
+  "hint/sync_key_needed": {
+    "params": [],
+    "text": "填上它的 API Key"
+  },
+  "hint/sync_newer": {
+    "params": [],
+    "text": "更新以后会自动继续"
+  },
+  "hint/sync_server_old": {
+    "params": [],
+    "text": "问一问管理这台服务器的人，它是不是用备份恢复过"
+  },
+  "hint/sync_too_large": {
+    "params": [],
+    "text": "删掉不用的账号，或者把很长的备注改短"
+  },
   "hint/team_group_limit_reached": {
     "params": [],
     "text": "请管理员提高该分组的月度预算，或者等到下个月"
@@ -1522,6 +1604,10 @@
     "params": [],
     "text": "改用命令行，或者安装官网下载的版本"
   },
+  "hint/tool_switch_shell_first": {
+    "params": [],
+    "text": "从 ~/.zshrc 这类文件里去掉这一行，重启 ThingPrism 再切换"
+  },
   "hint/tool_timeout": {
     "params": [],
     "text": "再试一次；一直这样就更新这个工具"
@@ -1562,17 +1648,109 @@
     "params": [],
     "text": "在这个账号里重新填写，再导出一次"
   },
+  "hint/try_address_nothing": {
+    "params": [],
+    "text": "换成服务商文档里给程序用的地址，多数以 /v1 结尾"
+  },
+  "hint/try_address_page": {
+    "params": [],
+    "text": "换成服务商文档里给程序用的地址，多数以 /v1 结尾"
+  },
+  "hint/try_address_silent": {
+    "params": [],
+    "text": "看看地址和网络。要走代理的话，给这个账号选一个"
+  },
+  "hint/try_address_unknown": {
+    "params": [],
+    "text": "看看地址有没有写错"
+  },
+  "hint/try_busy": {
+    "params": [],
+    "text": "等一两分钟再测"
+  },
+  "hint/try_down": {
+    "params": [],
+    "text": "过一会儿再测。一直这样，就问问服务商"
+  },
+  "hint/try_key_refused": {
+    "params": [],
+    "text": "到服务商那里重新复制一个，再换上"
+  },
+  "hint/try_model_refused": {
+    "params": [],
+    "text": "换一个模型，或者到服务商那里打开它"
+  },
+  "hint/try_model_unknown": {
+    "params": [],
+    "text": "在上面换一个模型再测"
+  },
+  "hint/try_no_credit": {
+    "params": [],
+    "text": "到服务商那里充值，或者等额度恢复"
+  },
+  "hint/try_no_list": {
+    "params": [],
+    "text": "写上模型的名字，应用才看得到它们"
+  },
+  "hint/try_no_model": {
+    "params": [],
+    "text": "在上面写一个模型的名字再测"
+  },
+  "hint/try_no_tools": {
+    "params": [],
+    "text": "聊天可以接着用。写代码的工具要换一个模型"
+  },
+  "hint/try_not_accepted": {
+    "params": [],
+    "text": "换一个模型再测"
+  },
+  "hint/try_other_format": {
+    "params": [],
+    "text": "改过来就能用"
+  },
+  "hint/try_place_refused": {
+    "params": [],
+    "text": "给这个账号换一个地区的代理，或者问问服务商"
+  },
+  "hint/try_slow": {
+    "params": [],
+    "text": "过一会儿再测，或者换一个模型"
+  },
+  "hint/try_unreachable": {
+    "params": [],
+    "text": "看看网络。所在的地区连不上它的话，给这个账号选一个代理"
+  },
   "hint/unexpected_error": {
     "params": [],
     "text": "再试一次；还不行就在日志页导出，发给维护者"
+  },
+  "hint/upstream_address_refused": {
+    "params": [],
+    "text": "问问管理员，这台服务器能不能访问内网"
   },
   "hint/upstream_error": {
     "params": [],
     "text": "过一会儿再试"
   },
+  "hint/upstream_no_room": {
+    "params": [],
+    "text": "等一两分钟再测"
+  },
+  "hint/upstream_proxy_down": {
+    "params": [],
+    "text": "换一个代理，或者看看它为什么连不上"
+  },
   "hint/used_up": {
     "params": [],
     "text": "等额度重置，或者换一个账号"
+  },
+  "hint/vault_full": {
+    "params": [],
+    "text": "在「设置 → 同步」里移除一台"
+  },
+  "hint/vault_link_gone": {
+    "params": [],
+    "text": "重新生成一个链接，十分钟内有效"
   },
   "hint/vendor_unreachable": {
     "params": [],
@@ -1609,6 +1787,10 @@
   "hint/wrong_account": {
     "params": [],
     "text": "用这个窗口的账号重新登录"
+  },
+  "hint/wrong_workspace": {
+    "params": [],
+    "text": "重新登录，登录时选原来的工作区"
   },
   "identity_not_found": {
     "params": [],
@@ -1750,6 +1932,10 @@
     "params": [],
     "text": "服务器已经断开这台电脑"
   },
+  "join_link_for_sync": {
+    "params": [],
+    "text": "这个链接是给「同步」用的，请在「设置 → 同步」里粘贴"
+  },
   "join_link_unreadable": {
     "params": [],
     "text": "这不是连接电脑的链接，请从服务器的「电脑 → 连接电脑」里整段复制"
@@ -1821,6 +2007,312 @@
   "least_low": {
     "params": [],
     "text": "都快用完了，它剩得最多"
+  },
+  "line_computer_lost": {
+    "params": [
+      "count"
+    ],
+    "text": "连不上了，上面还开着 {count} 个窗口"
+  },
+  "line_ended": {
+    "params": [],
+    "text": "已经到期，续费后改一下到期日就能接着用"
+  },
+  "line_ends_in": {
+    "params": [
+      "days"
+    ],
+    "text": "{days} 天后到期，记得续费"
+  },
+  "line_ends_today": {
+    "params": [],
+    "text": "今天到期，记得续费"
+  },
+  "line_ends_tomorrow": {
+    "params": [],
+    "text": "明天到期，记得续费"
+  },
+  "line_exported": {
+    "params": [
+      "count"
+    ],
+    "text": "导出了 {count} 个账号"
+  },
+  "line_exported_keys": {
+    "params": [
+      "count"
+    ],
+    "text": "导出了 {count} 个账号，文件里有 API Key"
+  },
+  "line_finished": {
+    "params": [
+      "minutes"
+    ],
+    "text": "做完了，用了 {minutes} 分钟"
+  },
+  "line_finished_hours": {
+    "params": [
+      "hours",
+      "minutes"
+    ],
+    "text": "做完了，用了 {hours} 小时 {minutes} 分"
+  },
+  "line_joined": {
+    "params": [
+      "role"
+    ],
+    "text": "接受邀请加入了，角色是{role}"
+  },
+  "line_joined_only": {
+    "params": [],
+    "text": "接受邀请加入了"
+  },
+  "line_key": {
+    "params": [],
+    "text": "API Key 不能用了，换一个后接着用"
+  },
+  "line_left": {
+    "params": [
+      "left"
+    ],
+    "text": "还剩 {left}%"
+  },
+  "line_left_until": {
+    "params": [
+      "at",
+      "left"
+    ],
+    "text": "还剩 {left}%，{at}恢复"
+  },
+  "line_month_near": {
+    "params": [
+      "percent"
+    ],
+    "text": "这个月用了 {percent}%，用完要等下个月 1 日"
+  },
+  "line_month_near_only": {
+    "params": [
+      "percent"
+    ],
+    "text": "这个月用了 {percent}%，用完也能接着用"
+  },
+  "line_month_out": {
+    "params": [],
+    "text": "这个月用完了，下个月 1 日恢复"
+  },
+  "line_month_out_only": {
+    "params": [],
+    "text": "这个月用完了，还能接着用"
+  },
+  "line_moved": {
+    "params": [
+      "until"
+    ],
+    "text": "登录搬走了，文件在 {until} 前有效"
+  },
+  "line_moved_back": {
+    "params": [],
+    "text": "文件过期了，那边没用上就放回来"
+  },
+  "line_moved_works": {
+    "params": [],
+    "text": "那边登录好了，确认后删掉这边收起来的"
+  },
+  "line_moving": {
+    "params": [],
+    "text": "登录收好了，保存文件才算搬走"
+  },
+  "line_password_link": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 请你设置新密码，链接在邮件里"
+  },
+  "line_password_reset": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 重置了你的密码，不是你要的就联系管理员"
+  },
+  "line_pool_empty": {
+    "params": [],
+    "text": "没有能用的账号了"
+  },
+  "line_pool_empty_until": {
+    "params": [
+      "at"
+    ],
+    "text": "账号都用完了，最早{at}恢复"
+  },
+  "line_pool_stops": {
+    "params": [],
+    "text": "没有能用的账号了，窗口先停下"
+  },
+  "line_pool_stops_until": {
+    "params": [
+      "at"
+    ],
+    "text": "账号都用完了，窗口先停下，最早{at}恢复"
+  },
+  "line_proxy_down": {
+    "params": [
+      "count"
+    ],
+    "text": "连不上，{count} 个账号先停着，不会直连"
+  },
+  "line_proxy_down_unused": {
+    "params": [],
+    "text": "连不上，没有账号在用它"
+  },
+  "line_proxy_moved": {
+    "params": [
+      "count",
+      "from_country",
+      "to_country"
+    ],
+    "text": "出口从{from_country}换到了{to_country}，确认前 {count} 个账号先停着"
+  },
+  "line_proxy_moved_unknown": {
+    "params": [
+      "count"
+    ],
+    "text": "出口换了国家，确认前 {count} 个账号先停着"
+  },
+  "line_proxy_moved_unused": {
+    "params": [],
+    "text": "出口换了国家，没有账号在用它"
+  },
+  "line_proxy_stands_in": {
+    "params": [
+      "backup",
+      "count"
+    ],
+    "text": "连不上，{count} 个账号先走备用的「{backup}」"
+  },
+  "line_proxy_unclean": {
+    "params": [
+      "limit",
+      "score",
+      "source"
+    ],
+    "text": "{source} 只给它的出口 {score} 分，低于你设的 {limit} 分"
+  },
+  "line_quota_back": {
+    "params": [],
+    "text": "额度恢复了，现在就能接着用"
+  },
+  "line_reset_lapses": {
+    "params": [
+      "at"
+    ],
+    "text": "送的那次额度重置{at}过期，要用就趁早"
+  },
+  "line_role": {
+    "params": [
+      "actor",
+      "role"
+    ],
+    "text": "{actor} 把你的角色改成了{role}"
+  },
+  "line_seat": {
+    "params": [
+      "vendor"
+    ],
+    "text": "席位收回了，还要去 {vendor} 那边移除"
+  },
+  "line_seat_email": {
+    "params": [
+      "email",
+      "vendor"
+    ],
+    "text": "席位收回了，还要去 {vendor} 那边移除 {email}"
+  },
+  "line_sign_in": {
+    "params": [],
+    "text": "登录过期了，重新登录后接着用"
+  },
+  "line_switched": {
+    "params": [
+      "after"
+    ],
+    "text": "已换到「{after}」"
+  },
+  "line_switched_away": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」现在不能用，已换到「{after}」"
+  },
+  "line_switched_low": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」快用完，已换到「{after}」"
+  },
+  "line_switched_used_up": {
+    "params": [
+      "after",
+      "before"
+    ],
+    "text": "「{before}」用完了，已换到「{after}」"
+  },
+  "line_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "{count} 处和另一台电脑改得不一样，选一个"
+  },
+  "line_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "删掉了 {count} 个账号，其他电脑上也删掉吗"
+  },
+  "line_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了，看看怎么继续"
+  },
+  "line_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这里还留着，等你决定"
+  },
+  "line_temporary_goes": {
+    "params": [],
+    "text": "里面的文件明天删除，想留下就存到文件夹"
+  },
+  "line_two_step_off": {
+    "params": [
+      "by"
+    ],
+    "text": "{by} 关闭了你的两步验证，不是你要的就联系管理员"
+  },
+  "line_update": {
+    "params": [],
+    "text": "可以更新了，先看看有什么变化"
+  },
+  "line_used_up": {
+    "params": [],
+    "text": "额度用完了"
+  },
+  "line_used_up_until": {
+    "params": [
+      "at"
+    ],
+    "text": "额度用完了，{at}恢复"
+  },
+  "line_waiting": {
+    "params": [],
+    "text": "停下来等你批准，批准后接着做"
+  },
+  "line_waiting_there": {
+    "params": [
+      "device"
+    ],
+    "text": "在「{device}」上等你批准，批准后接着做"
   },
   "link_cooldown": {
     "params": [
@@ -2254,6 +2746,23 @@
     ],
     "text": "{accounts}"
   },
+  "note_group_near": {
+    "params": [
+      "name",
+      "percent"
+    ],
+    "text": "分组「{name}」这个月用了 {percent}% 的预算"
+  },
+  "note_group_reached": {
+    "params": [
+      "name"
+    ],
+    "text": "分组「{name}」这个月的预算用完了"
+  },
+  "note_group_waits": {
+    "params": [],
+    "text": "组里的人要等到下个月 1 日，或者你提高预算"
+  },
   "note_limit_near": {
     "params": [
       "percent"
@@ -2377,6 +2886,18 @@
     ],
     "text": "「{name}」只剩 {left}%"
   },
+  "note_reset_lapses": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」有一次额度重置快过期了"
+  },
+  "note_reset_last_day": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」的额度重置一天内过期"
+  },
   "note_role_admin": {
     "params": [],
     "text": "角色：管理员"
@@ -2491,6 +3012,10 @@
   "other_pinned": {
     "params": [],
     "text": "已固定用别的账号"
+  },
+  "other_workspace": {
+    "params": [],
+    "text": "这个邮箱现在登录的是另一个工作区，额度是分开的。重新登录时选原来的那个"
   },
   "others_not_closed": {
     "params": [
@@ -2662,6 +3187,12 @@
   "pool_event_not_revertible": {
     "params": [],
     "text": "这次换号不能再换回去"
+  },
+  "pool_maybe_same_account": {
+    "params": [
+      "name"
+    ],
+    "text": "它和「{name}」是同一个邮箱，还不知道是不是同一份额度。先刷新两边的额度，再放到一起"
   },
   "pool_member_twice": {
     "params": [],
@@ -2905,6 +3436,64 @@
     "params": [],
     "text": "这个系统分不清是谁在用代理，为了不让其他程序借用，没有打开"
   },
+  "reset_computer_old": {
+    "params": [],
+    "text": "那台电脑上的 ThingPrism 还不会用重置，没有用掉。先更新它，或者去官网用"
+  },
+  "reset_done": {
+    "params": [],
+    "text": "额度已经恢复"
+  },
+  "reset_done_before": {
+    "params": [],
+    "text": "额度已经恢复。前面那一下就成功了，没有多用"
+  },
+  "reset_none": {
+    "params": [],
+    "text": "没有可用的重置"
+  },
+  "reset_none_left": {
+    "params": [],
+    "text": "官方说已经没有可用的重置了"
+  },
+  "reset_not_offered": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 的重置只能在官网用"
+  },
+  "reset_not_sure_who": {
+    "params": [],
+    "text": "核对不了现在登录的是不是这个账号，没有用掉。刷新一次额度再试"
+  },
+  "reset_not_yours": {
+    "params": [],
+    "text": "只有账号的主人能用它的重置"
+  },
+  "reset_nothing": {
+    "params": [],
+    "text": "现在没有可以恢复的额度，没有用掉"
+  },
+  "reset_seat": {
+    "params": [],
+    "text": "这是团队给的席位，重置要问管理员"
+  },
+  "reset_tool_too_old": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 还不能直接用重置，没有用掉。先更新它，或者去官网用"
+  },
+  "reset_unsure": {
+    "params": [],
+    "text": "没有等到回答，不知道这次重置用掉了没有。可以再试一次，不会多用一次"
+  },
+  "reset_workspace_untold": {
+    "params": [
+      "tool"
+    ],
+    "text": "这个版本的 {tool} 说不出现在是哪个工作区，怕用错，没有用掉。先更新它，或者去官网用"
+  },
   "resets_first": {
     "params": [],
     "text": "本周额度最先重置"
@@ -2913,9 +3502,25 @@
     "params": [],
     "text": "这样启动的服务不能自己重启，要停下来用命令恢复"
   },
+  "role_admin": {
+    "params": [],
+    "text": "管理员"
+  },
+  "role_member": {
+    "params": [],
+    "text": "成员"
+  },
   "role_not_allowed": {
     "params": [],
     "text": "管理员和所有者只能由所有者邀请、修改和移出"
+  },
+  "role_owner": {
+    "params": [],
+    "text": "所有者"
+  },
+  "role_viewer": {
+    "params": [],
+    "text": "只读"
   },
   "same_conversation": {
     "params": [],
@@ -3088,6 +3693,12 @@
     "params": [],
     "text": "请在打开的窗口里登录这个账号"
   },
+  "sign_in_maybe_added": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」是同一个邮箱，还没读到它是哪个工作区。先刷新它的额度（登录失效就重新登录），再加这一个"
+  },
   "sign_in_method_unsupported": {
     "params": [],
     "text": "这一家不支持这种登录方式"
@@ -3134,6 +3745,10 @@
     "params": [],
     "text": "这个账号是另一家的，不能加这种登录"
   },
+  "sign_in_other_workspace": {
+    "params": [],
+    "text": "这次登录的是同一个邮箱的另一个工作区，已经换成它"
+  },
   "sign_in_queued": {
     "params": [],
     "text": "另一个登录正在进行，等它结束就轮到你"
@@ -3153,6 +3768,13 @@
   "sign_in_window_closed": {
     "params": [],
     "text": "登录窗口关掉了，还没有登录完"
+  },
+  "sign_in_workspace_untold": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "已经有同一个邮箱的「{name}」，这个版本的 {tool} 说不出现在是哪个工作区。要加另一个工作区，先更新 {tool}"
   },
   "sign_up_waiting": {
     "params": [
@@ -3202,6 +3824,10 @@
     "params": [],
     "text": "原来的电脑上收起这个对话"
   },
+  "step/backup": {
+    "params": [],
+    "text": "先做一次备份"
+  },
   "step/check": {
     "params": [],
     "text": "看看这个窗口是不是已经开着"
@@ -3217,6 +3843,10 @@
   "step/device": {
     "params": [],
     "text": "交给这台电脑上的官方程序"
+  },
+  "step/exchange": {
+    "params": [],
+    "text": "取回、合并、放回"
   },
   "step/expect": {
     "params": [],
@@ -3298,6 +3928,10 @@
     "params": [],
     "text": "解密"
   },
+  "step/use": {
+    "params": [],
+    "text": "用一次重置"
+  },
   "step/wait": {
     "params": [],
     "text": "等当前这一步做完"
@@ -3351,6 +3985,106 @@
   "switched_by_hand": {
     "params": [],
     "text": "手动换的"
+  },
+  "sync.another_number": {
+    "params": [],
+    "text": "这台电脑换了一个新的编号"
+  },
+  "sync.begin": {
+    "params": [],
+    "text": "把两份名单合在一起"
+  },
+  "sync.box_broken": {
+    "params": [],
+    "text": "服务器上的内容坏了，会换成这台的"
+  },
+  "sync.code": {
+    "params": [],
+    "text": "用恢复码打开同步的内容"
+  },
+  "sync.start": {
+    "params": [],
+    "text": "开始同步"
+  },
+  "sync.trouble": {
+    "params": [],
+    "text": "同步停了下来"
+  },
+  "sync_code_wrong": {
+    "params": [],
+    "text": "恢复码不对"
+  },
+  "sync_copied": {
+    "params": [],
+    "text": "这台的数据是从别处复制或恢复来的，请重新拿一个链接，免得两台电脑用同一个身份"
+  },
+  "sync_is_server": {
+    "params": [],
+    "text": "这是一台服务器，它只替你的电脑保管，自己不同步"
+  },
+  "sync_key_needed": {
+    "params": [],
+    "text": "从另一台电脑同步来的，在这台上还没有填 API Key"
+  },
+  "sync_key_unproven": {
+    "params": [],
+    "text": "服务器给的内容换过钥匙，却没有证明，没有收下"
+  },
+  "sync_link_deceived": {
+    "params": [],
+    "text": "对方的回答不对，没有加入。请重新拿一个链接"
+  },
+  "sync_newer": {
+    "params": [],
+    "text": "另一台电脑上的 ThingPrism 更新，请先更新这台"
+  },
+  "sync_no_answer": {
+    "params": [],
+    "text": "给出链接的那台电脑没有回应。让它开着，停在显示链接的页面，再拿一个新链接"
+  },
+  "sync_no_computer": {
+    "params": [],
+    "text": "没有这台电脑"
+  },
+  "sync_not_on": {
+    "params": [],
+    "text": "这台没有在同步"
+  },
+  "sync_not_owner": {
+    "params": [],
+    "text": "只有工作区的所有者能让名单在几台电脑上保持一致"
+  },
+  "sync_not_this_one": {
+    "params": [],
+    "text": "这台自己用「停止同步」离开"
+  },
+  "sync_on_already": {
+    "params": [],
+    "text": "这台已经在同步了，先停止，再加入另一份"
+  },
+  "sync_other_vault": {
+    "params": [],
+    "text": "服务器上是另一份名单，不是这几台电脑的那份"
+  },
+  "sync_removed": {
+    "params": [],
+    "text": "另一台电脑把这台从同步里移除了。这台的名单都还在"
+  },
+  "sync_server_old": {
+    "params": [],
+    "text": "服务器一直给出旧的内容。没有丢什么，但其他电脑可能收不到这里的改动"
+  },
+  "sync_stranger": {
+    "params": [],
+    "text": "服务器已经不认识这台电脑，请重新拿一个链接。这台的名单都还在"
+  },
+  "sync_too_large": {
+    "params": [],
+    "text": "名单太大，这次没有发出去。服务器上还是上一次的"
+  },
+  "sync_wrong_link": {
+    "params": [],
+    "text": "这个链接是连接电脑用的。请用服务器或另一台电脑「设置 → 同步」里给出的链接"
   },
   "system.forward_failed": {
     "params": [
@@ -3503,6 +4237,28 @@
     ],
     "text": "在那边的邮箱是 {email}"
   },
+  "todo_sync_conflicts": {
+    "params": [
+      "count"
+    ],
+    "text": "有 {count} 处两台电脑都改过，请选一个"
+  },
+  "todo_sync_here": {
+    "params": [
+      "count"
+    ],
+    "text": "这台删掉了 {count} 个账号，其他电脑也删掉吗"
+  },
+  "todo_sync_stopped": {
+    "params": [],
+    "text": "同步停下来了"
+  },
+  "todo_sync_there": {
+    "params": [
+      "count"
+    ],
+    "text": "另一台电脑删掉了 {count} 个账号，这台还留着"
+  },
   "todo_waiting": {
     "params": [
       "name"
@@ -3611,6 +4367,13 @@
     ],
     "text": "{tool} 要写明用哪个模型"
   },
+  "tool_switch_shell_first": {
+    "params": [
+      "name",
+      "tool"
+    ],
+    "text": "终端里已经设置了 {name}，{tool} 会先用它，写进配置文件的不会生效"
+  },
   "tool_switch_unsupported": {
     "params": [
       "tool"
@@ -3632,6 +4395,13 @@
   "tool_unknown": {
     "params": [],
     "text": "这个版本的 ThingPrism 不认识这个工具，请先更新"
+  },
+  "tool_upgrade_another_way": {
+    "params": [
+      "command",
+      "tool"
+    ],
+    "text": "这里的 {tool} 不是用 {command} 装的，请用原来的方式升级，不然会多出一份"
   },
   "tool_upgrade_failed": {
     "params": [
@@ -3866,6 +4636,86 @@
     ],
     "text": "「{name}」保存的密钥打不开（服务密钥可能换过），请重新填写后再导出"
   },
+  "try_address_nothing": {
+    "params": [],
+    "text": "这个地址上没有模型服务"
+  },
+  "try_address_page": {
+    "params": [],
+    "text": "这个地址是网页，不是给程序用的"
+  },
+  "try_address_silent": {
+    "params": [],
+    "text": "这个地址没有回应"
+  },
+  "try_address_unknown": {
+    "params": [],
+    "text": "找不到这个地址"
+  },
+  "try_busy": {
+    "params": [],
+    "text": "服务商说请求太多了"
+  },
+  "try_down": {
+    "params": [],
+    "text": "服务商那边出错了"
+  },
+  "try_key_refused": {
+    "params": [],
+    "text": "服务商不认这个 Key"
+  },
+  "try_model_refused": {
+    "params": [
+      "model"
+    ],
+    "text": "这个 Key 不能用「{model}」"
+  },
+  "try_model_unknown": {
+    "params": [
+      "model"
+    ],
+    "text": "服务商没有叫「{model}」的模型"
+  },
+  "try_no_credit": {
+    "params": [],
+    "text": "余额或额度用完了"
+  },
+  "try_no_list": {
+    "params": [],
+    "text": "它没有给出模型列表"
+  },
+  "try_no_model": {
+    "params": [],
+    "text": "不知道它有哪些模型"
+  },
+  "try_no_tools": {
+    "params": [
+      "model"
+    ],
+    "text": "能聊天，但「{model}」不会用工具"
+  },
+  "try_not_accepted": {
+    "params": [],
+    "text": "服务商不接受这样的问题"
+  },
+  "try_other_format": {
+    "params": [
+      "right"
+    ],
+    "text": "接口协议选错了，它用的是 {right}"
+  },
+  "try_place_refused": {
+    "params": [],
+    "text": "服务商拒绝了，可能是这个地区不能用"
+  },
+  "try_slow": {
+    "params": [],
+    "text": "等了很久，没有等到回答"
+  },
+  "try_unreachable": {
+    "params": [],
+    "text": "连不上服务商"
+  },
   "unauthorized": {
     "params": [],
     "text": "请先登录"
@@ -3961,6 +4811,44 @@
   "validation_error": {
     "params": [],
     "text": "请求参数不正确"
+  },
+  "vault_busy": {
+    "params": [],
+    "text": "改得太频繁了，过一会儿再同步"
+  },
+  "vault_full": {
+    "params": [
+      "limit"
+    ],
+    "text": "一个人最多同步 {limit} 台电脑，先移除一台不用的"
+  },
+  "vault_link_gone": {
+    "params": [],
+    "text": "这个链接过期了、用过了或者不对，请重新生成一个"
+  },
+  "vault_moved_on": {
+    "params": [],
+    "text": "另一台电脑刚刚更新过"
+  },
+  "vault_not_allowed": {
+    "params": [],
+    "text": "这台服务器没有开放同步，请联系它的管理员"
+  },
+  "vault_not_last": {
+    "params": [],
+    "text": "还有别的电脑在同步，服务器上的内容留着"
+  },
+  "vault_number_taken": {
+    "params": [],
+    "text": "这个编号已经有电脑在用"
+  },
+  "vault_number_too_high": {
+    "params": [],
+    "text": "这次更新的编号高得不合理，没有收下"
+  },
+  "vault_stranger": {
+    "params": [],
+    "text": "这台电脑已经不在同步里了"
   },
   "vendor_busy": {
     "params": [
@@ -4111,5 +4999,11 @@
   "wrong_password": {
     "params": [],
     "text": "当前密码不正确"
+  },
+  "wrong_workspace": {
+    "params": [
+      "found"
+    ],
+    "text": "{found} 现在登录的是另一个工作区，不是这个账号原来的那个，额度是分开的"
   }
 }

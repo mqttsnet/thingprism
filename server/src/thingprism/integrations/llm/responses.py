@@ -65,7 +65,9 @@ _INCOMPLETE: dict[Finish, str] = {"length": "max_output_tokens", "refusal": "con
 
 class ResponsesCodec:
     protocol: Protocol = "responses"
-    path = "/responses"
+
+    def addressed(self, body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        return "/responses", body
 
     # -------------------------------------------------------------- requests
 
@@ -107,7 +109,8 @@ class ResponsesCodec:
             dropped=tuple(dropped),
         )
 
-    def write_request(self, request: Request) -> dict[str, Any]:
+    def write_request(self, request: Request, *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
         given: list[dict[str, Any]] = []
         for message in paired(request.messages):
             given += _write_message(message)
@@ -134,7 +137,8 @@ class ResponsesCodec:
         }
         return body | {name: value for name, value in optional.items() if value is not None}
 
-    def clean(self, body: dict[str, Any]) -> dict[str, Any]:
+    def clean(self, body: dict[str, Any], *, reasons_back: bool = False) -> dict[str, Any]:
+        del reasons_back
         given = body.get("input")
         if not isinstance(given, list):
             return body

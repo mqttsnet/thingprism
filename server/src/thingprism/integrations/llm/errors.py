@@ -76,6 +76,14 @@ class UpstreamFailure(Exception):
     resets_at: datetime | None = None
     about_model: bool = False
     """The account is refused this one model, not everything."""
+    unreached: Literal["unknown", "silent", "slow"] | None = None
+    """There was no answer at all: the name leads nowhere, nobody is there, or it took too long."""
+    quoted: bool = False
+    """``detail`` is what the service said, and not a word of ours."""
+    no_list: bool = False
+    """The service gave no list of its models, which says nothing about the key."""
+    page: bool = False
+    """A web page answered: something for people is there, not the service."""
 
     def __post_init__(self) -> None:
         self.detail = redact(self.detail)[:500]
@@ -114,11 +122,17 @@ def connection_failure(exc: Exception) -> UpstreamFailure:
     """A request that got no answer at all."""
     name = type(exc).__name__
     if isinstance(exc, AddressRefused):
-        return UpstreamFailure("upstream_error" if exc.code == "address_unknown" else "address_refused")
+        if exc.code == "address_unknown":
+            return UpstreamFailure("upstream_error", unreached="unknown")
+        return UpstreamFailure("address_refused")
     if isinstance(exc, httpx2.PoolTimeout):
         return UpstreamFailure("no_room")
     if isinstance(exc, httpx2.ProxyError) or name in ("SOCKSError", "ProtocolError"):
         return UpstreamFailure("proxy_down")
     if isinstance(exc, httpx2.HTTPError | OSError):
-        return UpstreamFailure("upstream_error", detail=name)
+        slow = isinstance(exc, httpx2.ReadTimeout | httpx2.WriteTimeout)
+        gone = isinstance(exc, httpx2.ConnectError | httpx2.ConnectTimeout)
+        return UpstreamFailure(
+            "upstream_error", detail=name, unreached="slow" if slow else "silent" if gone else None
+        )
     raise exc

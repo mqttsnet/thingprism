@@ -3,7 +3,6 @@
 import logging
 import os
 import secrets
-from functools import cached_property
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -81,10 +80,14 @@ class Settings(BaseSettings):
     update_check: bool = True
     """Look for new ThingPrism releases. Super admins choose how often in 设置 → 关于;
     ``false`` turns checking off for everyone, the 检查更新 button included, so the server never
-    contacts GitHub (for networks without internet access)."""
+    contacts GitHub (for networks without internet access), nor the npm registry about the official tools."""
 
     update_url: str = "https://api.github.com/repos/mqttsnet/thingprism/releases"
     """Releases API the update check reads. A mirror that returns the same JSON can be set here."""
+
+    npm_registry_url: str = "https://registry.npmjs.org"
+    """Where the newest versions of the official tools are asked for, at most once a day. It follows
+    ``update_check``. A mirror of the npm registry can be set here."""
 
     secret_key: SecretStr | None = None
     """Encrypts stored credentials such as API keys and proxy passwords. At least 16 characters; keep
@@ -184,8 +187,9 @@ class Settings(BaseSettings):
                 )
         return self
 
-    @cached_property
+    @property
     def resolved_database_url(self) -> str:
+        # Not kept: ``model_copy`` would hand it on to settings that name another database.
         if self.database_url:
             return self.database_url
         return f"sqlite:///{(self.data_dir / 'thingprism.db').resolve()}"

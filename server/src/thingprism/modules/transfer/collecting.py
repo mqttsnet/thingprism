@@ -117,6 +117,7 @@ def _login(session: Session, box: SecretBox, key: str, row: accounts.Account, pl
         plan=row.plan,
         expires_on=row.expires_on,
         identity_key=row.identity_key,
+        workspace=row.vendor_workspace,
         api_key=api_key,
         base_url=row.base_url,
         share=Share(skills=row.share_skills, mcp=row.share_mcp, history=row.share_history),
