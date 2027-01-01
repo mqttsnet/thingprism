@@ -3,6 +3,8 @@
 Such an event carries running totals and the figures of the last request. The last request is what
 is counted. It has no id of its own, so one is made of the conversation it began in and the
 running totals: a fork, a copy or a repeated event has the same ones and is counted once.
+
+Codex may compress what nobody has gone on with for a week (``codex-rs/rollout/src/compression.rs``).
 """
 
 import hashlib
@@ -16,7 +18,12 @@ from thingprism.core.schemas import TokenCount
 from ..base import UsageBatch, UsageRecord
 from ..common.jsonl import follow
 
-FILES = ("sessions/**/rollout-*.jsonl", "archived_sessions/**/rollout-*.jsonl")
+FILES = (
+    "sessions/**/rollout-*.jsonl",
+    "sessions/**/rollout-*.jsonl.zst",
+    "archived_sessions/**/rollout-*.jsonl",
+    "archived_sessions/**/rollout-*.jsonl.zst",
+)
 MARKS = (b'"token_count"', b'"session_meta"', b'"turn_context"')
 
 

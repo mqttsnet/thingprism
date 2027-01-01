@@ -18,6 +18,7 @@ from thingprism.integrations.providers.base import CliProgram, DesktopProgram, M
 from thingprism.integrations.providers.common import npm
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.web.packages import NotAsked, newest_version
+from thingprism.modules.audit.models import AuditEvent
 from thingprism.modules.devices import service as devices
 from thingprism.modules.devices.models import NewestTool
 from thingprism.modules.devices.newest import NewestTools, packages
@@ -28,7 +29,7 @@ from thingprism.runner.host import Host
 from thingprism.runner.instances import tools
 from thingprism.runner.instances.profiles import Profiles
 from thingprism.runner.instances.shellpath import find_command
-from thingprism.runner.protocol import Command, Hello, Kind
+from thingprism.runner.protocol import Command, CommandResult, Hello, Kind
 
 from .computer import wait_until
 from .conftest import OWNER
@@ -306,6 +307,65 @@ def test_the_fixed_command_does_not_touch_another_copy(hub: Hub, laptop: Compute
     refused = hub.refused("POST", f"/devices/{laptop.id}/tools/{TOOL}/upgrade")
     assert (refused["status"], refused["code"]) == (409, "tool_upgrade_another_way")
     assert refused["params"]["command"] == "npm" and laptop.commands() == []
+
+
+def upgraded(hub: Hub, laptop: Computer, version: str | None) -> dict[str, Any]:
+    """The button is pressed, npm ends without an error, and this version is there then."""
+    hub.call("POST", f"/devices/{laptop.id}/tools/{TOOL}/upgrade", status=202)
+    there = tool(version=version, installed_by="command")
+    result = {"ok": True, "tools": [there], "tool": there, "output": "changed 1 package"}
+    command = laptop.command("tool_upgrade")
+    with hub.session() as session:
+        devices.answer(session, laptop.id, CommandResult(id=command.id, result=result))
+    [device] = hub.call("GET", "/devices")
+    [ended] = device["packages"]
+    return ended
+
+
+def recorded(hub: Hub) -> list[str | None]:
+    with hub.session() as session:
+        rows = session.scalars(select(AuditEvent).where(AuditEvent.action == "device.tool_upgraded"))
+        return [row.details["version"] for row in rows]
+
+
+@pytest.mark.parametrize("then", [OLD, "2.9.0"])
+def test_npm_ends_well_and_the_newer_version_is_not_there(
+    hub: Hub, laptop: Computer, looks: NewestTools, then: str
+) -> None:
+    """A mirror that is behind, a minimum age of a release, or one that was withdrawn."""
+    looks.round(utcnow())
+    laptop.commands()
+    ended = upgraded(hub, laptop, then)
+    assert (ended["state"], ended["version"]) == ("failed", then)
+    assert ended["reason"]["code"] == "tool_upgrade_not_there"
+    assert ended["reason"]["params"] == {"tool": "Codex", "command": "npm", "newest": NEW, "version": then}
+    assert ended["output"] == "changed 1 package" and recorded(hub) == []
+    assert shown(hub)[0]["newer_version"] == NEW, "it is still to be had"
+
+
+@pytest.mark.parametrize("then", [NEW, "2.9.5", "2.11.0", None])
+def test_a_version_that_moved_on_is_an_upgrade(
+    hub: Hub, laptop: Computer, looks: NewestTools, then: str | None
+) -> None:
+    """Also where it is not the newest: the page goes on to say that there is a newer one."""
+    looks.round(utcnow())
+    laptop.commands()
+    ended = upgraded(hub, laptop, then)
+    assert (ended["state"], ended["version"], ended["reason"]) == ("done", then, None)
+    assert recorded(hub) == [then]
+
+
+@pytest.mark.parametrize("then", [OLD, "2.9.0"])
+@pytest.mark.parametrize("known", [None, "2.9.0"])
+def test_nothing_newer_was_to_be_had(hub: Hub, laptop: Computer, known: str | None, then: str) -> None:
+    """Nobody promised anything, so nothing went wrong; but nothing was upgraded either."""
+    if known is not None:
+        worker(hub, Npm(known)).round(utcnow())
+    ended = upgraded(hub, laptop, then)
+    assert (ended["state"], ended["version"]) == ("done", then)
+    assert ended["reason"]["code"] == "tool_upgrade_nothing_newer"
+    assert ended["reason"]["params"] == {"tool": "Codex", "command": "npm", "version": then}
+    assert recorded(hub) == [then], "npm was run there all the same"
 
 
 def test_what_is_known_belongs_to_no_workspace(hub: Hub, laptop: Computer, looks: NewestTools) -> None:

@@ -136,7 +136,7 @@ class DevicePackage(Base):
     output: Mapped[str] = mapped_column(Text, default="")
     """The last of what the installer wrote, without secrets."""
     version: Mapped[str | None] = mapped_column(String(80))
-    """What is there since."""
+    """What is there since. While an upgrade goes on, what was there before."""
     trace_id: Mapped[str | None] = mapped_column(String(32))
     started_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     started_at: Mapped[datetime]
