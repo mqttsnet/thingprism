@@ -2,7 +2,7 @@
 
 [简体中文](add-link.md)
 
-For sites that give out API keys. Somebody clicks a link on your page, and the ThingPrism desktop app opens “Add account” with the name, the address and the key filled in. **The link only fills in the form**: people see which host the key would go to, and nothing is saved before they press “Test and add”.
+For sites that give out API keys. Somebody clicks a link on your page, and the ThingPrism desktop app opens “Add account” with the name, the address and the key filled in. **The link only fills in the form**: people see which host the key would go to, and nothing is saved before they press “Add”.
 
 It needs the desktop app (macOS, Windows, and the `.deb` and `.rpm` for Linux; an AppImage does not register the link).
 

@@ -60,6 +60,7 @@ export function useSignInSteps() {
     vendor.value = vendorById.value.get(keyVendor.value)
     form.value = emptyForm(undefined, undefined, remembered())
     queue.value = ['gateway']
+    form.value.baseUrl = vendor.value?.gateway?.default_base_url ?? ''
   }
 
   function fillIn(offer: OfferedKey) {
@@ -108,7 +109,7 @@ export function useSignInSteps() {
   watch(keyVendor, (id) => {
     if (use.value === 'gateway' && !existing.value && vendor.value?.id !== id) {
       vendor.value = vendorById.value.get(id)
-      form.value.baseUrl = ''
+      form.value.baseUrl = vendor.value?.gateway?.default_base_url ?? ''
       form.value.options = {}
     }
   })

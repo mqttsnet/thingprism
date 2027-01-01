@@ -16,7 +16,11 @@ from thingprism.integrations.llm.conversation import Request
 from thingprism.integrations.llm.shapes import Protocol
 from thingprism.integrations.llm.upstream import Upstream
 
-_TALKS = re.compile(r"^(gpt|chatgpt|o\d|codex)")
+_OTHER_OWN = re.compile(r"^(davinci|babbage|computer-use)")
+"""Of its own list: what holds no conversation, and no word in the name says so. Everything else may be the
+model of somebody else, as the account can lead to a relay."""
+_OWN = re.compile(r"(^|/|^ft:)(gpt|chatgpt|o\d|codex)")
+"""Its own models, which what follows is about. What a relay has of others is asked as it was wanted."""
 _SAMPLES = re.compile(r"^(gpt-4|gpt-3|chatgpt-4)")
 """Models that still take ``temperature`` and ``top_p``. The reasoning models refuse them."""
 _CAN_REST = re.compile(r"^gpt-5\.\d")
@@ -31,7 +35,7 @@ class OpenAI(Upstream):
 
     def prepare(self, protocol: Protocol, body: dict[str, Any], request: Request | None) -> dict[str, Any]:
         body = super().prepare(protocol, body, request)
-        if request is None:
+        if request is None or not _OWN.search(request.model):
             return body
         if not _SAMPLES.match(request.model):
             body.pop("temperature", None)
@@ -44,7 +48,7 @@ class OpenAI(Upstream):
         return body
 
     def converses(self, id: str) -> bool:
-        return bool(_TALKS.match(id)) and super().converses(id)
+        return not _OTHER_OWN.match(id) and super().converses(id)
 
 
 def _effort(wanted: str, model: str) -> str:

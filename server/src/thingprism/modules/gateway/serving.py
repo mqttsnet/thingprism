@@ -119,7 +119,7 @@ class Gateway:
         self.transport = transport
         """Tests put a scripted service here."""
         self._factory = factory
-        self._box = box
+        self.box = box
         self._clients: OrderedDict[str, httpx2.AsyncClient] = OrderedDict()
         self._loop: asyncio.AbstractEventLoop | None = None
         self.requests = RateLimit(PER_MINUTE, 60)
@@ -325,23 +325,25 @@ class Gateway:
         def pick(session: Session) -> tuple[Route, Mapping[Protocol, Upstream], list[str]]:
             resolved = catalog.choices(session, workspace_id).resolve(model) if model else ""
             if account_id is not None:
-                route = routing.route_for_account(session, self._box, workspace_id, account_id, resolved)
+                route = routing.route_for_account(session, self.box, workspace_id, account_id, resolved)
             else:
                 nobody = Caller(uuid.UUID(int=0), workspace_id, "", "", None, None, False, None)
                 wanted = routing.Wanted(model or "", resolved, "")
-                route = routing.next_route(session, self._box, nobody, wanted, frozenset(), utcnow())
+                route = routing.next_route(session, self.box, nobody, wanted, frozenset(), utcnow())
             return route, *catalog.about(session, workspace_id, route.account_id)
 
         try:
-            route, formats, known = await self._with_session(pick)
+            route, formats, known = await self.with_session(pick)
         except Refused as exc:
-            return _tried(Found(exc.reason, model=model or ""), None)
+            return answer_of(Found(exc.reason, model=model or ""), None)
         except AppError as exc:
             why = Reason(code=exc.code, text=exc.message, params=exc.params)
-            return _tried(Found(why, "proxy" if exc.code == "proxy_down" else None, model=model or ""), None)
+            return answer_of(
+                Found(why, "proxy" if exc.code == "proxy_down" else None, model=model or ""), None
+            )
 
         async def told(outcome: Outcome, took: int) -> None:
-            await self._with_session(
+            await self.with_session(
                 lambda session: records.count_probe(
                     session, workspace_id, route, outcome, by=by, at=utcnow(), took=took
                 )
@@ -349,8 +351,8 @@ class Gateway:
 
         client = self._client(route.proxy)
         found = await try_out(client, route.target, formats=formats, known=known, told=told, answers=answers)
-        await self._with_session(lambda session: _note_tried(session, workspace_id, route, found))
-        return _tried(found, route)
+        await self.with_session(lambda session: _note_tried(session, workspace_id, route, found))
+        return answer_of(found, route)
 
     async def _refuse(
         self, story: Story, why: Reason, status: int, retry_after: int | None, detail: str = ""
@@ -395,7 +397,7 @@ class Gateway:
             wanted = routing.settle(session, story.caller, body, hint)
             return wanted, _fallback_chain(session, story.caller, wanted) if speaks is None else []
 
-        wanted, fallbacks = await self._with_session(settle)
+        wanted, fallbacks = await self.with_session(settle)
         story.model, story.conversation = wanted.model, wanted.conversation
         candidates = [wanted.model, *[m for m in fallbacks if m != wanted.model]]
         last: UpstreamFailure | None = None
@@ -406,9 +408,9 @@ class Gateway:
             tried_here: set[uuid.UUID] = set()
             while remaining > 0:
                 try:
-                    route = await self._with_session(
+                    route = await self.with_session(
                         lambda session, tried=set(tried_here), mw=model_wanted: routing.next_route(
-                            session, self._box, story.caller, mw, tried, utcnow()
+                            session, self.box, story.caller, mw, tried, utcnow()
                         )
                     )
                 except Refused as exc:
@@ -450,9 +452,9 @@ class Gateway:
                     continue
                 # The rest is not the account's fault.
                 if exc.switches and exc.kind not in ("proxy_down", "address_refused", "no_room"):
-                    await self._with_session(lambda session, exc=exc: _failed(session, route, exc))
+                    await self.with_session(lambda session, exc=exc: _failed(session, route, exc))
                 raise
-            await self._with_session(
+            await self.with_session(
                 lambda session: accounts.succeeded(session, route.account_id, route.scope)
             )
             return answer
@@ -484,14 +486,14 @@ class Gateway:
 
     # -------------------------------------------------------------- database and connections
 
-    async def _with_session[T](self, work: Callable[[Session], T]) -> T:
+    async def with_session[T](self, work: Callable[[Session], T]) -> T:
         return await anyio.to_thread.run_sync(lambda: transaction_again(self._factory, work))
 
     async def _write(self, story: Story) -> None:
         """Keeping records must not cost the application its answer."""
         _tell_ended(story)
         try:
-            await self._with_session(lambda session: records.write(session, story))
+            await self.with_session(lambda session: records.write(session, story))
         except Exception:
             log.exception("a gateway request could not be recorded")
 
@@ -587,7 +589,7 @@ def _tell_ended(story: Story) -> None:
     )
 
 
-def _tried(found: Found, route: Route | None) -> GatewayTestOut:
+def answer_of(found: Found, route: Route | None) -> GatewayTestOut:
     return GatewayTestOut(
         works=found.works,
         problem=found.problem,

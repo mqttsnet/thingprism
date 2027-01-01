@@ -484,6 +484,7 @@ def test_without_a_name_the_services_own_list_decides() -> None:
     assert (
         cheapest(["b", "a-flash-1", "a-flash-2", "claude-haiku-4"]) == "a-flash-2"
         and cheapest(["b", "a"]) == "b"
+        and cheapest(["gemini-4-argon", "qwen4-35b-abliterated", "gpt-5.4-mini"]) == "gpt-5.4-mini"
     )
 
 

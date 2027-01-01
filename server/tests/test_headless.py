@@ -61,7 +61,10 @@ def test_without_systemd_it_works_at_once_and_says_what_to_run_at_boot(tmp_path:
         window = psutil.Process(int((root / "window").read_text()))
 
         background.start(root, program)  # as after an update
-        wait_until(lambda: background.is_running(root))
+        # The new one is there when it has its window: before that the file names the one of the old.
+        wait_until(
+            lambda: background.is_running(root) and (root / "window").read_text() not in ("", str(window.pid))
+        )
         assert (root / "run" / "runner.json").read_text() != first
         assert window.is_running(), "its windows go on"
         window.kill()

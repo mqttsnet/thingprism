@@ -181,6 +181,10 @@ export function useGatewayApi() {
      */
     testModel: (body: Schemas['GatewayTestIn'], answers?: (afterMs: number) => void) =>
       after(tested(api.POST('/api/workspaces/{workspace_id}/gateway/models/test/steps', { ...here(), body, parseAs: 'stream' }), answers), 'gateway-models', 'accounts', 'pools'),
+    /** What is behind a key that nobody has added yet. Nothing is kept of it, here either. */
+    readKey: (body: Schemas['UnsavedKeyIn']) => unwrap(api.POST('/api/workspaces/{workspace_id}/unsaved-keys/models', { ...here(), body })),
+    testKey: (body: Schemas['UnsavedKeyTestIn'], answers?: (afterMs: number) => void) =>
+      tested(api.POST('/api/workspaces/{workspace_id}/unsaved-keys/test/steps', { ...here(), body, parseAs: 'stream' }), answers),
     addAlias: (body: Schemas['GatewayAliasIn']) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/gateway/aliases', { ...here(), body })), 'gateway-models'),
     removeAlias: (name: string) =>

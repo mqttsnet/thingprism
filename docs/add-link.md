@@ -2,7 +2,7 @@
 
 [English](add-link.en.md)
 
-给提供 API Key 的网站用。用户在你的网页上点一个链接，ThingPrism 桌面版打开「添加账号」，名称、地址和 Key 都已经填好。**链接只负责填写**：用户看清 Key 会发到哪个域名，点「测试并添加」之后才保存。
+给提供 API Key 的网站用。用户在你的网页上点一个链接，ThingPrism 桌面版打开「添加账号」，名称、地址和 Key 都已经填好。**链接只负责填写**：用户看清 Key 会发到哪个域名，可以先加载模型、测试一下，点「添加」之后才保存。
 
 需要 ThingPrism 桌面版（macOS、Windows、Linux 的 `.deb` 和 `.rpm`；AppImage 不会登记链接）。
 

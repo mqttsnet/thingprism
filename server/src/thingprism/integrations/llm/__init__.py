@@ -16,7 +16,7 @@ from .errors import RequestError, UpstreamFailure
 from .exchange import Answer, MediaAnswer, Outcome, Target, count_tokens, send, send_endpoint
 from .forms import Part, field_of, read_form
 from .shapes import PROTOCOLS, Protocol
-from .trying import Fix, Found, try_out, what_is_wrong
+from .trying import Fix, Found, read_list, try_out, what_is_wrong
 from .upstream import KINDS, Kind, Model, Upstream
 
 __all__ = [
@@ -41,6 +41,7 @@ __all__ = [
     "field_of",
     "normalize_base_url",
     "read_form",
+    "read_list",
     "send",
     "send_endpoint",
     "try_out",

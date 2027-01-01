@@ -286,6 +286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(webviews_api.router)
     app.include_router(webviews_shell.router)
     app.include_router(gateway_api.router)
+    app.include_router(gateway_api.keys)
     app.include_router(gateway_api.protocol)
     app.include_router(toolkit_api.router)
     app.include_router(toolkit_api.returning)

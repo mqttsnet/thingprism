@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import datetime
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
@@ -21,7 +21,7 @@ from thingprism.modules.pools import service as pools
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import apps, catalog, records, service
+from . import apps, catalog, records, service, unsaved
 from .apps import key_in_address, key_of
 from .callers import Caller, Refused
 from .listener import GatewayListener
@@ -46,9 +46,14 @@ from .schemas import (
     GatewayTestIn,
     GatewayTestOut,
     GatewayTestStep,
+    UnsavedKeyIn,
+    UnsavedKeyOut,
+    UnsavedKeyTestIn,
 )
 from .serving import Gateway, Reply
 from .worker import ModelLists
+
+Answers = Callable[[int], Awaitable[None]]
 
 router = APIRouter(
     prefix="/api/workspaces/{workspace_id}/gateway",
@@ -56,6 +61,14 @@ router = APIRouter(
     responses=ERROR_RESPONSES,
     dependencies=[Depends(requires_feature(Feature.GATEWAY))],
 )
+keys = APIRouter(
+    prefix="/api/workspaces/{workspace_id}/unsaved-keys",
+    tags=["accounts"],
+    responses=ERROR_RESPONSES,
+    dependencies=[Depends(requires_feature(Feature.ACCOUNTS))],
+)
+"""For whoever adds API keys, which are accounts."""
+KeyKeeper = Annotated[WorkspaceContext, Depends(require_permission("accounts.manage"))]
 Reader = Annotated[WorkspaceContext, Depends(require_permission("gateway.read"))]
 Manager = Annotated[WorkspaceContext, Depends(require_permission("gateway.manage"))]
 Connector = Annotated[WorkspaceContext, Depends(require_permission("gateway.connect"))]
@@ -159,14 +172,29 @@ async def test_model(data: GatewayTestIn, ctx: Manager, request: Request) -> Gat
 async def follow_model_test(data: GatewayTestIn, ctx: Manager, request: Request) -> Any:
     """The same, told line by line (``application/x-ndjson``) while somebody is waiting: the result comes
     last."""
-    about = ctx.workspace_id, data.model, data.account_id
-    steps = _tested(request.app.state.gateway, about, ctx.user.id)
-    return StreamingResponse(steps, media_type="application/x-ndjson")
+    gateway: Gateway = request.app.state.gateway
+
+    def ask(answers: Answers) -> Awaitable[GatewayTestOut]:
+        return gateway.try_out(ctx.workspace_id, data.model, data.account_id, by=ctx.user.id, answers=answers)
+
+    return StreamingResponse(_tested(ask), media_type="application/x-ndjson")
 
 
-async def _tested(
-    gateway: Gateway, about: tuple[uuid.UUID, str | None, uuid.UUID | None], by: uuid.UUID
-) -> AsyncIterator[str]:
+@keys.post("/models", operation_id="readUnsavedKey")
+async def read_unsaved_key(data: UnsavedKeyIn, ctx: KeyKeeper, request: Request) -> UnsavedKeyOut:
+    """Which models an API key has, before anybody adds it. Nothing is kept, and it costs nothing."""
+    return await unsaved.read(request.app.state.gateway, ctx, data)
+
+
+@keys.post("/test/steps", operation_id="followUnsavedKeyTest", response_model=GatewayTestStep)
+async def follow_unsaved_key_test(data: UnsavedKeyTestIn, ctx: KeyKeeper, request: Request) -> Any:
+    """Ask one of its models something, which takes a few tokens, and tell line by line what comes of it. The
+    key is not added by that."""
+    test = await unsaved.prepare(request.app.state.gateway, ctx, data, data.model)
+    return StreamingResponse(_tested(test), media_type="application/x-ndjson")
+
+
+async def _tested(ask: Callable[[Answers], Awaitable[GatewayTestOut]]) -> AsyncIterator[str]:
     """Whoever closes the page ends it."""
     steps: asyncio.Queue[GatewayTestStep] = asyncio.Queue()
 
@@ -175,7 +203,7 @@ async def _tested(
 
     async def all_of_it() -> None:
         try:
-            result = await gateway.try_out(*about, by=by, answers=answers)
+            result = await ask(answers)
             steps.put_nowait(GatewayTestStep(result=result))
         except Exception:
             steps.put_nowait(GatewayTestStep())
