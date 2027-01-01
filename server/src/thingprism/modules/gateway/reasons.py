@@ -28,6 +28,7 @@ register_reasons(
         # No account can answer.
         "gateway_no_accounts": "还没有可以用的 API Key，请先在账号里添加",
         "gateway_model_unknown": "没有账号提供「{model}」这个模型",
+        "gateway_model_near": "没有账号提供「{model}」这个模型，名字最接近的是「{near}」",
         "gateway_model_off": "「{model}」在网关里已停用",
         "gateway_model_not_allowed": "这个应用不能使用「{model}」",
         "gateway_cannot_count": "提供「{model}」的服务不会先数 token，ThingPrism 也不估算",
@@ -55,6 +56,7 @@ register_hints(
     {
         "gateway_no_accounts": ("在账号里添加一个 API Key", "add_account"),
         "gateway_model_unknown": ("在网关的模型里看看有哪些名字，或者给它起个别名", "open_gateway"),
+        "gateway_model_near": ("把应用里的模型名改成它，或者在网关里给它起个别名", "open_gateway"),
         "gateway_model_off": ("在网关的模型里打开它", "open_gateway"),
         "gateway_limit_reached": ("在网关里提高这个应用的上限，或者等下个月", "open_gateway"),
         "gateway_daily_limit_reached": ("在网关里提高这个应用的每日上限，或者等明天自动恢复", "open_gateway"),

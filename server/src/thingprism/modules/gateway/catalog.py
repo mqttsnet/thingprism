@@ -74,6 +74,10 @@ class Offer:
                 return name
         return None if self.listed else name
 
+    def draws(self, name: str) -> bool:
+        """It has a model of this name for pictures, or for something no endpoint is for, such as films."""
+        return name in self.others and self.makes.get(name) in (None, "image")
+
 
 @dataclass(frozen=True, slots=True)
 class Choices:

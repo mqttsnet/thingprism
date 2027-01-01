@@ -4,6 +4,7 @@ The user's order for a model comes first, then the pool decides with its own rul
 windows use. An account that has failed in this request is not asked again.
 """
 
+import difflib
 import hashlib
 import json
 import uuid
@@ -116,10 +117,14 @@ def next_route(
         if not everyone:
             raise Refused(any_reason("pool_empty"), 503)
     offers = [o for o in everyone if o.model(wanted.model, talks=wanted.talks) is not None]
+    if not offers and wanted.talks and (drawn := [o for o in everyone if o.draws(wanted.model)]):
+        # By its name it makes pictures or films, so nobody is offered it for a conversation. Whoever asks for
+        # it all the same may know better: some services draw in the middle of one.
+        wanted, offers = replace(wanted, talks=False), drawn
     if not everyone:
         raise Refused(reason("gateway_no_accounts"), 503)
     if not offers:
-        raise Refused(reason("gateway_model_unknown", model=wanted.asked[:100]), 404)
+        raise Refused(_unknown(session, caller, wanted, everyone), 404)
     if wanted.speaks is not None:
         offers = [o for o in offers if wanted.speaks in o.speaks]
         if not offers:
@@ -142,6 +147,20 @@ def next_route(
                 skipped.add(found.account_id)
         refusals.append(Refused(why, 429 if wait else 503, wait))
     raise refusals[0]  # about those that surely have the model
+
+
+def _unknown(session: Session, caller: Caller, wanted: Wanted, everyone: list[Offer]) -> Reason:
+    """Among hundreds of names a dot in place of a hyphen is hard to see. Only names it may use are told."""
+    aliases = [
+        name for name, row in catalog.choices(session, caller.workspace_id).rows.items() if row.alias_of
+    ]
+    names = {*aliases, *(name for offer in everyone for name in (*offer.models, *offer.others))}
+    if caller.models is not None:
+        names &= set(caller.models)
+    near = difflib.get_close_matches(wanted.asked[:100], sorted(names), 1, 0.8)
+    if near and not near[0].endswith("*"):
+        return reason("gateway_model_near", model=wanted.asked[:100], near=near[0])
+    return reason("gateway_model_unknown", model=wanted.asked[:100])
 
 
 def _groups(offers: list[Offer], order: list[uuid.UUID], model: str) -> list[list[Offer]]:
