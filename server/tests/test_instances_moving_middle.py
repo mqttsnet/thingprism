@@ -291,7 +291,7 @@ def to_do(world: World, study: Another) -> list[DeviceCommand]:
     with world.app.state.session_factory() as session:
         waits = select(DeviceCommand).where(
             DeviceCommand.device_id == study.id,
-            DeviceCommand.kind.startswith("conversation_"),
+            DeviceCommand.kind.startswith("conversation_", autoescape=True),
             DeviceCommand.state.in_(("queued", "sent")),
         )
         return list(session.scalars(waits))
