@@ -1,6 +1,6 @@
 [project]
 name = "thingprism"
-version = "0.2.0"
+version = "0.2.1"
 description = "ThingPrism server: AI accounts, pools, instances and the model gateway"
 readme = "README.md"
 license = "Apache-2.0"
