@@ -18,12 +18,16 @@ class CodexQuota:
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
         try:
             with AppServer(call) as server:
-                reading = parse(server.request("account/rateLimits/read"), now)
-                return reading.model_copy(update={"workspace": read_workspace(server)[0]})
+                return read_quota(server, now)
         except RpcError as exc:
             return QuotaReading(source=SOURCE, observed_at=now, error=explain(exc))
         except ToolFailed as exc:
             return QuotaReading(source=SOURCE, observed_at=now, error=exc.reason)
+
+
+def read_quota(server: AppServer, now: datetime) -> QuotaReading:
+    reading = parse(server.request("account/rateLimits/read"), now)
+    return reading.model_copy(update={"workspace": read_workspace(server)[0]})
 
 
 def parse(answer: Mapping[str, Any], now: datetime) -> QuotaReading:
@@ -49,7 +53,7 @@ def parse(answer: Mapping[str, Any], now: datetime) -> QuotaReading:
 
 def _resets(said: object) -> Resets | None:
     """The resets OpenAI has given this account. The rows may be missing, or fewer than the number says; the
-    number counts. Only this is read: ThingPrism never asks Codex to use one."""
+    number counts."""
     count = said.get("availableCount") if isinstance(said, Mapping) else None
     if not isinstance(said, Mapping) or not isinstance(count, int) or count < 0:
         return None

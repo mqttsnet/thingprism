@@ -7,6 +7,7 @@ from .isolation import CodexIsolation
 from .launch import CodexLaunch
 from .moving import CodexMoving
 from .quota import CodexQuota
+from .resets import use_reset
 from .sign_in import CodexSignIn
 from .toolkit import TOOLKIT
 from .usage import CodexUsage
@@ -70,6 +71,7 @@ PROVIDER = Provider(
     carried=CodexMoving(),
     opens_earlier=frozenset({"resume", "fork", "--last"}),
     quota=CodexQuota(),
+    use_reset=use_reset,
     usage=CodexUsage(),
     hosts=("auth.openai.com", "chatgpt.com", "api.openai.com"),
     toolkit=TOOLKIT,

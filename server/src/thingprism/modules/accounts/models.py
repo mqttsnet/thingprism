@@ -119,6 +119,29 @@ class QuotaState(Base):
     """A number jumped back up before its reset: read once more before believing it."""
 
 
+class ResetUse(Base):
+    """The latest time somebody used a reset of this account's quota. Written down before anything is sent: as
+    long as nobody knows how it ended, pressing again is the same attempt and never uses a second one."""
+
+    __tablename__ = "reset_uses"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    attempt: Mapped[str] = mapped_column(String(36), unique=True)
+    """What the vendor tells one attempt from the next by."""
+    state: Mapped[str] = mapped_column(String(16))
+    """``running``, ``unsure``, ``done`` or ``failed`` (then it was not used)."""
+    message: Mapped[Reason | None]
+    asked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    asked_at: Mapped[datetime]
+    ended_at: Mapped[datetime | None]
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+
+
 class QuotaWindowRow(Base):
     """One limit of an account in the latest reading: five hours, a week, or one model's share."""
 

@@ -1,6 +1,6 @@
 import { vendor } from '@/providers/registry'
 import type { QuotaKind } from '@/providers/vendor'
-import { t } from '@/shared/i18n/text'
+import { listText, t } from '@/shared/i18n/text'
 import { untilText } from '@/shared/lib/time'
 
 import type { Account, QuotaWindow } from './api'
@@ -58,6 +58,23 @@ export function resetsText({ quota }: WithQuota, now: Date): string {
   if (!resets) return ''
   const count = t('quota.canReset', { count: resets.count })
   return resets.until ? `${count} · ${t(resets.count > 1 ? 'quota.firstLapses' : 'quota.lapses', { when: untilText(resets.until, now) })}` : count
+}
+
+/** Whoever still has this much of everything is told so before using a reset. */
+const PLENTY = 50
+
+/** What is asked before a reset is used: for whom, what is left now, and that it cannot be taken back. */
+export function resetQuestion(account: Pick<Account, 'name' | 'provider' | 'quota'>, who: string, now: Date) {
+  const windows = mainWindows(account).filter((w) => w.remaining != null)
+  const left = tightest(account)
+  const lines = [
+    who,
+    windows.length ? t('accounts.reset.left', { windows: listText(windows.map((w) => `${windowLabel(account.provider, w)} ${windowValue(w)}`)) }) : '',
+    resetsText(account, now),
+    left !== null && left >= PLENTY ? t('accounts.reset.plenty') : '',
+    t('accounts.reset.forGood'),
+  ]
+  return { title: t('accounts.reset.title', { name: account.name }), description: lines.filter(Boolean).join('\n'), action: t('accounts.reset.use') }
 }
 
 /** Extra credit a vendor gives beside its window: 「额外 10 亿」. */

@@ -49,6 +49,8 @@ class Kind(enum.StrEnum):
     FOCUS = "focus"
     VERIFY = "verify"
     QUOTA = "quota"
+    """With ``reset``, the number of an attempt: use a reset first. A computer from before 0.2.0 passes over
+    it and only reads, which its answer shows."""
     USAGE_READ = "usage_read"
     CONVERSATIONS = "conversations"
     ACTION = "action"

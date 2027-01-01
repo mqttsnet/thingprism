@@ -73,6 +73,10 @@ register_reasons(
         "sign_in_other_account": "这次登录的是另一个账号，已经更新邮箱",
         "sign_in_other_workspace": "这次登录的是同一个邮箱的另一个工作区，已经换成它",
         "sign_in_already_added": "这个账号已经在列表里了",
+        "sign_in_maybe_added": "「{name}」是同一个邮箱，还没读到它是哪个工作区。先刷新它的额度"
+        "（登录失效就重新登录），再加这一个",
+        "sign_in_workspace_untold": "已经有同一个邮箱的「{name}」，这个版本的 {tool} 说不出现在是哪个工作区。"
+        "要加另一个工作区，先更新 {tool}",
         "not_in_pool": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次",
         "page_signed_out": ("官方网页上已经退出登录了", "Signed out on the official page"),
     }
@@ -135,6 +139,8 @@ def start(
             sign_in.state = SignInState.WAITING_BROWSER.value
         else:
             t.step("device", "交给这台电脑上的官方程序")
+            if row.draft:
+                _ask_who_is_there(session, row)
             _send(session, sign_in, row, data, box)
     return _out(sign_in)
 
@@ -520,6 +526,14 @@ def pasted(session: Session, _device: Any, ref: str | None, result: dict[str, An
         row.state, row.message = SignInState.WAITING_PASTE.value, why
 
 
+def signed_in_since(session: Session, account_id: uuid.UUID, moment: datetime) -> bool:
+    """Whether a sign-in has worked since. What was asked before that may be about somebody else."""
+    found = select(SignIn.id).where(
+        SignIn.account_id == account_id, SignIn.state == SignInState.DONE.value, SignIn.ended_at > moment
+    )
+    return session.scalar(found.limit(1)) is not None
+
+
 def page_state(session: Session, account_id: uuid.UUID, signed_in: bool, plan: str | None = None) -> None:
     """The official page of a chat login shows that somebody is, or that nobody is, signed in there."""
     account = session.get(Account, account_id)
@@ -575,8 +589,8 @@ def _done(
             _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
             return
     if identity is not None:
-        if first and _same_person(session, row, identity) is not None:
-            _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
+        if first and (other := _same_person(session, row, identity)) is not None:
+            _finish(sign_in, SignInState.FAILED, _why_not_twice(session, other, identity))
             return
         if who.elsewhere(row.identity_key, identity.key):
             message = reason("sign_in_other_workspace")
@@ -632,6 +646,33 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
     ).all()
     crowded = who.crowded([identity.key, *(o.identity_key for o in others)])
     return next((o for o in others if who.same(o.identity_key, identity.key, crowded)), None)
+
+
+def _why_not_twice(session: Session, other: Account, identity: Identity) -> Reason:
+    """The same account, or one of the same person where one of the two does not say its workspace. That is
+    not claimed to be the same."""
+    if other.identity_key == identity.key:
+        return reason("sign_in_already_added")
+    if who.parts(other.identity_key)[1]:
+        tool = service.provider(other.provider).descriptor.name
+        return reason("sign_in_workspace_untold", name=other.name, tool=tool)
+    service.read_soon(session, other.id)
+    return reason("sign_in_maybe_added", name=other.name)
+
+
+def _ask_who_is_there(session: Session, row: Account) -> None:
+    """Somebody is about to add another one. Those here that came before their tool told the workspace are
+    read meanwhile, so that it is known by then which of them is the same."""
+    there = select(Account).where(
+        Account.workspace_id == row.workspace_id,
+        Account.provider == row.provider,
+        Account.device_id == row.device_id,
+        Account.identity_key.is_not(None),
+        Account.draft.is_(False),
+    )
+    for other in session.scalars(there).all():
+        if not who.parts(other.identity_key)[1]:
+            service.read_soon(session, other.id)
 
 
 def _finish(row: SignIn, state: SignInState, message: Reason | None) -> None:

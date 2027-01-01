@@ -48,7 +48,7 @@ from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import AccountSpec, ProxySpec, ToolSpec
 
 from . import cards as cards  # how a notice shows one
-from . import expiring, quota
+from . import expiring, quota, resetting
 from . import watching as watching  # what open pages hear is said there
 from .arriving import (
     Brought,
@@ -63,7 +63,7 @@ from .arriving import (
     signed_in_again,
 )
 from .cooldown import ErrorKind
-from .models import Account, AccountSettings
+from .models import Account, AccountSettings, ResetUse
 from .ports import Pools, connect_models, connect_pools, models, pools
 from .schemas import (
     AccountIn,
@@ -346,6 +346,10 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
     pool_of = pools().pool_of(session, workspace_id)
     refresh = timedelta(minutes=settings_of(session, workspace_id).quota_refresh_minutes)
     chosen = environments.settings_in(session, workspace_id)
+    uses = {
+        u.account_id: u
+        for u in session.scalars(select(ResetUse).where(ResetUse.workspace_id == workspace_id))
+    }
     grouped: dict[uuid.UUID, list[Account]] = {}
     for row in rows:
         grouped.setdefault(row.identity_id, []).append(row)
@@ -387,6 +391,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 share=Share(skills=first.share_skills, mcp=first.share_mcp, history=first.share_history),
                 options=dict(first.options),
                 quota=reading(first),
+                reset_use=resetting.shown(uses.get(first.id), now),
                 cooldown_until=rest.resting_until,
                 cooldown_reason=rest.resting_reason,
                 resting_models=tired.get(first.id, []),
@@ -540,7 +545,8 @@ def record_quota(
     chosen = settings_of(session, row.workspace_id)
     reading = _of_this_workspace(row, reading)
     before = quota.known(session, [row.id]).get(row.id, quota.NOTHING)
-    taken = quota.record(session, row.workspace_id, row.id, reading, now)
+    by_hand = resetting.filled_by_hand(session, row.id, now)
+    taken = quota.record(session, row.workspace_id, row.id, reading, now, expected=by_hand)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
         set_status(session, row, AccountStatus.NEEDS_LOGIN, reading.error)
     elif reading.error is None:
@@ -559,7 +565,7 @@ def record_quota(
         if _filled_up(before, quota.known(session, [row.id]).get(row.id, quota.NOTHING)):
             notifications.over(session, row.workspace_id, Category.QUOTA_LOW, row.id)
         _tell_low(session, row, chosen.low_quota_percent)
-        if before.used_up():
+        if before.used_up() and not by_hand:  # whoever has just done that knows
             _tell_back(session, row)
 
 

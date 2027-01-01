@@ -2,11 +2,9 @@
 import { computed } from 'vue'
 
 import { useTokensToday } from '@/features/usage/today'
-import { vendor } from '@/providers/registry'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
-import { openExternal } from '@/shared/lib/openExternal'
 import { sinceText, untilText } from '@/shared/lib/time'
 import Meter from '@/shared/ui/Meter.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -22,13 +20,13 @@ import {
   paceOf,
   paceText,
   projectionText,
-  resetsText,
   resetText,
   windowLabel,
 } from '../../quota'
 import { meterColor, tableWindows, type StateContext } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
 import { isAdded } from '../../vendors'
+import ResetLine from './ResetLine.vue'
 
 /** What is left, in large numbers: the first thing people open an account for. */
 const props = defineProps<{ account: Account; context: StateContext; editable?: boolean }>()
@@ -37,9 +35,6 @@ const windows = computed(() => tableWindows(props.account))
 const byUse = computed(() => metered(props.account))
 const today = useTokensToday(byUse)
 const extra = computed(() => extraText(props.account))
-const resets = computed(() => resetsText(props.account, props.context.now))
-/** It is used there and never here: it cannot be undone. */
-const resetPage = computed(() => vendor(props.account.provider).resetPage)
 const stale = computed(() => isStaleQuota(props.account.quota))
 const cooling = computed(
   () => !!props.account.cooldown_until && new Date(props.account.cooldown_until).getTime() > props.context.now.getTime(),
@@ -100,10 +95,7 @@ const cooling = computed(
       <span>{{ t('accounts.drawer.restingModel', { model: model.model, when: untilText(model.until, context.now) }) }}</span>
       <UiButton v-if="editable" kind="link" @click="actions.wakeOne(account, model.model)">{{ t('accounts.action.wake') }}</UiButton>
     </p>
-    <p v-if="resets" class="tp-sub note resets">
-      <span>{{ resets }}</span>
-      <UiButton v-if="resetPage" kind="link" icon="open" @click="openExternal(resetPage)">{{ t('quota.useReset') }}</UiButton>
-    </p>
+    <ResetLine :account="account" :now="context.now" :editable="editable" />
     <p v-if="extra || account.quota?.error || account.quota?.stale" class="tp-sub note">
       <span v-if="extra">{{ extra }}</span>
       <span v-if="account.quota?.error" :class="{ 'tp-warn': !isQuotaHint(account.quota.error) }">{{ reasonText(account.quota.error) }}</span>
@@ -137,10 +129,6 @@ const cooling = computed(
 .resting-row {
   align-items: center;
   justify-content: space-between;
-}
-
-.resets {
-  align-items: center;
 }
 
 .windows {

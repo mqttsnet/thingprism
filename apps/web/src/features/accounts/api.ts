@@ -92,6 +92,8 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/batch', { ...here(), body }))),
     refresh: (id: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/refresh', at(id)))),
+    useReset: (id: string) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/use-reset', at(id)))),
     wake: (id: string, model?: string) =>
       after(
         unwrap(

@@ -349,12 +349,19 @@ def _check_fits(
     rows = accounts.rows_of(session, pool.workspace_id, others)
     crowded = who.crowded([account.identity_key, *(other.identity_key for other in rows)])
     for other in rows:
-        if who.same(other.identity_key, account.identity_key, crowded):
+        if not who.same(other.identity_key, account.identity_key, crowded):
+            continue
+        if other.identity_key == account.identity_key:
             raise Conflict(
                 f"它和「{other.name}」是同一个账号，额度只有一份",
                 code="pool_same_account",
                 params={"name": other.name},
             )
+        raise Conflict(
+            f"它和「{other.name}」是同一个邮箱，还不知道是不是同一份额度。先刷新两边的额度，再放到一起",
+            code="pool_maybe_same_account",
+            params={"name": other.name},
+        )
 
 
 def _take_out(session: Session, pool: Pool, row: PoolMemberRow) -> None:

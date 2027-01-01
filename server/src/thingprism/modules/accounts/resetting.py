@@ -1,6 +1,6 @@
 """Vendors now and then give an account the chance to fill up its quota at once, and it lapses. Who has one is
-told before that: three days ahead and once more on the last day. It is used on the vendor's own page; nothing
-here does that, because it cannot be undone."""
+told before that: three days ahead and once more on the last day. Nothing here uses one: that cannot be
+undone, and is done by a person only (``using_resets``)."""
 
 import uuid
 from datetime import datetime, timedelta
@@ -13,10 +13,17 @@ from thingprism.modules.notifications import service as notifications
 from thingprism.modules.notifications.schemas import Category
 
 from . import cards, quota
-from .models import Account, QuotaState
+from .models import Account, QuotaState, ResetUse
+from .schemas import ResetUseOut
 
 SOON = timedelta(days=3)
 LAST = timedelta(days=1)
+ANSWER_WITHIN = timedelta(minutes=5)
+"""A command ends by itself after three. Later than that its computer is gone, and the answer with it."""
+SHOWN_FOR = timedelta(hours=1)
+"""How long the page says how the latest use has ended."""
+BY_HAND = timedelta(minutes=10)
+"""A quota that fills up this soon after somebody has used a reset was filled up by that."""
 
 register_reasons(
     {
@@ -57,6 +64,30 @@ def tell(session: Session, now: datetime) -> None:
             owner_id=row.owner_id,
             card=cards.reset_lapses(row, left.until),
         )
+
+
+def state_of(use: ResetUse | None, now: datetime) -> str | None:
+    if use is not None and use.state == "running" and now - use.asked_at > ANSWER_WITHIN:
+        return "unsure"
+    return use.state if use is not None else None
+
+
+def shown(use: ResetUse | None, now: datetime) -> ResetUseOut | None:
+    """What the page says about the latest use: as long as it is going on or nobody knows, and for a while
+    after it has ended."""
+    state = state_of(use, now)
+    if use is None or state is None or (use.ended_at is not None and now - use.ended_at > SHOWN_FOR):
+        return None
+    message = use.message if state != "unsure" else use.message or reason("reset_unsure")
+    return ResetUseOut(state=state, message=message, asked_at=use.asked_at)  # type: ignore[arg-type]
+
+
+def filled_by_hand(session: Session, account_id: uuid.UUID, now: datetime) -> bool:
+    """Whether somebody has just filled it up. A number that jumps up is then no surprise, and no news."""
+    use = session.get(ResetUse, account_id)
+    return (
+        use is not None and use.state == "done" and use.ended_at is not None and now - use.ended_at < BY_HAND
+    )
 
 
 def matter(account_id: uuid.UUID, stage: str) -> str:

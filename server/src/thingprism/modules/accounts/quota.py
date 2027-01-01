@@ -114,16 +114,23 @@ def known(session: Session, account_ids: Collection[uuid.UUID]) -> dict[uuid.UUI
 
 
 def record(
-    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, reading: QuotaReading, now: datetime
+    session: Session,
+    workspace_id: uuid.UUID,
+    account_id: uuid.UUID,
+    reading: QuotaReading,
+    now: datetime,
+    *,
+    expected: bool = False,
 ) -> bool:
-    """Keep a reading. False: its numbers were not taken over (it failed, or is to be confirmed)."""
+    """Keep a reading. False: its numbers were not taken over (it failed, or is to be confirmed).
+    ``expected``: somebody has just had it filled up, so a jump is believed."""
     state = _state(session, workspace_id, account_id)
     if reading.error is not None:
         state.error = reading.error
         state.attempts += 1
         return False
     before = known(session, [account_id])[account_id]
-    if not state.confirm and _jumped(before.windows, reading.windows, now):
+    if not expected and not state.confirm and _jumped(before.windows, reading.windows, now):
         state.confirm = True
         return False
     state.confirm = False

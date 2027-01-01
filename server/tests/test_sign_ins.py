@@ -12,12 +12,19 @@ from sqlalchemy import func, select
 
 from thingprism.core.db import utcnow
 from thingprism.core.reasons import reason
-from thingprism.integrations.providers.base import Descriptor, LoginMethod, Provider, ProviderKind, Use
+from thingprism.integrations.providers.base import (
+    Descriptor,
+    LoginMethod,
+    Provider,
+    ProviderKind,
+    QuotaReading,
+    Use,
+)
 from thingprism.integrations.providers.common import custom_tool
 from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import keeper, quota, sign_ins
 from thingprism.modules.accounts import service as accounts
-from thingprism.modules.accounts import sign_ins
-from thingprism.modules.accounts.models import Account, SignIn
+from thingprism.modules.accounts.models import Account, QuotaState, SignIn
 from thingprism.modules.accounts.service import provider
 from thingprism.modules.devices import known_tools
 from thingprism.modules.devices import service as devices
@@ -207,6 +214,69 @@ def test_one_address_in_two_workspaces_is_two_accounts(hub: Hub) -> None:
     for again in (company, {"email": "a@example.com", "key": "p1.w1"}):
         third = report(hub, start(hub, name="又一次"), "done", identity=again)
         assert third["message"]["code"] == "sign_in_already_added"
+
+
+def test_one_from_before_is_not_claimed_to_be_the_same(hub: Hub) -> None:
+    """Right after an upgrade an account has the person and not the workspace. It is read while somebody signs
+    in to another one, and if that did not come about, nobody is told that the two are the same."""
+    computer = hub.computer()
+    report(hub, start(hub), "done", identity={"email": "a@example.com", "key": "p1"})
+    [first] = hub.call("GET", "/accounts")
+    hub.with_session(
+        lambda s: quota.asked(
+            s, hub.ws, uuid.UUID(first["id"]), utcnow() - timedelta(hours=1), utcnow() + timedelta(hours=1)
+        )
+    )
+    begun = start(hub, name="公司")
+    with hub.session() as session:
+        due = session.get_one(QuotaState, uuid.UUID(first["id"])).next_at
+    assert due is not None and due <= utcnow(), "looked at now, before the sign-in is over"
+    company = {"email": "a@example.com", "key": "p1.w2"}
+    refused = report(hub, begun, "done", identity=company)
+    assert refused["state"] == "failed"
+    assert (refused["message"]["code"], refused["message"]["params"]) == (
+        "sign_in_maybe_added",
+        {"name": "工作"},
+    )
+    reading = QuotaReading(source="x", observed_at=utcnow(), workspace="w1")
+    hub.with_session(lambda s: accounts.record_quota(s, uuid.UUID(first["id"]), reading))
+    assert report(hub, start(hub, name="公司"), "done", identity=company)["state"] == "done"
+    untold = report(hub, start(hub, name="又一个"), "done", identity={"email": "a@example.com", "key": "p1"})
+    assert untold["state"] == "done", "of two it could be either, so it is neither"
+    assert computer.commands()
+
+
+def test_a_tool_that_does_not_tell_the_workspace_any_more(hub: Hub) -> None:
+    hub.computer()
+    report(hub, start(hub), "done", identity={"email": "a@example.com", "key": "p1.w1"})
+    untold = report(hub, start(hub), "done", identity={"email": "a@example.com", "key": "p1"})
+    assert (untold["state"], untold["message"]["code"]) == ("failed", "sign_in_workspace_untold")
+
+
+def test_a_reading_from_before_the_sign_in_is_not_held_against_it(hub: Hub) -> None:
+    """It was asked for while the other workspace was signed in, and comes only now."""
+    computer = hub.computer()
+    begun = start(hub)
+    report(hub, begun, "done", identity={"email": "a@example.com", "key": "p1.w1"})
+    account = uuid.UUID(begun["account_id"])
+    computer.commands()
+    with hub.session() as session:
+        assert keeper.ask(session, session.get_one(Account, account), hub.app.state.secret_box, utcnow())
+    late = computer.command("quota")
+    report(
+        hub,
+        start(hub, account_id=begun["account_id"]),
+        "done",
+        identity={"email": "a@example.com", "key": "p1.w2"},
+    )
+    answer = {"windows": [], "source": "x", "observed_at": utcnow().isoformat(), "workspace": "w1"}
+    computer.answer(late, **answer)
+    assert hub.row(account).status == "ok"
+    with hub.session() as session:
+        session.get_one(QuotaState, account).asked_at = None
+        assert keeper.ask(session, session.get_one(Account, account), hub.app.state.secret_box, utcnow())
+    computer.answer(computer.command("quota"), **answer)
+    assert hub.row(account).status == "needs_login", "this one was asked for afterwards"
 
 
 def test_signing_in_again_with_another_workspace_is_said(hub: Hub) -> None:

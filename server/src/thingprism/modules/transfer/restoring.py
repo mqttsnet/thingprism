@@ -269,7 +269,7 @@ def _add(
         accounts.keep_key(work.box, row, login.api_key)
     signed_out = found.descriptor.kind is not ProviderKind.API
     brought = accounts.Brought(
-        who=Identity(email=login.email, plan=login.plan, key=login.identity_key),
+        who=Identity(email=login.email, plan=login.plan, key=login.identity_key, workspace=login.workspace),
         status=AccountStatus.NEEDS_LOGIN if signed_out else AccountStatus.UNKNOWN,
         expires_on=login.expires_on,
         base_url=login.base_url,

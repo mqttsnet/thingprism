@@ -150,15 +150,43 @@ def answer(folder: Path, method: str, params: dict[str, Any]) -> dict[str, Any]:
             "rateLimitResetCredits": how.get("resets"),
             "rateLimits": {
                 "limitId": "codex",
-                "primary": {"usedPercent": 22, "windowDurationMins": 300, "resetsAt": 1900000000},
+                "primary": {
+                    "usedPercent": how.get("used", 22),
+                    "windowDurationMins": 300,
+                    "resetsAt": 1900000000,
+                },
                 "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1900400000},
                 "credits": {"hasCredits": True, "unlimited": False, "balance": "12.50"},
                 "planType": how.get("plan", "plus"),
             },
         }
+    if method == "account/rateLimitResetCredit/consume":
+        return consume(params, how)
     if method == "thread/list":
         return {"data": threads(folder)[: params.get("limit") or 25]}
     raise LookupError(-32601, f"Method not found: {method}")
+
+
+def consume(params: dict[str, Any], how: dict[str, Any]) -> dict[str, Any]:
+    """Since 0.145. ``consume``: what OpenAI says, or how it goes wrong. What it has done is written down by
+    the number of the attempt, and an attempt is done once."""
+    wanted = how.get("consume", "reset")
+    if wanted == "unknown_method":
+        raise LookupError(-32600, "Invalid request: unknown variant `account/rateLimitResetCredit/consume`")
+    if wanted == "signed_out":
+        raise LookupError(-32600, "codex account authentication required for rate limit reset credits")
+    if "creditId" in params:
+        raise LookupError(-32603, "this stand-in wants OpenAI to choose")
+    used = FOLDER / "resets-used"
+    before = used.read_text().split() if used.exists() else []
+    if params["idempotencyKey"] in before:
+        return {"outcome": "alreadyRedeemed"}
+    if wanted in ("nothingToReset", "noCredit", "somethingNew"):
+        return {"outcome": wanted}
+    used.write_text("\n".join([*before, params["idempotencyKey"]]))
+    if wanted == "lost":  # it was done, and the answer never arrived
+        raise LookupError(-32603, "rate limit reset consume timed out")
+    return {"outcome": "reset"}
 
 
 experimental = False

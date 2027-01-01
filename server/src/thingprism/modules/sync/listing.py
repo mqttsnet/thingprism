@@ -27,7 +27,7 @@ ENV = "env:"
 OWN_WINDOW = frozenset({"engine", "window"})
 """Of the environment: how this computer shows the pages."""
 ONCE = {
-    "login": frozenset({"account", "provider", "method", "email", "identity", "url"}),
+    "login": frozenset({"account", "provider", "method", "email", "identity", "workspace", "url"}),
     "pool": frozenset({"use", "provider"}),
 }
 """What says which one it is. It is written down once and never changed by another computer: whoever signs
@@ -160,6 +160,7 @@ def _login(round: Round, row: accounts.Account, place: dict[str, Any] | None) ->
         "method": row.login_method,
         "email": row.email,
         "identity": row.identity_key,
+        "workspace": row.vendor_workspace,
         "expires_on": _day(row.expires_on),
         "share": {"skills": row.share_skills, "mcp": row.share_mcp, "history": row.share_history},
         "options": dict(row.options),

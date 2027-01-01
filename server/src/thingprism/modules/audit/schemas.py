@@ -63,6 +63,7 @@ ACTION_LABELS: dict[str, str] = {
     "settings.sync_secrets_off": "不再同步 API Key 和两步验证密钥",
     "settings.sync_recovery": "重新生成恢复码",
     "account.signed_in": "登录账号",
+    "account.reset_used": "用一次额度重置",
     "account.login_lost": "登录失效",
     "account.paused": "停用账号",
     "account.resumed": "启用账号",

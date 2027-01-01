@@ -254,9 +254,11 @@ def test_two_workspaces_of_one_address_stay_two(pair: Pair) -> None:
     a, b = pair
     a.add("个人", identity_key="p1.w1", email=ME)
     b.add("我的", identity_key="p1.w1", email=ME)
-    b.add("公司", identity_key="p1.w2", email=ME)
+    b.add("公司", identity_key="p1.w2", email=ME, vendor_workspace="某某公司")
     together(a, b, begin(a, b))
     assert a.shown() == b.shown() and a.names() == {"个人", "公司"}
+    with a.session() as session:
+        assert session.get_one(Account, a.named("公司").id).vendor_workspace == "某某公司"
 
 
 def test_a_login_that_lacks_its_workspace_is_completed_or_left_alone(pair: Pair) -> None:

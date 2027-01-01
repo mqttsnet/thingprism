@@ -9,7 +9,7 @@ out: reading would not help, and could renew a sign-in somebody else is using.
 import logging
 import threading
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -24,7 +24,7 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.web import Outbound
 from thingprism.modules.devices import service as devices
 
-from . import expiring, quota, resetting, service, sign_ins
+from . import expiring, quota, resetting, service, sign_ins, using_resets
 from .models import Account, QuotaState
 from .schemas import AccountStatus
 
@@ -149,12 +149,20 @@ def ask(session: Session, row: Account, box: SecretBox, now: datetime, *, by_per
         log.info("quota of %s not read: %s", row.id, exc.code)
         return False
     payload = spec.model_dump(mode="json") | {"asked": by_person}
-    devices.send(session, row.device_id, "quota", payload, str(row.id))
+    devices.send(session, row.device_id, "quota", payload, f"{row.id}@{now.timestamp():.3f}")
     return True
 
 
 @devices.on_result("quota")
 def _result(session: Session, _device: Any, ref: str | None, result: dict[str, Any]) -> None:
-    account_id = ref or result.get("account_id")
-    if account_id:
-        service.record_quota(session, uuid.UUID(str(account_id)), QuotaReading.model_validate(result))
+    if ref is not None and ref.startswith(using_resets.REF):
+        using_resets.told(session, ref, result)
+        return
+    account_id, _, asked = (ref or str(result.get("account_id") or "")).partition("@")
+    if not account_id:
+        return
+    found = uuid.UUID(account_id)
+    if asked and sign_ins.signed_in_since(session, found, datetime.fromtimestamp(float(asked), UTC)):
+        quota.hurry(session, found, utcnow())  # it may be of whoever was signed in before
+        return
+    service.record_quota(session, found, QuotaReading.model_validate(result))

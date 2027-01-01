@@ -26,7 +26,7 @@ register_reasons(
         "line_used_up": "额度用完了",
         "line_used_up_until": "额度用完了，{at}恢复",
         "line_quota_back": "额度恢复了，现在就能接着用",
-        "line_reset_lapses": "送的那次额度重置{at}过期，要用就去官网用",
+        "line_reset_lapses": "送的那次额度重置{at}过期，要用就趁早",
         # Its sign-in, and the end of what is paid by the month (accounts and proxies).
         "line_sign_in": "登录过期了，重新登录后接着用",
         "line_key": "API Key 不能用了，换一个后接着用",

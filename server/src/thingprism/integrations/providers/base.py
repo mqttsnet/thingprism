@@ -98,8 +98,9 @@ class ProviderOut(BaseModel):
     """Ways to open it that are not offered yet, and why."""
     needs_base_url: bool
     supports: list[str]
-    """``quota``, ``usage``, ``switch``, ``resume``, ``copy_space``, ``sign_in_per_space``, ``skills``,
-    ``move``, ``mcp``, ``rules``, ``models``, ``proxy`` (an account with a proxy can use it)."""
+    """``quota``, ``use_reset`` (a reset of it can be used from here), ``usage``, ``switch``, ``resume``,
+    ``copy_space``, ``sign_in_per_space``, ``skills``, ``move``, ``mcp``, ``rules``, ``models``, ``proxy``
+    (an account with a proxy can use it)."""
     panels: list[str] = Field(default_factory=list)
     options_schema: dict[str, Any] | None = None
     cli_install: dict[str, str] = Field(default_factory=dict)
@@ -552,8 +553,7 @@ class QuotaWindow(BaseModel):
 
 
 class Resets(BaseModel):
-    """How often the quota can be filled up at once: something vendors give now and then, and that lapses.
-    It is told and nothing else. Using one cannot be undone, so that is done at the vendor, never here."""
+    """How often the quota can be filled up at once: something vendors give now and then, and that lapses."""
 
     count: int = Field(ge=0)
     until: list[datetime] = Field(default_factory=list)
@@ -574,6 +574,32 @@ class QuotaReading(BaseModel):
     asked_a_model: bool = False
     """Reading it has used some of the plan, by the tool's own answer. With this version of the tool that
     way is not taken again (``runner/instances/costly.py``)."""
+
+
+class ResetOutcome(enum.StrEnum):
+    """How an attempt to use a reset has ended, as the vendor says."""
+
+    DONE = "done"
+    BEFORE = "before"
+    """This same attempt had worked already; only its answer was lost."""
+    NOTHING = "nothing"
+    """No limit could be filled up now. The reset is still there."""
+    NONE_LEFT = "none_left"
+
+
+class ResetUnsure(ToolFailed):
+    """It was asked for and nobody knows whether it was done. A plain ``ToolFailed``: it was not."""
+
+
+class UseReset(Protocol):
+    def __call__(
+        self, call: ToolCall, attempt: str, check: Callable[[Identity | None], None], now: datetime
+    ) -> tuple[ResetOutcome, QuotaReading | None]:
+        """Have the vendor fill up the quota, which uses one of the resets and cannot be undone. ``attempt``:
+        the same text is the same attempt, which never uses a second one. ``check`` gets who is signed in
+        before anything is sent, and raises when that is not who it is for. Comes back with what is left
+        afterwards, where that could be read."""
+        ...
 
 
 class Quota(Protocol):
@@ -716,6 +742,9 @@ class Provider:
     opens_earlier: frozenset[str] = frozenset()
     """The start arguments with which the tool goes on with an earlier conversation, the short ones too."""
     quota: Quota | None = None
+    use_reset: UseReset | None = None
+    """None: a reset the vendor has given is used on its own page. Called for a person who has just said so,
+    from one place only (``runner/resets.py``): never by a rule, a pool or a clock."""
     usage: Usage | None = None
     toolkit: ToolFiles | None = None
     gateway: Upstream | None = None
@@ -746,6 +775,7 @@ class Provider:
         """What the interface may offer, derived from the abilities so the two cannot disagree."""
         can = {
             "quota": self.quota is not None or bool(self.web and self.web.parse_quota),
+            "use_reset": self.use_reset is not None,
             "usage": self.usage is not None,
             "switch": self.launch is not None and self.isolation is not None,
             "resume": self.launch is not None and self.conversations is not None,

@@ -47,7 +47,7 @@ describe('accounts that can be filled up at once', () => {
 
   it('are named only when the pool has nobody left', () => {
     expect(resettable(pool('b'), accounts)).toEqual([])
-    expect(resettable(pool(null), accounts)).toEqual([{ name: 'a', count: 2 }, { name: 'c', count: 1 }])
-    expect(resettable(pool(null, true), accounts)).toEqual([{ name: 'a', count: 2 }])
+    expect(resettable(pool(null), accounts)).toEqual([{ id: 'a', name: 'a', count: 2 }, { id: 'c', name: 'c', count: 1 }])
+    expect(resettable(pool(null, true), accounts)).toEqual([{ id: 'a', name: 'a', count: 2 }])
   })
 })

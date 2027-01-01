@@ -1,6 +1,7 @@
 """What official tools report: who is signed in, what is left, which conversations there were."""
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Iterator
@@ -103,8 +104,8 @@ def test_codex_says_how_often_the_quota_can_be_filled_up(
     assert len(reading.windows) == 3, "it is no part of what is left"
 
 
-def test_codex_is_never_asked_to_use_a_reset(computer: Computer) -> None:
-    """It cannot be undone, and the request has nearly the name of the one that only reads."""
+def test_only_one_request_uses_a_reset_and_it_is_not_this_one(computer: Computer) -> None:
+    """It cannot be undone, and its name is nearly that of the one that only reads."""
     account = computer.account("codex")
     computer.sign_in(account, "a@example.com")
     computer.tools.set(resets={"availableCount": 1, "credits": None})
@@ -113,10 +114,24 @@ def test_codex_is_never_asked_to_use_a_reset(computer: Computer) -> None:
     computer.supervisor.start(computer.spec(account))
     allowed = {"initialize", "account/read", "account/rateLimits/read", "accountSession/list",
                "account/login/start", "thread/list"}  # fmt: skip
-    assert set(computer.tools.asked) <= allowed
-    source = Path(codex_quota.__file__).parent
-    for file in source.rglob("*.py"):
-        assert "consume" not in file.read_text().lower(), file.name
+    assert set(computer.tools.asked) <= allowed and computer.tools.resets_used == []
+
+
+def test_everything_that_leads_to_using_a_reset() -> None:
+    """One file asks for it, one place on the computer calls that, one function of the server sends it, and
+    one route calls the function. Whoever adds a second way has to come past this."""
+    source = Path(codex_quota.__file__).parents[3]
+
+    def files_with(words: str) -> set[str]:
+        return {
+            str(f.relative_to(source)) for f in source.rglob("*.py") if re.search(words, f.read_text())
+        } - {"integrations/providers/base.py"}
+
+    assert files_with(r"ResetCredit/consume") == {"integrations/providers/codex/resets.py"}
+    assert files_with(r"\buse_reset\(") == {"integrations/providers/codex/resets.py", "runner/resets.py"}
+    assert files_with(r"\bresets\.use\(") == {"runner/host.py"}
+    assert files_with(r'\{"reset": ') == {"modules/accounts/using_resets.py"}
+    assert files_with(r"\busing_resets\.start\b") == {"modules/accounts/api.py"}
 
 
 @pytest.mark.parametrize(
