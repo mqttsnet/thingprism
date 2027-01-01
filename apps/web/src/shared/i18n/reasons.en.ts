@@ -110,6 +110,7 @@ export const REASONS_EN: Record<string, string> = {
   concurrency_full: 'At concurrency limit ({limit})',
   'conversation.move': 'Move a conversation of {tool} to “{to}”',
   conversation_computer_gone: '“{name}” was disconnected, so the conversation did not get there',
+  conversation_damaged: 'The file of this conversation is damaged and cannot be sent over. It is still where it was, untouched',
   conversation_gone: 'This conversation does not exist',
   conversation_is_there: 'This conversation is on that computer already',
   conversation_moving: 'This conversation is on its way to another computer. Wait a moment',
