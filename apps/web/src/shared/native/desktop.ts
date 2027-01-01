@@ -118,5 +118,14 @@ export function onLock(change: (locked: boolean) => void): () => void {
   return () => globalThis.removeEventListener('thingprism:lock', listener)
 }
 
+/** Hears that a link offers something that the page can take. Returns the function that stops it. */
+export function onLink(offered: () => void): () => void {
+  globalThis.addEventListener('thingprism:link', offered)
+  return () => globalThis.removeEventListener('thingprism:link', offered)
+}
+
+/** The link itself, once; null: there is none, the app is locked, or an older one knows no such links. */
+export const takeLink = () => invokeDesktop('link_take').catch(() => null) as Promise<string | null>
+
 /** A folder chosen in the system's own dialog; null when it was closed. */
 export const pickFolder = (title: string, start?: string) => invokeDesktop('pick_folder', { title, start }) as Promise<string | null>

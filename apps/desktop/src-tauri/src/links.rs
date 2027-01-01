@@ -1,9 +1,11 @@
 //! Links that begin with `thingprism://`, from a page in the browser or a message.
 //!
 //! Anybody can write one and any page can open it, so a link decides nothing: it brings the window up, and
-//! there are two kinds that open a page of it. `thingprism://join?…` opens the one that asks whether to connect to
+//! there are three kinds that open a page of it. `thingprism://join?…` opens the one that asks whether to connect to
 //! that server; it is handed on as it came, as untrusted text. `thingprism://open?page=…`, optionally with
-//! `account=…`, is what a widget of the system opens when it is clicked.
+//! `account=…`, is what a widget of the system opens when it is clicked. `thingprism://add?…#key=…` offers an API key:
+//! it is kept here until the page takes it (`link_take`), and never becomes part of an address, which would be in the
+//! history and in the log of the server.
 
 use std::sync::Mutex;
 
@@ -11,7 +13,7 @@ use tauri::plugin::Plugin;
 use tauri::{AppHandle, Manager, Url, Wry};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-use crate::{board, window};
+use crate::{board, lock, window};
 
 const SCHEME: &str = "thingprism";
 /// An address and a code are far below it.
@@ -21,9 +23,25 @@ pub fn plugin() -> impl Plugin<Wry> {
     tauri_plugin_deep_link::init()
 }
 
+/// With a key and the names of some models. The page reads a longer one as nothing, and says so.
+const LONGEST_OFFER: usize = 4000;
+
 /// What came before there was a page to show it.
 #[derive(Default)]
 pub struct Waiting(Mutex<Option<String>>);
+
+/// An API key that a link offers, until the page takes it. The last one counts.
+#[derive(Default)]
+pub struct Offered(Mutex<Option<String>>);
+
+/// Hands the offer to the page, once. Not while the app is locked: whoever sits there then is not known.
+#[tauri::command]
+pub fn link_take(app: AppHandle) -> Option<String> {
+    if lock::is_locked(&app) {
+        return None;
+    }
+    app.state::<Offered>().0.lock().unwrap().take()
+}
 
 pub fn setup(app: &AppHandle) {
     let own = app.clone();
@@ -42,6 +60,13 @@ pub fn setup(app: &AppHandle) {
 
 fn open(app: &AppHandle, url: &Url) {
     window::show(app);
+    if let Some(offer) = offered_by(url) {
+        *app.state::<Offered>().0.lock().unwrap() = Some(offer);
+        if window::has_page(app) {
+            window::tell_page(app, "link", &serde_json::json!({}));
+        }
+        return;
+    }
     if let Some(what) = shown_by(url) {
         board::ask_page(app, what);
         return;
@@ -62,6 +87,15 @@ pub fn take_waiting(app: &AppHandle) -> Option<String> {
 fn page_for(url: &Url) -> Option<String> {
     let known = url.scheme() == SCHEME && url.host_str() == Some("join") && url.as_str().len() <= LONGEST;
     known.then(|| format!("/settings/devices?join={}", encoded(url.as_str())))
+}
+
+/// The link as it came, as untrusted text. Of one that is too long only what it is.
+fn offered_by(url: &Url) -> Option<String> {
+    if url.scheme() != SCHEME || url.host_str() != Some("add") {
+        return None;
+    }
+    let short = url.as_str().len() <= LONGEST_OFFER;
+    Some(if short { url.as_str() } else { "thingprism://add" }.to_owned())
 }
 
 /// What a click on a widget opens, as the board says it: `page:<name>` or `account:<id>`.
@@ -143,6 +177,19 @@ mod tests {
         }
         let long = format!("thingprism://open?page=accounts&account={}", "a".repeat(65));
         assert_eq!(shown(&long), None);
+    }
+
+    #[test]
+    fn a_key_is_offered_to_the_page_and_is_in_no_address() {
+        let link = "thingprism://add?name=x&url=https%3A%2F%2Fapi.example.com#key=sk-canary";
+        let url = Url::parse(link).unwrap();
+        assert_eq!(offered_by(&url).unwrap(), link);
+        assert_eq!((page_for(&url), shown_by(&url)), (None, None));
+        for other in ["thingprism://join?code=1", "thingprism://added?x", "https://add/?url=x"] {
+            assert_eq!(offered_by(&Url::parse(other).unwrap()), None, "{other}");
+        }
+        let long = Url::parse(&format!("thingprism://add?name={}", "a".repeat(LONGEST_OFFER))).unwrap();
+        assert_eq!(offered_by(&long).unwrap(), "thingprism://add");
     }
 
     #[test]

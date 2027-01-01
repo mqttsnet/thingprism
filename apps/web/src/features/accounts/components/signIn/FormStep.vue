@@ -6,6 +6,7 @@ import { usePools } from '@/features/pools/api'
 import { useProxies } from '@/features/proxies/api'
 import { vendor as vendorExtras } from '@/providers/registry'
 import { t } from '@/shared/i18n/text'
+import Banner from '@/shared/ui/Banner.vue'
 import RadioList from '@/shared/ui/RadioList.vue'
 import SelectField from '@/shared/ui/SelectField.vue'
 import TextField from '@/shared/ui/TextField.vue'
@@ -33,6 +34,8 @@ const props = defineProps<{
   seat?: boolean
   /** Who a key is from, when it is given to the gateway. */
   keyVendors?: readonly { value: string; label: string }[]
+  /** A link has brought the key: where it goes, which is not to be changed. */
+  offeredFor?: string
 }>()
 const form = defineModel<SignInForm>({ required: true })
 const keyVendor = defineModel<string>('keyVendor', { default: '' })
@@ -93,6 +96,10 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
 </script>
 
 <template>
+  <Banner v-if="offeredFor" icon="globe" class="offered">
+    <b>{{ t('accounts.offer.title', { host: offeredFor }) }}</b>
+    <span class="tp-sub">{{ t('accounts.offer.hint', { host: offeredFor }) }}</span>
+  </Banner>
   <SelectField v-if="keyVendors" v-model="keyVendor" :label="t('signIn.keyVendor')" :options="keyVendors" />
   <template v-if="!account">
     <div class="pair">
@@ -129,7 +136,7 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
     @update:model-value="(value) => setOption(field.key, value)"
   />
   <TextField
-    v-if="provider.needs_base_url || isKey"
+    v-if="(provider.needs_base_url || isKey) && !offeredFor"
     v-model="form.baseUrl"
     :label="t(provider.needs_base_url ? 'signIn.address' : 'signIn.addressOptional')"
     :hint="provider.needs_base_url ? undefined : t('signIn.addressOptionalHint')"
@@ -151,6 +158,10 @@ const fieldLabel = (key: string, title: string) => (key === 'speaks' ? t('signIn
 </template>
 
 <style scoped>
+.offered {
+  margin-bottom: 4px;
+}
+
 .hint {
   margin-top: 10px;
 }

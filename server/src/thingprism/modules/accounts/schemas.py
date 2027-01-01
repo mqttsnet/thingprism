@@ -337,6 +337,25 @@ class SignInCreate(BaseModel):
     """Which one, for ``system_browser``."""
 
 
+class KeyOfferIn(BaseModel):
+    """An API key as a web page offers it."""
+
+    address: str = Field(min_length=1, max_length=300)
+    format: Literal["auto", "chat", "messages", "responses", "generate"] = "auto"
+    api_key: str = Field(min_length=1, max_length=500, repr=False)
+
+
+class KeyOfferOut(BaseModel):
+    provider: str
+    base_url: str | None
+    """``None``: it is the vendor's own address."""
+    host: str
+    """Where the key goes once it is added."""
+    options: dict[str, str]
+    known: str | None
+    """The account that has this key already."""
+
+
 class SignInPaste(BaseModel):
     text: str = Field(min_length=1, max_length=8192)
 

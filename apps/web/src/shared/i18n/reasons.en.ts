@@ -670,6 +670,8 @@ export const REASONS_EN: Record<string, string> = {
   note_windows_there: '{count} windows are still open there',
   notification_not_found: 'This notification does not exist',
   oauth_not_configured: 'The administrator has not turned on signing in with {provider}',
+  offer_no_https: 'The address in the link cannot be used. It has to be a complete https:// address',
+  offer_not_public: 'The address in the link is in a private network, and a web page cannot add such a one. If you do want it, enter it yourself under “Add account”',
   opencode_desktop_unproven: 'How to keep accounts apart in the OpenCode app is not documented and has not been tried yet',
   options_invalid: 'These settings are not correct',
   original_in_use: '“{name}” is using the original; two windows cannot open it at once',

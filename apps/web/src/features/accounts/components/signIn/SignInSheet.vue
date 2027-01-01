@@ -34,7 +34,7 @@ const accountActions = useAccountActions()
 const keyTest = useKeyTest()
 const { allowed } = useWorkspace()
 const { launchAccount } = useLaunch()
-const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, ready, choice, run, method, ...go } = useSignInSteps()
+const { step, vendor, provider, account, use, form, color, keyVendor, keyVendors, renewing, seatId, offer, ready, choice, run, method, ...go } = useSignInSteps()
 
 const open = computed({ get: () => flow.request !== null, set: (is) => is || flow.close() })
 const signIn = computed(() => run.current.value)
@@ -59,6 +59,8 @@ const head = computed<{ title?: string; description?: string }>(() => {
     return { title: t('signIn.first', names), description: t('signIn.firstHint') }
   }
   if (seatId.value) return { title: t('signIn.seatTitle', { name: form.value.name }), description: t('signIn.seatHint') }
+  // Where an offered key goes is settled, and the form says so.
+  if (offer.value) return { title: t('signIn.keyTitle') }
   if (use.value === 'gateway') return { title: t('signIn.keyTitle'), description: t('signIn.keyDescription') }
   return { title: t('signIn.addVendor', { vendor: vendorText.value }), description: t('signIn.ownEnvironment') }
 })
@@ -115,7 +117,8 @@ async function openNow() {
       :vendor="vendor"
       :account="account"
       :seat="!!seatId"
-      :key-vendors="use === 'gateway' && !account ? keyVendors : undefined"
+      :key-vendors="use === 'gateway' && !account && !offer ? keyVendors : undefined"
+      :offered-for="offer?.host"
     />
     <template v-else-if="signIn">
       <LinkStep v-if="step === 'link'" :sign-in="signIn" :busy="run.busy.value || signIn.state === 'checking'" @paste="run.paste" />
@@ -164,7 +167,7 @@ async function openNow() {
           {{ t('accounts.action.applyCli') }}
         </UiButton>
         <div class="done-row">
-          <UiButton v-if="!renewing && !seatId && vendor" wide icon="plus" @click="go.addAnother">
+          <UiButton v-if="!renewing && !seatId && !offer && vendor" wide icon="plus" @click="go.addAnother">
             {{ t('signIn.addAnother') }}
           </UiButton>
           <UiButton :kind="canOpenWork || (account && accountActions.canApplyToCli(account)) ? 'soft' : 'primary'" wide @click="open = false">

@@ -3017,6 +3017,14 @@
     ],
     "text": "管理员没有开启 {provider} 登录"
   },
+  "offer_no_https": {
+    "params": [],
+    "text": "链接里的地址不能用，要完整的 https:// 地址"
+  },
+  "offer_not_public": {
+    "params": [],
+    "text": "链接里的地址在内网，网页不能添加这样的地址。确实要用的话，请自己在「添加账号」里填"
+  },
   "opencode_desktop_unproven": {
     "params": [],
     "text": "官方没有说明 OpenCode 桌面版怎么按账号分开，还没有测过"
