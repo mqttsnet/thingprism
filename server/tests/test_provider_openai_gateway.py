@@ -33,6 +33,15 @@ def test_claude_code_reaches_it_through_responses() -> None:
     assert "reasoning" not in sent.body and sent.body["temperature"] == 0.3
 
 
+def test_what_a_relay_has_of_others_is_asked_as_it_was_wanted() -> None:
+    """Only its own reasoning models refuse these, and only its own know these levels."""
+    for model in ("deepseek-v4-flash", "claude-opus-5-6", "qwen4-max"):
+        sent = ask(GATEWAY, "messages", model, temperature=0.3, output_config={"effort": "max"})
+        assert sent.body["temperature"] == 0.3 and sent.body["reasoning"]["effort"] == "max"
+    for model in ("openai/gpt-5.5", "ft:o4-mini:acme"):
+        assert "temperature" not in ask(GATEWAY, "messages", model, temperature=0.3).body
+
+
 def test_its_own_clients_are_passed_on() -> None:
     sent = ask(GATEWAY, "chat", "gpt-5.5", temperature=0.3)
     assert sent.body == CHAT | {

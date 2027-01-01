@@ -12,7 +12,7 @@ happened to an account (``failed``, ``succeeded``, ``touch``, ``set_status``).
 import uuid
 from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from pydantic import ValidationError
@@ -67,7 +67,6 @@ from .cooldown import ErrorKind
 from .models import Account, AccountSettings, QuotaState, ResetUse
 from .ports import Pools, connect_models, connect_pools, models, pools
 from .schemas import (
-    AccountIn,
     AccountLoginOut,
     AccountModels,
     AccountOut,
@@ -76,7 +75,6 @@ from .schemas import (
     AccountUpdate,
     QuotaOut,
     Share,
-    SignInCreate,
 )
 from .state import (
     BALANCE_EVERY,
@@ -676,9 +674,16 @@ def check_limit(session: Session, workspace_id: uuid.UUID) -> None:
         )
 
 
-def chosen_proxy(
-    session: Session, workspace_id: uuid.UUID, data: AccountIn | SignInCreate
-) -> uuid.UUID | None:
+class WithProxy(Protocol):
+    """A request that may name a proxy."""
+
+    @property
+    def proxy_id(self) -> uuid.UUID | None: ...
+    @property
+    def model_fields_set(self) -> set[str]: ...
+
+
+def chosen_proxy(session: Session, workspace_id: uuid.UUID, data: WithProxy) -> uuid.UUID | None:
     """The proxy named in a request. Not named at all: the workspace's default. ``null``: none, direct."""
     if "proxy_id" in data.model_fields_set:
         return data.proxy_id

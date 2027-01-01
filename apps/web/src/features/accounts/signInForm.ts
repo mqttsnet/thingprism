@@ -173,13 +173,16 @@ export function addressOf(typed: string, provider: Pick<Provider, 'needs_base_ur
   return url && (provider.needs_base_url || url !== plain(provider.default_base_url)) ? url : null
 }
 
+/** Not settled yet: nothing is said of it, and the server takes the workspace's default. Null would be a direct connection. */
+const wayOut = ({ proxyId }: SignInForm) => (proxyId === null ? {} : { proxy_id: proxyId || null })
+
 /** What is asked of a key before it is added (`UnsavedKeyIn`): just what adding it would send. */
 export const unsavedKey = (form: SignInForm, provider: Provider): UnsavedKeyIn => ({
   provider: provider.id,
   api_key: form.apiKey.trim(),
   base_url: addressOf(form.baseUrl, provider),
   options: resolvedOptions(form, provider),
-  proxy_id: form.proxyId || null,
+  ...wayOut(form),
 })
 
 /** What is still missing before it can start; null when nothing is. A service of one's own may want no key. */
@@ -208,7 +211,7 @@ export function signInBody(form: SignInForm, provider: Provider, account?: Pick<
       : {
           name: form.name.trim(),
           color: form.color || null,
-          ...(form.proxyId === null ? {} : { proxy_id: form.proxyId || null }),
+          ...wayOut(form),
           // Pools are for work and the gateway; a login on a website has none.
           pool_id: provider.use === 'chat' ? null : form.poolId || null,
         }),

@@ -404,6 +404,7 @@ export default defineMessages({
       pool: '加入号池',
       noPool: '不加入',
       proxy: '出口代理',
+      proxyUsual: '新账号默认出口',
       check: {
         load: '加载模型',
         reload: '重新加载',
@@ -906,6 +907,7 @@ export default defineMessages({
       pool: 'Pool',
       noPool: 'None',
       proxy: 'Exit proxy',
+      proxyUsual: 'Default for new accounts',
       check: {
         load: 'Load models',
         reload: 'Load again',
