@@ -8,10 +8,13 @@ from thingprism.integrations.toolkit import editing, jsonc
 
 from ..base import CliActiveConfig, CliApiSwitch, Machine
 from ..common.before import Before
+from . import models
 from .profile import CONFIG_DIR, SETTINGS
 
-ADDRESS, TOKEN, MODEL = "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL"
-REPLACED = (ADDRESS, TOKEN, MODEL)
+ADDRESS, TOKEN = "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"
+REPLACED = (ADDRESS, TOKEN, *models.ALL)
+AT_FIRST = (ADDRESS, TOKEN, models.MODEL)
+"""What versions before 0.2.1 changed: they left the other models as they were."""
 
 
 def _path(machine: Machine) -> Path:
@@ -36,17 +39,26 @@ def apply_api_config(
     api_key: str,
     model: str | None,
     backups: Path,
+    small_model: str | None = None,
 ) -> Path:
     del protocol
     path, before = _path(machine), Before(backups, "claude")
 
     def edit(text: str) -> str:
         env = _env(text)
-        if not before.ours(env.get(ADDRESS)):
-            before.keep({name: env[name] for name in REPLACED if name in env})
+        if before.ours(env.get(ADDRESS)):
+            kept = {name: value for name, value in before.values.items() if name in REPLACED}
+            more = (n for n in REPLACED if n in env and not before.covers(n, at_first=AT_FIRST))
+            before.keep_on(kept | {name: env[name] for name in more}, REPLACED)
+        else:
+            before.keep({name: env[name] for name in REPLACED if name in env}, REPLACED)
         before.point_to(base_url)
+        mine = before.values
+        chosen = models.variables(model, small_model, frozenset(mine))
         out = _put(_put(text, ADDRESS, base_url), TOKEN, api_key)
-        return _put(out, MODEL, model or before.values.get(MODEL))
+        for name in models.ALL:  # what is not said stands as the user had it
+            out = _put(out, name, chosen.get(name, mine.get(name)))
+        return out
 
     editing.change(path, edit, backups)
     return path
@@ -59,11 +71,17 @@ def inspect_api_config(machine: Machine, backups: Path) -> CliActiveConfig | Non
     except (OSError, ValueError):
         return None
     base_url = str(env[ADDRESS]).strip() if env.get(ADDRESS) else None
-    model = str(env[MODEL]).strip() if env.get(MODEL) else None
+    model, small = (str(env[n]).strip() if env.get(n) else None for n in (models.MODEL, models.SMALL))
     if not base_url and not model:
         return None
     ours = Before(backups, "claude").ours(env.get(ADDRESS))
-    return CliActiveConfig(base_url=base_url, model=model, managed=ours, config_path=str(path))
+    return CliActiveConfig(
+        base_url=base_url,
+        model=model,
+        small_model=small if small != model else None,
+        managed=ours,
+        config_path=str(path),
+    )
 
 
 def revert_api_config(machine: Machine, backups: Path) -> Path | None:
@@ -75,7 +93,8 @@ def revert_api_config(machine: Machine, backups: Path) -> Path | None:
         if not before.ours(_env(text).get(ADDRESS)):
             return text  # somebody has set another service since: that is theirs
         for name in REPLACED:
-            text = _put(text, name, before.values.get(name))
+            if before.covers(name, at_first=AT_FIRST):
+                text = _put(text, name, before.values.get(name))
         return text
 
     changed = editing.change(path, edit, backups)
@@ -86,6 +105,7 @@ def revert_api_config(machine: Machine, backups: Path) -> Path | None:
 API_SWITCH = CliApiSwitch(
     protocols=("messages",),
     apply=apply_api_config,
+    apply_both=apply_api_config,
     inspect=inspect_api_config,
     revert=revert_api_config,
 )

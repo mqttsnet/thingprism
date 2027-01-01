@@ -41,7 +41,7 @@ const rights = useAccountRights()
 const { providers, providerIcon } = useVendors()
 
 const busyKey = ref<string | null>(null)
-const switching = ref<{ provider: Provider; activeModel: string | null } | null>(null)
+const switching = ref<{ provider: Provider; activeModel: string | null; activeSmallModel: string | null } | null>(null)
 const switchOpen = computed({
   get: () => switching.value !== null,
   set: (v) => {
@@ -215,6 +215,7 @@ async function revert(row: InstalledCliRow) {
             <span class="tp-ellipsis">
               {{ t('devices.cli.activeEndpoint', { target: endpointLabel(row.activeBaseUrl) || t('devices.cli.customActive') }) }}
               <template v-if="row.activeModel"> · {{ row.activeModel }}</template>
+              <template v-if="row.activeSmallModel"> · {{ t('devices.cli.smallIs', { model: row.activeSmallModel }) }}</template>
             </span>
           </div>
           <div class="path-row">
@@ -249,7 +250,7 @@ async function revert(row: InstalledCliRow) {
               size="s"
               icon="sliders"
               :disabled="!!busyKey"
-              @click="switching = { provider: row.provider, activeModel: row.activeModel }"
+              @click="switching = { provider: row.provider, activeModel: row.activeModel, activeSmallModel: row.activeSmallModel }"
             >
               {{ t('devices.cli.apiSwitch') }}
             </UiButton>
@@ -340,6 +341,7 @@ async function revert(row: InstalledCliRow) {
       :device="device"
       :provider="switching?.provider ?? null"
       :active-model="switching?.activeModel ?? null"
+      :active-small-model="switching?.activeSmallModel ?? null"
     />
     <ClientAuthSwitchSheet v-model:open="authOpen" :provider="authProvider" :device-id="device.id" />
   </DrawerSection>

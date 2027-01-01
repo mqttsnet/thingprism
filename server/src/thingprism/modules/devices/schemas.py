@@ -26,6 +26,7 @@ class DeviceTool(BaseModel):
     path: str | None = None
     active_base_url: str | None = None
     active_model: str | None = None
+    active_small_model: str | None = None
     active_managed: bool = False
     active_config_path: str | None = None
 
@@ -123,6 +124,8 @@ class ToolApplyAccountIn(BaseModel):
 
     account_id: uuid.UUID
     model: str | None = Field(default=None, max_length=120)
+    small_model: str | None = Field(default=None, max_length=120)
+    """For small tasks, where the tool has a second one. Left out: the same as ``model``."""
 
 
 class ToolApplyGatewayIn(BaseModel):
@@ -130,6 +133,8 @@ class ToolApplyGatewayIn(BaseModel):
 
     pool_id: uuid.UUID | None = None
     model: str | None = Field(default=None, max_length=120)
+    small_model: str | None = Field(default=None, max_length=120)
+    """For small tasks, where the tool has a second one. Left out: the same as ``model``."""
 
 
 class ToolApplyAccountOut(BaseModel):

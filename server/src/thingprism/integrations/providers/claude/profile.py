@@ -22,6 +22,7 @@ from ..base import Homes, Machine, Shared
 from ..common.files import read_json, write_json
 from ..common.links import OWN, Links, is_link, remove_link
 from ..common.merged import merge
+from . import models
 
 PROFILE = ".claude.json"
 SETTINGS = "settings.json"
@@ -81,7 +82,9 @@ def without_other_service(settings: Mapping[str, Any]) -> dict[str, Any]:
     kept = {k: v for k, v in settings.items() if k not in OTHER_SERVICE_SETTINGS}
     env = kept.get("env")
     if isinstance(env, dict):
-        kept["env"] = {k: v for k, v in env.items() if not points_elsewhere(k)}
+        # A subagent asks for the model named here, which is one of that other service then.
+        named = models.BESIDE if "ANTHROPIC_BASE_URL" in env else ()
+        kept["env"] = {k: v for k, v in env.items() if not points_elsewhere(k) and k not in named}
         if not kept["env"]:
             del kept["env"]
     return kept

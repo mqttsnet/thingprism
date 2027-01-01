@@ -102,6 +102,7 @@ class ToolSwitchSpec(BaseModel):
     """Instead of an address."""
     api_key: SecretStr
     model: str = ""
+    small_model: str = ""
 
 
 class Host:
@@ -389,8 +390,14 @@ class Host:
         machine, api_key = self.machine(), spec.api_key.get_secret_value()
         try:
             with hiding(api_key):
-                written = switcher.apply(
-                    machine, spec.protocol, base_url, api_key, spec.model or None, self._backups
+                written = switcher.point(
+                    machine,
+                    spec.protocol,
+                    base_url,
+                    api_key,
+                    spec.model or None,
+                    self._backups,
+                    spec.small_model or None,
                 )
         except EditFailed as exc:
             raise ToolFailed(reason(exc.code)) from None
