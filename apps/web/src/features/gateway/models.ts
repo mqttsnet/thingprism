@@ -7,16 +7,16 @@ export type ModelChoice = Pick<GatewayModel, 'name'> & Partial<Pick<GatewayModel
 export const OTHER = 'other'
 export const makerOf = (model: ModelChoice): string => model.maker ?? OTHER
 
-/** Those the gateway gives to one of these accounts. */
+/** For a conversation, which is what every tool here has: those the gateway gives to one of these accounts. */
 export function answeredBy(models: readonly GatewayModel[], accounts: readonly string[]): ModelChoice[] {
   const members = new Set(accounts)
-  return models.filter((m) => m.enabled && !m.name.endsWith('*') && m.order.some((step) => members.has(step.account_id)))
+  return models.filter((m) => m.enabled && !m.makes && !m.name.endsWith('*') && m.order.some((step) => members.has(step.account_id)))
 }
 
 /** The same for a tool that asks the account's service itself: by the names that service has, and none from here. */
 export function listedBy(models: readonly GatewayModel[], account: string): ModelChoice[] {
   return models
-    .filter((m) => !m.alias_of)
+    .filter((m) => !m.alias_of && !m.makes)
     .flatMap((m) => m.order.filter((step) => step.account_id === account).map((step) => ({ name: step.model ?? m.name, maker: m.maker })))
 }
 

@@ -363,6 +363,23 @@ def test_a_service_that_reads_the_key_only_as_a_bearer_token() -> None:
     assert door.asked("https://other.test/v1") == ["x-api-key"]
 
 
+def test_two_that_find_it_out_at_the_same_moment_both_remember_it() -> None:
+    door, own = Door("bearer"), "https://own.test/v1"
+
+    async def handle(request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(0.01)
+        return door.handle(request)
+
+    async def run() -> None:
+        target = Target(Service("messages"), "m", KEY, own)
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handle)) as http:
+            await asyncio.gather(*(send(http, target, "messages", _body(False)) for _ in range(2)))
+
+    asyncio.run(run())
+    assert door.shown == ["x-api-key", "x-api-key", "bearer", "bearer"]
+    assert door.asked(own) == ["bearer"]
+
+
 def test_the_key_is_shown_in_the_other_place_only_where_that_can_help() -> None:
     assert Door("bearer").asked(None) == ["x-api-key", "unauthorized"], "a vendor's own address says where"
     door, own = Door("bearer"), "https://own.test/v1"

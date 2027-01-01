@@ -151,14 +151,18 @@ def next_route(
 
 def _unknown(session: Session, caller: Caller, wanted: Wanted, everyone: list[Offer]) -> Reason:
     """Among hundreds of names a dot in place of a hyphen is hard to see. Only names it may use are told."""
-    aliases = [
-        name for name, row in catalog.choices(session, caller.workspace_id).rows.items() if row.alias_of
+    choices = catalog.choices(session, caller.workspace_id)
+    there = {name for offer in everyone for name in (*offer.models, *offer.others)}
+    aliases = {name: row.alias_of for name, row in choices.rows.items() if row.alias_of in there}
+    names = [
+        name
+        for name in sorted(there | aliases.keys())
+        if not name.endswith("*")
+        and not choices.is_off(name)
+        and not choices.is_off(aliases.get(name) or name)
+        and (caller.models is None or name in caller.models)
     ]
-    names = {*aliases, *(name for offer in everyone for name in (*offer.models, *offer.others))}
-    if caller.models is not None:
-        names &= set(caller.models)
-    near = difflib.get_close_matches(wanted.asked[:100], sorted(names), 1, 0.8)
-    if near and not near[0].endswith("*"):
+    if near := difflib.get_close_matches(wanted.asked[:100], names, 1, 0.8):
         return reason("gateway_model_near", model=wanted.asked[:100], near=near[0])
     return reason("gateway_model_unknown", model=wanted.asked[:100])
 

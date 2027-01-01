@@ -351,8 +351,8 @@ async def _post(
         return response
     await response.aclose()
     response = await post(second)
-    if response.status_code != 401:
-        _BEARER_FIRST.symmetric_difference_update({own})
+    if response.status_code != 401:  # others may find it out at the same moment
+        (_BEARER_FIRST.add if second is bearer else _BEARER_FIRST.discard)(own)
     return response
 
 

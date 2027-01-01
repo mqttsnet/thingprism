@@ -131,6 +131,21 @@ def test_a_name_that_is_nearly_right_is_told(hub: Hub, upstream: ScriptedUpstrea
     assert upstream.calls == []
 
 
+def test_a_near_name_that_cannot_answer_is_not_told(hub: Hub, upstream: ScriptedUpstream) -> None:
+    """An alias for a model of another pool, and a model that is switched off."""
+    upstream.models_by_key = {KEY_PRIMARY: ["gpt-5-pro"], KEY_BACKUP: ["gpt-5-mini"]}
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    backup = _add_key(hub, "Backup Key", KEY_BACKUP)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    hub.call("POST", "/gateway/aliases", status=201, json={"name": "everyday", "alias_of": "gpt-5-pro"})
+    everybody = hub.call("POST", "/gateway/apps", status=201, json={"name": "Coder"})["key"]
+    few = _pool(hub, {"account_id": str(backup)})
+    assert "everyday" in _chat(hub, everybody, "every-day").json()["error"]["message"]
+    assert _chat(hub, few, "every-day").json()["error"]["code"] == "gateway_model_unknown"
+    hub.call("PATCH", "/gateway/models/gpt-5-mini", json={"enabled": False})
+    assert _chat(hub, few, "gpt-5.mini").json()["error"]["code"] == "gateway_model_unknown"
+
+
 def test_a_picture_model_that_is_asked_for_in_a_conversation_is_asked(
     hub: Hub, upstream: ScriptedUpstream
 ) -> None:

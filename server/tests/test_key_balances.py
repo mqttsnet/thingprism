@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
 from thingprism.core.db import utcnow
 from thingprism.integrations.llm.balances import host_of, read
@@ -186,13 +186,13 @@ def service(hub: Hub) -> Service:
 
 def add(hub: Hub, **more: Any) -> uuid.UUID:
     number = uuid.uuid4()
-    values = {"provider": "deepseek", "kind": "api", "login_method": "api_key", "status": "ok"} | more
+    values = {"provider": "deepseek", "kind": "api", "login_method": "api_key", "status": "ok"}
+    values |= {"name": "DeepSeek"} | more
     with hub.session() as session:
         sealed = hub.app.state.secret_box.seal(KEY, context=seal_context(number))
         session.add(
-            Account(id=number, identity_id=number, workspace_id=hub.ws, name="DeepSeek",
-                    secret_sealed=sealed, **values)
-        )  # fmt: skip
+            Account(id=number, identity_id=number, workspace_id=hub.ws, secret_sealed=sealed, **values)
+        )
     return number
 
 
@@ -221,6 +221,32 @@ def test_it_is_read_seldom_and_a_failure_changes_no_number(hub: Hub, service: Se
     service.fails, service.amount = None, "7"
     hub.call("POST", f"/accounts/{account}/refresh")
     assert amount(hub, account) == "¥7.00" and shown(hub, account)["quota"]["error"] is None
+
+
+def test_nobody_waits_for_the_database_while_a_service_takes_its_time(hub: Hub, service: Service) -> None:
+    """On SQLite one writer keeps out all others. What is asked here writes in between, or fails."""
+    first, second = add(hub, status="needs_login"), add(hub, status="needs_login", name="Two")
+    answer, written = service.handle, 0
+
+    def slow(request: httpx2.Request) -> httpx2.Response:
+        nonlocal written
+        with hub.session() as session:
+            sqlite = session.get_bind().dialect.name == "sqlite"
+            session.execute(text("PRAGMA busy_timeout = 500" if sqlite else "SET LOCAL lock_timeout = 500"))
+            try:
+                session.execute(update(Account).values(note=f"{written}"))
+            finally:
+                if sqlite:  # the connection is used again
+                    session.execute(text("PRAGMA busy_timeout = 30000"))
+        written += 1
+        return answer(request)
+
+    hub.app.state.outbound = type(hub.app.state.outbound)(transport=httpx2.MockTransport(slow))
+    hub.call("POST", f"/accounts/{first}/refresh")
+    both = {"ids": [str(uuid.uuid4()), str(first), str(second)], "action": "refresh"}
+    done = hub.call("POST", "/accounts/batch", json=both)
+    assert done["done"] == both["ids"][1:] and len(done["skipped"]) == 1
+    assert (amount(hub, first), amount(hub, second), written) == ("¥18.20", "¥18.20", 6)
 
 
 def test_which_ones_are_not_asked(hub: Hub, service: Service) -> None:
