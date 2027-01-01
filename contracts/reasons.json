@@ -369,6 +369,10 @@
     "params": [],
     "text": "这台电脑上还不能检查环境"
   },
+  "claude_desktop_sign_in": {
+    "params": [],
+    "text": "请在打开的窗口里用邮箱登录，选「用验证码登录」。不要点邮件里的链接，它可能打开另一个窗口"
+  },
   "claude_desktop_unproven": {
     "params": [],
     "text": "Claude 桌面版多开已经做好，还在等真机实测，测过就会打开"
@@ -615,6 +619,12 @@
   "default_not_possible": {
     "params": [],
     "text": "只有工作用的账号可以设为默认"
+  },
+  "desktop_data_ignored": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 没有用给它准备的数据文件夹，可能是官方改了启动方式。为了不开错账号，已经把它关掉"
   },
   "device.tool_install": {
     "params": [
@@ -1221,6 +1231,10 @@
   "hint/deepseek_dsh_desktop_unproven": {
     "params": [],
     "text": "现在先用命令行打开"
+  },
+  "hint/desktop_data_ignored": {
+    "params": [],
+    "text": "先用命令行打开，等 ThingPrism 更新"
   },
   "hint/device_code_off": {
     "params": [],

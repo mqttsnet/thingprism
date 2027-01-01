@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.db import utcnow
 from thingprism.core.schemas import Reason
 from thingprism.core.trace import event
+from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountStatus
 from thingprism.modules.devices import service as devices
@@ -286,6 +287,12 @@ def greeted(session: Session, device: Device, runs: list[RunState]) -> None:
         telling.changed(session, row, was)
 
 
+def _asks_to_sign_in(row: Instance) -> set[str]:
+    provider = registry.get(row.provider)
+    desktop = provider.desktop if provider is not None else None
+    return {"sign_in_in_window", desktop.sign_in_hint if desktop is not None else ""}
+
+
 def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) -> None:
     told = now.reason.model_dump() if now.reason else None
     if now.state == "ended":
@@ -308,6 +315,6 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
     row.conversation_id = now.conversation_id or row.conversation_id
     row.last_used_at = utcnow()
     row.verified = now.verified
-    signed_in = now.verified and (row.state_reason or {}).get("code") == "sign_in_in_window"
+    signed_in = now.verified and (row.state_reason or {}).get("code") in _asks_to_sign_in(row)
     if told is not None or signed_in:
         row.state_reason = told

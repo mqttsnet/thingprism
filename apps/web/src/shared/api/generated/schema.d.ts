@@ -8644,6 +8644,10 @@ export interface components {
             panels?: string[];
             /** Personal Only */
             personal_only: boolean;
+            /** Proven On */
+            proven_on?: {
+                [key: string]: string[];
+            };
             /** Supports */
             supports: string[];
             /** Unproven */

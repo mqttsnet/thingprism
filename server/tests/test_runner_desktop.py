@@ -25,6 +25,10 @@ from .computer import Computer, wait_until
 APP = """#!{python}
 import json, os, sys, time
 data = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--user-data-dir=")), None)
+if data and not os.path.exists({ignores!r}):
+    lock = os.path.join(data, "SingletonLock")
+    os.path.lexists(lock) and os.unlink(lock)
+    os.symlink("here", lock)
 with open({calls!r}, "a") as out:
     out.write(json.dumps({{"env": dict(os.environ), "data": data}}) + "\\n")
 while True:
@@ -51,11 +55,14 @@ class Desk:
     def __init__(self, computer: Computer) -> None:
         self.computer = computer
         self.calls_file = computer.root / "app-calls.jsonl"
+        self.ignores = computer.root / "ignores-its-data"
+        """Once it is there, the apps pass over the folder they are given."""
         changed: dict[str, Provider] = {}
         for name in ("codex", "claude"):
             app = computer.root / "apps" / name / "app"
             app.parent.mkdir(parents=True)
-            app.write_text(APP.format(python=sys.executable, calls=str(self.calls_file)))
+            text = APP.format(python=sys.executable, calls=str(self.calls_file), ignores=str(self.ignores))
+            app.write_text(text)
             app.chmod(0o755)
             provider = real.get(name)
             assert provider is not None and provider.desktop is not None
@@ -157,8 +164,8 @@ def test_a_copied_space_brings_settings_and_no_sign_in(desk: Desk) -> None:
     spec = desk.computer.spec(account_of(desk, "claude"), open_mode="desktop", space="copy")
     record = desk.supervisor.start(spec)
     assert record.user_data is not None
-    copied = sorted(p.name for p in Path(record.user_data).iterdir() if p.name != ".tp")
-    assert copied == ["claude_desktop_config.json"]
+    copied = {p.name for p in Path(record.user_data).iterdir()} - {".tp", "SingletonLock"}
+    assert copied == {"claude_desktop_config.json"}
 
 
 def sign_in_there(user_data: str | None, account: str) -> None:
@@ -211,6 +218,23 @@ def test_the_wrong_account_in_the_window_closes_it(desk: Desk) -> None:
     assert desk.supervisor.records.all() == []
 
 
+def test_an_app_that_passes_over_its_data_is_closed_again(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise it would show whoever is signed in in the original one as this account."""
+    monkeypatch.setattr(spaces, "TAKES_SECONDS", 0.3)
+    spec = desk.computer.spec(account_of(desk, "claude"), open_mode="desktop")
+    record = desk.supervisor.start(spec)
+    sign_in_there(record.user_data, "account-a")
+    desk.supervisor.look()
+    desk.supervisor.stop(spec.instance_id)
+    desk.ignores.touch()  # the vendor has changed it, and this space is not new
+    again = spec.model_copy(update={"run_id": uuid.uuid4()})
+    assert failure(lambda: desk.supervisor.start(again)) == "desktop_data_ignored"
+    assert desk.supervisor.records.all() == []
+    wait_until(lambda: desk.started[-1].poll() is not None)
+
+
 def test_others_that_do_not_close(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(spaces, "CLOSE_OTHERS_SECONDS", 0.1)
     account = account_of(desk, "claude")
@@ -234,3 +258,31 @@ def test_what_was_not_tried_for_real_is_shown_but_not_offered() -> None:
     assert shown.open_modes == [OpenMode.CLI]
     assert shown.unproven[OpenMode.DESKTOP].code == "claude_desktop_unproven"
     assert "sign_in_per_space" not in shown.supports
+
+
+def test_it_is_switched_on_for_each_system_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    claude = real.get("claude")
+    assert claude is not None and claude.desktop is not None and not claude.desktop_on
+    on_mac = dataclasses.replace(
+        claude, desktop=dataclasses.replace(claude.desktop, proven_on=frozenset({"macos"}))
+    )
+    assert on_mac.opens_on("macos") == (OpenMode.DESKTOP, OpenMode.CLI)
+    assert on_mac.opens_on("windows") == (OpenMode.CLI,)
+    shown = on_mac.describe()
+    assert shown.proven_on == {OpenMode.DESKTOP: ["macos"]} and OpenMode.DESKTOP in shown.unproven
+    # Whoever tries it for real switches it on for themselves.
+    monkeypatch.setenv("THINGPRISM_TRY_DESKTOP", "grok,claude")
+    assert claude.opens_on("windows") == (OpenMode.DESKTOP, OpenMode.CLI)
+    codex = real.get("codex")
+    assert codex is not None and codex.describe().proven_on == {}
+
+
+def test_what_was_not_tried_is_refused_on_the_computer(desk: Desk) -> None:
+    claude = desk.supervisor.preparer.registry.get("claude")
+    assert claude is not None and claude.desktop is not None
+    spec = desk.computer.spec(account_of(desk, "claude"), open_mode="desktop")
+    desktop = dataclasses.replace(
+        claude.desktop, unproven="claude_desktop_unproven", proven_on=frozenset({"macos"})
+    )
+    desk.supervisor.preparer.registry = Vendors({"claude": dataclasses.replace(claude, desktop=desktop)})
+    assert failure(lambda: desk.supervisor.start(spec)) == "claude_desktop_unproven"

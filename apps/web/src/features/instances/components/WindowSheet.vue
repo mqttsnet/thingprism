@@ -9,6 +9,7 @@ import ModelFields from '@/features/devices/components/ModelFields.vue'
 import { useConnectFlow } from '@/features/devices/connectFlow'
 import { useComputers } from '@/features/devices/useComputers'
 import { usePools } from '@/features/pools/api'
+import { vendor } from '@/providers/registry'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
@@ -60,7 +61,6 @@ const tools = computed(() =>
 /** Most people work with their accounts, so a tool that has one comes first. */
 const withAccount = computed(() => tools.value.find((tool) => bindingChoices(tool.id, pools.data.value ?? [], accounts.data.value ?? []).length > 0))
 const provider = computed(() => providerById.value.get(fields.value.provider))
-const unproven = computed(() => provider.value?.unproven?.[fields.value.openMode])
 const others = computed(() => (windows.data.value ?? []).filter((w) => w.provider === fields.value.provider && w.id !== editing.value?.id))
 const offered = computed(() => services.choicesFor(provider.value))
 /** What it works with instead of an account, if that is chosen. */
@@ -80,6 +80,8 @@ const bindings = computed(() => [
 ])
 const computer = computed(() => computers.value.find((d) => d.id === fields.value.deviceId) ?? computers.value[0])
 const modes = computed(() => openModes(provider.value, computer.value))
+const unproven = computed(() => (modes.value.find((m) => m.mode === fields.value.openMode)?.usable === false ? provider.value?.unproven?.[fields.value.openMode] : undefined))
+const note = computed(() => (fields.value.openMode === 'desktop' && !unproven.value ? vendor(provider.value?.id).desktopNote : undefined))
 const problem = computed(() => (tried.value ? problemOf(fields.value, needs.value) : null))
 const mode = computed({ get: () => fields.value.openMode, set: (value) => value && (fields.value.openMode = value) })
 
@@ -200,6 +202,7 @@ async function save() {
       />
     </SettingRow>
     <p v-if="unproven && !service" class="tp-sub tp-warn">{{ reasonText(unproven) }}</p>
+    <p v-else-if="note && !service" class="tp-sub">{{ t(note) }}</p>
     <MoreFields :key="editing?.id ?? fields.provider" v-model="fields" :editing="!!editing" :computers="computers" :computer="computer" :service="!!service" />
 
     <template #footer>

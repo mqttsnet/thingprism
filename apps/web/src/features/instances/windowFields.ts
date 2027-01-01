@@ -1,5 +1,6 @@
 import type { Provider } from '@/features/accounts/vendors'
 import type { Device } from '@/features/devices/api'
+import { deviceSystem } from '@/features/devices/cliTools'
 
 import type { Instance, InstanceCreate, InstanceUpdate } from './api'
 import { bindingBody, bindingFrom, bindingKey } from './bindings'
@@ -76,10 +77,11 @@ export function fieldsFor(request: WindowRequest): WindowFields {
  * Ways to open a tool: the ones the computer has first, then the others known to work. One that is not
  * is shown, but not offered.
  */
-export function openModes(provider: Provider | undefined, computer?: Pick<Device, 'tools'>): { mode: OpenMode; usable: boolean }[] {
+export function openModes(provider: Provider | undefined, computer?: Pick<Device, 'tools'> & { os?: string | null }): { mode: OpenMode; usable: boolean }[] {
   const has = (mode: OpenMode) => computer?.tools.some((x) => x.provider === provider?.id && x.mode === mode) ?? false
   const all = [...(provider?.open_modes ?? [])].sort((a, b) => Number(has(b)) - Number(has(a)))
-  const modes = all.map((mode) => ({ mode, usable: !provider?.unproven?.[mode] }))
+  const works = (mode: OpenMode) => !provider?.unproven?.[mode] || (computer && provider.proven_on?.[mode]?.includes(deviceSystem(computer.os)))
+  const modes = all.map((mode) => ({ mode, usable: !!works(mode) }))
   return [...modes.filter((m) => m.usable), ...modes.filter((m) => !m.usable)]
 }
 

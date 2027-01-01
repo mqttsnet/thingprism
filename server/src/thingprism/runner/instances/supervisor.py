@@ -41,7 +41,7 @@ from ..reasons import reason
 from ..screens import known as screens
 from ..screens.last_words import LastWords
 from ..terminals import Run
-from . import opening, relays, scripts
+from . import opening, relays, scripts, spaces
 from . import process as processes
 from .locks import Busy, held
 from .opening import StartApp, Window
@@ -50,7 +50,7 @@ from .process import Known, ProcessId
 from .records import Record, Records, without_secrets
 from .spaces import Say, Spaces, desktop_of
 from .temporary import TemporaryFolders, expanded
-from .tools import version_of
+from .tools import name_of, version_of
 
 log = logging.getLogger("thingprism.runner")
 STEP_POLL_SECONDS = 0.5
@@ -325,7 +325,10 @@ class Supervisor:
     def _prepare(self, spec: LaunchSpec, t: Trace) -> Ready:
         t.step("prepare", "找到程序，准备账号的文件夹和代理", open_mode=spec.open_mode, space=spec.space)
         provider = self.preparer.provider(spec.account.provider)
-        if spec.open_mode not in provider.open_modes:
+        if spec.open_mode not in provider.opens_on(self.preparer.machine().system):
+            desktop = provider.desktop if spec.open_mode is OpenMode.DESKTOP else None
+            if desktop is not None and desktop.unproven:
+                raise ToolFailed(reason(desktop.unproven))
             raise ToolFailed(reason("mode_not_supported", tool=provider.descriptor.name))
         if spec.service is not None and not _takes(provider, spec):
             raise ToolFailed(reason("tool_switch_unsupported", tool=provider.descriptor.name))
@@ -469,7 +472,12 @@ class Supervisor:
             )
         argument = desktop.user_data_flag.format(path=user_data) if user_data else None
         added = {k: v for k, v in window.env.items() if ready.machine.environ.get(k) != v}
-        return opening.app(window, ready.machine, added, argument, self._start_app, settle=settle)
+        before = spaces.touched(user_data)
+        process = opening.app(window, ready.machine, added, argument, self._start_app, settle=settle)
+        if desktop.sign_in_in_window_data and not spaces.took(user_data, before):
+            processes.stop(process, grace=STOP_SECONDS)
+            raise ToolFailed(reason("desktop_data_ignored", tool=name_of(ready.provider, spec.open_mode)))
+        return process
 
     def _nobody_has(self, conversation: str, instance_id: uuid.UUID) -> None:
         for other in self.records.all():
