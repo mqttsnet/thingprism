@@ -2,6 +2,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, type EffectScope } from 'vue'
 
+import { POSITION_HEADER, positionMiddleware } from '../api/livePosition'
 import { connectLive, type LiveMessage } from './connection'
 import { liveState, onLive, onLiveAgain, startLive, useLiveQueries } from '.'
 
@@ -100,6 +101,23 @@ describe('one connection', () => {
     expect(FakeSource.all).toHaveLength(3)
     FakeSource.last.open()
     expect(messages.slice(-2)).toEqual([{ state: 'open' }, { event: { kind: 'live.again' } }])
+  })
+
+  it('begins where the channel was before the page had read anything', async () => {
+    const answered = (position: string) =>
+      positionMiddleware.onResponse!({ response: new Response(null, { headers: { [POSITION_HEADER]: position } }) } as never)
+    await answered('ab.1')
+    await vi.advanceTimersByTimeAsync(20_000)
+    await answered('ab.7')
+    await answered('ab.9')
+    connectLive('w', 'u', sink)
+    expect(FakeSource.last.url, 'the earliest of what the page shows').toBe('/api/workspaces/w/live?after=ab.7')
+    await vi.advanceTimersByTimeAsync(3_000)
+    FakeSource.last.open()
+    expect(events(), 'the server tells what was missed').toEqual([])
+    FakeSource.last.fail(true)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(FakeSource.last.url, 'later the page asks for everything again').toBe('/api/workspaces/w/live')
   })
 
   it('has the page ask again when the first connection took long', async () => {

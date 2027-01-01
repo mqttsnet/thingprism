@@ -50,6 +50,11 @@ test('a proxy that is down waits for me only when an account uses it', async ({ 
   const { id } = await owner.api.post<{ id: string }>(`${ws}/proxies`, { name: '东京一号', address: used.address })
   const state = async () => (await owner.api.get<{ state: string }>(`${ws}/proxies/${id}`)).state
   await expect.poll(state, { timeout: 20_000 }).toBe('down')
+  // The page has read its lists and does not listen yet: what changes now is not missed.
+  await page.route(/\/live(\?|$)/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    await route.continue()
+  })
   await open(page, owner, 'overview')
   await expect(page.getByTestId('notification-bell')).toBeVisible()
   await expect(page.getByTestId('todo-count')).toHaveCount(0)

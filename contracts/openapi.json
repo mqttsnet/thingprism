@@ -45650,7 +45650,7 @@
     },
     "/api/workspaces/{workspace_id}/live": {
       "get": {
-        "description": "What happens in the workspace while the page is open. The browser reconnects by itself and says\nwhat it heard last; ``live.again`` means that it may have missed something.",
+        "description": "What happens in the workspace while the page is open. The browser reconnects by itself and says\nwhat it heard last; ``live.again`` means that it may have missed something. ``after``: for the first\ntime, the ``X-ThingPrism-Live`` of what the page has read.",
         "operationId": "streamLive",
         "parameters": [
           {
@@ -45661,6 +45661,23 @@
               "format": "uuid",
               "title": "Workspace Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
             }
           },
           {

@@ -7,7 +7,7 @@ from functools import reduce
 from operator import or_
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import Field, RootModel, create_model
@@ -47,14 +47,18 @@ def router() -> APIRouter:
 
 
 async def stream_live(
-    ctx: Member, request: Request, last_event_id: Annotated[str | None, Header()] = None
+    ctx: Member,
+    request: Request,
+    after: Annotated[str | None, Query(max_length=40)] = None,
+    last_event_id: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse:
     """What happens in the workspace while the page is open. The browser reconnects by itself and says
-    what it heard last; ``live.again`` means that it may have missed something."""
+    what it heard last; ``live.again`` means that it may have missed something. ``after``: for the first
+    time, the ``X-ThingPrism-Live`` of what the page has read."""
     hears = _Hears(ctx, request.app.state.session_factory)
 
     async def events() -> AsyncIterator[str]:
-        async with live.channel.listen(ctx.workspace_id, last_event_id) as listener:
+        async with live.channel.listen(ctx.workspace_id, last_event_id or after) as listener:
             until = time.monotonic() + STREAM_SECONDS
             # An ID without data is no event, but the browser remembers it for the next connection.
             yield f"retry: 1000\nid: {listener.since}\n\n"

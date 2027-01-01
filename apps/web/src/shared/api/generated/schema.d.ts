@@ -3261,7 +3261,8 @@ export interface paths {
         /**
          * Stream Live
          * @description What happens in the workspace while the page is open. The browser reconnects by itself and says
-         *     what it heard last; ``live.again`` means that it may have missed something.
+         *     what it heard last; ``live.again`` means that it may have missed something. ``after``: for the first
+         *     time, the ``X-ThingPrism-Live`` of what the page has read.
          */
         get: operations["streamLive"];
         put?: never;
@@ -32850,7 +32851,9 @@ export interface operations {
     };
     streamLive: {
         parameters: {
-            query?: never;
+            query?: {
+                after?: string | null;
+            };
             header?: {
                 "last-event-id"?: string | null;
             };
