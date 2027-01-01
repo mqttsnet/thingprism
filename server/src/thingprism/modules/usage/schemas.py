@@ -29,6 +29,9 @@ class UsageReport(BaseModel):
     tokens: TokenCount | None = None
     """``None``: the provider reported none. Never an estimate."""
     raw: dict[str, Any] | None = None
+    by_gateway: bool = False
+    """A tool has it from our gateway, which counts it itself. So this one only adds what the gateway does not
+    know, such as the folder."""
 
 
 class UsagePoint(BaseModel):

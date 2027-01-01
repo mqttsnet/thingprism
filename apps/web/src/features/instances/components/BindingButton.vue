@@ -17,7 +17,8 @@ const pools = usePools()
 const form = useWindowForm()
 
 const pool = computed(() => (props.window.pool_id ? pools.byId.value.get(props.window.pool_id) : undefined))
-const loginId = computed(() => props.window.active_account_id ?? props.window.account_id ?? pool.value?.next_account_id)
+/** The gateway chooses a key for every request, so there is nobody it uses now. */
+const loginId = computed(() => (props.window.via === 'gateway' ? null : (props.window.active_account_id ?? props.window.account_id ?? pool.value?.next_account_id)))
 const account = computed(() => (loginId.value ? accounts.byId.value.get(loginId.value) : undefined))
 const left = computed(() => {
   const login = account.value?.logins.find((l) => l.account_id === loginId.value)
@@ -25,13 +26,15 @@ const left = computed(() => {
 })
 const name = computed(() => (props.window.pool_id ? pool.value?.name : account.value?.name) ?? t('windows.unbound'))
 const detail = computed(() =>
-  [pool.value && account.value && t('windows.usesNow', { name: account.value.name }), left.value].filter(Boolean).join(' · '),
+  props.window.via === 'login'
+    ? [pool.value && account.value && t('windows.usesNow', { name: account.value.name }), left.value].filter(Boolean).join(' · ')
+    : (props.window.model ?? t(props.window.via === 'key' ? 'windows.viaKey' : 'windows.viaGateway')),
 )
 </script>
 
 <template>
   <button type="button" class="binding" :disabled="!editable" :title="editable ? t('windows.changeAccount') : undefined" @click.stop="form.switching = window.id">
-    <Icon :name="window.pool_id ? 'pool' : 'users'" :size="16" />
+    <Icon :name="window.via === 'key' ? 'key' : window.pool_id ? 'pool' : 'users'" :size="16" />
     <span class="words">
       <b class="tp-ellipsis">{{ name }}</b>
       <span class="tp-sub tp-ellipsis">{{ detail }}</span>

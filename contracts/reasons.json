@@ -203,6 +203,12 @@
     ],
     "text": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用"
   },
+  "args_settings_unreadable": {
+    "params": [
+      "argument"
+    ],
+    "text": "启动参数里 {argument} 的内容读不懂。照这样打开，密钥可能会发到别的地址，所以没有打开"
+  },
   "args_unreadable": {
     "params": [],
     "text": "启动参数里的引号没有成对"
@@ -1139,6 +1145,10 @@
   "hint/api_key_refused": {
     "params": [],
     "text": "重新复制 API Key"
+  },
+  "hint/args_settings_unreadable": {
+    "params": [],
+    "text": "在窗口设置里改一下启动参数"
   },
   "hint/args_unreadable": {
     "params": [],
@@ -4983,6 +4993,22 @@
   "window_proxy_gone": {
     "params": [],
     "text": "这个窗口自己的代理已经删掉了，先为它另选一个，或者改用账号的代理"
+  },
+  "window_service_cli_only": {
+    "params": [],
+    "text": "用 API Key 或网关的窗口只能在终端里打开，桌面版不行"
+  },
+  "window_service_old_computer": {
+    "params": [
+      "name"
+    ],
+    "text": "「{name}」上的 ThingPrism 太旧，更新以后才能打开这种窗口"
+  },
+  "window_service_unsupported": {
+    "params": [
+      "tool"
+    ],
+    "text": "{tool} 还不能在一个窗口里单独用 API Key 或网关"
   },
   "window_unknown": {
     "params": [],

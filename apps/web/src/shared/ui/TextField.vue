@@ -22,6 +22,8 @@ const props = defineProps<{
   autocomplete?: string
   /** A password that can be looked at. */
   reveal?: boolean
+  /** Offered while typing; anything else can be typed as well. */
+  suggestions?: readonly string[]
 }>()
 const model = defineModel<string>({ required: true })
 /** Vue turns what is typed into a number field into a number; it stays text here, and may be empty. */
@@ -65,8 +67,12 @@ defineExpose({ focus: () => input.value?.focus() })
         :aria-invalid="!!error || undefined"
         :aria-describedby="error || hint ? `${id}-note` : undefined"
         :data-autofocus="autofocus || undefined"
+        :list="suggestions?.length ? `${id}-list` : undefined"
         spellcheck="false"
       />
+      <datalist v-if="suggestions?.length" :id="`${id}-list`">
+        <option v-for="each in suggestions" :key="each" :value="each" />
+      </datalist>
       <span v-if="$slots.default || reveal" class="inside">
         <slot>
           <IconButton :icon="shown ? 'eye' : 'eyeoff'" :label="t('common.showPassword')" :pressed="shown" @click="shown = !shown" />

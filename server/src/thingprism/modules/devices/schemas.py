@@ -29,6 +29,8 @@ class DeviceTool(BaseModel):
     active_small_model: str | None = None
     active_managed: bool = False
     active_config_path: str | None = None
+    takes_service: bool = False
+    """A window of it can work with an API key or the gateway there."""
 
 
 class DeviceTerminal(BaseModel):

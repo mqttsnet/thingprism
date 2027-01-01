@@ -71,6 +71,9 @@ def out(
         account_id=None if theirs else row.account_id,
         pool_id=None if theirs else row.pool_id,
         active_account_id=None if theirs else row.active_account_id,
+        via=row.via,  # type: ignore[arg-type]
+        model=None if theirs else row.model,
+        small_model=None if theirs else row.small_model,
         proxy_id=None if theirs else row.proxy_id,
         args="" if theirs else row.args,
         terminal=row.terminal,

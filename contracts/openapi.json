@@ -3907,6 +3907,11 @@
             "title": "Provider",
             "type": "string"
           },
+          "takes_service": {
+            "default": false,
+            "title": "Takes Service",
+            "type": "boolean"
+          },
           "version": {
             "anyOf": [
               {
@@ -6262,6 +6267,18 @@
             ],
             "title": "Device Id"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "name": {
             "maxLength": 80,
             "minLength": 1,
@@ -6310,6 +6327,18 @@
             "default": true,
             "title": "Share",
             "type": "boolean"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           },
           "space": {
             "default": "new",
@@ -6469,6 +6498,17 @@
             "title": "Mine",
             "type": "boolean"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6511,6 +6551,17 @@
           "share": {
             "title": "Share",
             "type": "boolean"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           },
           "space": {
             "enum": [
@@ -6616,6 +6667,15 @@
             "title": "Verified",
             "type": "boolean"
           },
+          "via": {
+            "enum": [
+              "login",
+              "key",
+              "gateway"
+            ],
+            "title": "Via",
+            "type": "string"
+          },
           "working_dir": {
             "title": "Working Dir",
             "type": "string"
@@ -6635,6 +6695,9 @@
           "account_id",
           "pool_id",
           "active_account_id",
+          "via",
+          "model",
+          "small_model",
           "proxy_id",
           "args",
           "terminal",
@@ -6682,6 +6745,18 @@
               }
             ],
             "title": "Args"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "name": {
             "anyOf": [
@@ -6740,6 +6815,18 @@
               }
             ],
             "title": "Share"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           },
           "terminal": {
             "anyOf": [
@@ -10118,6 +10205,11 @@
             },
             "title": "Cli Install",
             "type": "object"
+          },
+          "cli_switch_in_window": {
+            "default": false,
+            "title": "Cli Switch In Window",
+            "type": "boolean"
           },
           "cli_switch_needs_model": {
             "default": false,
@@ -13670,6 +13762,18 @@
             "title": "Keep Conversation",
             "type": "boolean"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "pool_id": {
             "anyOf": [
               {
@@ -13681,6 +13785,18 @@
               }
             ],
             "title": "Pool Id"
+          },
+          "small_model": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Small Model"
           }
         },
         "title": "SwitchIn",

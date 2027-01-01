@@ -53,7 +53,16 @@ from .instances.profiles import Profiles, window_key
 from .instances.records import Record
 from .instances.supervisor import Supervisor
 from .moving import Moves
-from .protocol import PACKAGE_SECONDS, Command, Kind, LaunchSpec, RunState, SwitchSpec, ToolSpec
+from .protocol import (
+    PACKAGE_SECONDS,
+    Command,
+    GatewayAt,
+    Kind,
+    LaunchSpec,
+    RunState,
+    SwitchSpec,
+    ToolSpec,
+)
 from .reasons import reason
 from .screens import known as screens
 from .screens.known import ScreenId
@@ -85,14 +94,6 @@ def _is_here(host: str) -> bool:
         return ip_address(host).is_loopback
     except ValueError:
         return host == "localhost"
-
-
-class GatewayAt(BaseModel):
-    """The gateway of the server this computer works for."""
-
-    path: str = Field(pattern=r"^(/v1)?$")
-    only_there: bool
-    """It answers only programs on the server's own computer."""
 
 
 class ToolSwitchSpec(BaseModel):
@@ -411,6 +412,14 @@ class Host:
             }
         )
 
+    def _with_address(self, spec: LaunchSpec) -> LaunchSpec:
+        """A window that works with the gateway is told where that is."""
+        service = spec.service
+        if service is None or service.gateway is None:
+            return spec
+        found = service.model_copy(update={"base_url": self._gateway(service.gateway)})
+        return spec.model_copy(update={"service": found})
+
     def _gateway(self, at: GatewayAt) -> str:
         """The gateway as this computer reaches it, which is where it reaches the server."""
         if at.only_there and not _is_here(urlsplit(self.server).hostname or ""):
@@ -442,8 +451,8 @@ class Host:
         reply({"text": self.supervisor.last_words.of(_instance(command))})
 
     def _launch(self, command: Command, reply: Reply) -> None:
-        spec = LaunchSpec.model_validate(command.payload)
-        with _trace(command, "computer.window_open"):
+        spec = self._with_address(LaunchSpec.model_validate(command.payload))
+        with _trace(command, "computer.window_open"), hiding(_key(spec)):
             record = self.supervisor.start(
                 spec, lambda why: reply({"waiting": why.model_dump()}, final=False)
             )
@@ -454,8 +463,9 @@ class Host:
         payload = dict(command.payload)
         paths = payload.pop("tool_paths", None) or {}
         spec = SwitchSpec.model_validate(payload)
+        spec.to, spec.back = self._with_address(spec.to), self._with_address(spec.back)
         spec.to.tool_paths = spec.back.tool_paths = paths
-        with _trace(command, "computer.window_switch"):
+        with _trace(command, "computer.window_switch"), hiding(_key(spec.to), _key(spec.back)):
             done = self.supervisor.switch(spec)
         result = _run(done.record) | {"switched": done.account_changed}
         reply(result | ({"reason": done.reason.model_dump()} if done.reason else {}), reason=done.reason)
@@ -643,6 +653,10 @@ def failure(why: Reason) -> dict[str, Any]:
 
 def _instance(command: Command) -> uuid.UUID:
     return uuid.UUID(str(command.payload["instance_id"]))
+
+
+def _key(spec: LaunchSpec) -> str | None:
+    return spec.service.api_key if spec.service is not None else None
 
 
 def _trace(command: Command, name: str) -> AbstractContextManager[Trace]:

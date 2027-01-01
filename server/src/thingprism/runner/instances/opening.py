@@ -46,6 +46,7 @@ class Window:
     args: Sequence[str]
     env: Mapping[str, str] = field(repr=False)
     working_dir: Path
+    own_file: str | None = field(default=None, repr=False)
 
 
 def in_terminal(
@@ -70,6 +71,7 @@ def in_terminal(
         args=window.args,
         env=window.env,
         working_dir=window.working_dir,
+        own=window.own_file,
     )
     try:
         if chosen.id == OURS.id:

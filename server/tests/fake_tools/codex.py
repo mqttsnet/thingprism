@@ -271,7 +271,8 @@ def threads(folder: Path) -> list[dict[str, Any]]:
 
 def interactive(args: list[str]) -> None:
     folder = home()
-    if not (folder / "auth.json").exists():
+    with_key = os.environ.get("THINGPRISM_API_KEY") is not None
+    if not with_key and not (folder / "auth.json").exists():
         print("Sign in with ChatGPT to continue")
         stay(lambda: None)
     load()

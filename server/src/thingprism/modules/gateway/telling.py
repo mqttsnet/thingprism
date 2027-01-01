@@ -123,7 +123,7 @@ class Telling:
             app.running += 1
             shown = self._has_room(app, OF_A_REQUEST)
             wakes, app.busy = not app.busy, True
-        if wakes:
+        if wakes and caller.window_id is None:  # a window says itself what it does
             self._tell(caller, SourceEvent(source=self._source(caller, "busy")))
         return shown
 
@@ -131,7 +131,9 @@ class Telling:
         self._uses(caller, account_id)
         self._tell(
             caller,
-            RequestEvent(source_id=caller.app_id, request_id=request_id, account_id=account_id, at=utcnow()),
+            RequestEvent(
+                source_id=caller.source_id, request_id=request_id, account_id=account_id, at=utcnow()
+            ),
         )
 
     def goes_on_with(
@@ -142,7 +144,7 @@ class Telling:
         self._tell(
             caller,
             ReroutedEvent(
-                source_id=caller.app_id,
+                source_id=caller.source_id,
                 request_id=request_id,
                 from_account_id=before,
                 to_account_id=account_id,
@@ -155,7 +157,7 @@ class Telling:
         self._tell(
             caller,
             FirstOutputEvent(
-                source_id=caller.app_id, request_id=request_id, account_id=account_id, at=utcnow()
+                source_id=caller.source_id, request_id=request_id, account_id=account_id, at=utcnow()
             ),
         )
 
@@ -256,7 +258,7 @@ class Telling:
             caller = app.caller
         for account_id, added in _few(waiting):
             self._answer(caller, account_id, added, None)
-        if rests:
+        if rests and caller.window_id is None:
             self._tell(caller, SourceEvent(source=self._source(caller, "idle")))
 
     def _answer(
@@ -265,7 +267,7 @@ class Telling:
         self._tell(
             caller,
             AnswerEvent(
-                source_id=caller.app_id,
+                source_id=caller.source_id,
                 request_id=request_id,
                 account_id=account_id,
                 tokens=added.tokens,
@@ -277,7 +279,10 @@ class Telling:
 
     @staticmethod
     def _tell(caller: Caller, event: live.Live) -> None:
-        for permission, user_id in who_hears(caller.user_id, caller.by_admin):
+        hears = who_hears(caller.user_id, caller.by_admin)
+        if caller.window_id is not None and caller.user_id is not None:
+            hears = [(READ, caller.user_id)]  # a window with a key is for whoever has made it
+        for permission, user_id in hears:
             live.tell_now(caller.workspace_id, event, permission=permission, user_id=user_id)
 
 

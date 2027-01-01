@@ -28,6 +28,7 @@ from thingprism.modules.usage.schemas import UsageReport
 from thingprism.runner.protocol import Kind
 
 from .models import Instance, InstanceRun
+from .owning import LOGIN
 
 JUST_NOW = timedelta(minutes=3)
 """Longer than the pause between two rounds."""
@@ -62,9 +63,12 @@ def ask(session: Session, device: Device) -> None:
 def read_now(session: Session, row: Instance) -> None:
     """Read on for one window, without waiting for the next round."""
     provider = registry.get(row.provider)
-    if provider is None or provider.usage is None or row.device_id is None or row.active_account_id is None:
+    if provider is None or provider.usage is None or row.device_id is None:
         return
-    account = session.get(Account, row.active_account_id)
+    signed_in = row.active_via == LOGIN
+    if signed_in and row.active_account_id is None:
+        return
+    account = session.get(Account, row.active_account_id) if signed_in else None
     alone = (
         account is not None
         and account.login_method != LoginMethod.EXISTING.value
@@ -105,7 +109,7 @@ def _tell_answers(session: Session, device: Device, reports: list[UsageReport]) 
     lately = utcnow() - JUST_NOW
     by_window: dict[tuple[uuid.UUID, uuid.UUID | None], list[UsageReport]] = {}
     for report in reports:
-        if report.instance_id is not None and report.at >= lately:
+        if report.instance_id is not None and report.at >= lately and not report.by_gateway:
             by_window.setdefault((report.instance_id, report.account_id), []).append(report)
     for (instance_id, account_id), some in by_window.items():
         counts = [report.tokens for report in some if report.tokens is not None]
@@ -186,4 +190,5 @@ def _report(
         at=record.at,
         tokens=record.tokens,
         raw=record.raw,
+        by_gateway=bool(used and used[0].service and used[0].service.get("via") == "gateway"),
     )

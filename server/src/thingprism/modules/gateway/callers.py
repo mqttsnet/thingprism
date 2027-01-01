@@ -26,6 +26,13 @@ class Caller:
     """Optional per-app requests-per-minute cap."""
     client_ip: str | None = None
     client_scope: GatewayClientOrigin | None = None
+    window_id: uuid.UUID | None = None
+    """It is a window of a tool. Then that is what people see at work, and not an application."""
+
+    @property
+    def source_id(self) -> uuid.UUID:
+        """Who it is for open pages (``modules.activity``)."""
+        return self.window_id or self.app_id
 
 
 class Refused(Exception):

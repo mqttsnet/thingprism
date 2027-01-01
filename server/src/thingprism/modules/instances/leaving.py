@@ -3,7 +3,7 @@
 import contextlib
 import uuid
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -15,17 +15,18 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
 from thingprism.runner.protocol import Kind
 
-from . import actions, windows
+from . import actions, owning, serving, windows
 from .models import Conversation, Instance
 
 
 @workspace.on_member_removed
 def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    """Their windows go: those with an account of their own, and those on a computer of theirs. Asked before
-    the accounts and the computers are taken care of. On their own computer nothing is closed."""
+    """Their windows go: those with an account of their own or with a key, and those on a computer of theirs.
+    Asked before the accounts and the computers are taken care of. On their own computer nothing is closed."""
     theirs = select(Account.id).where(Account.workspace_id == workspace_id, Account.owner_id == user_id)
     computers = select(Device.id).where(Device.workspace_id == workspace_id, Device.owner_id == user_id)
     own = set(session.scalars(computers))
+    with_a_key = or_(Instance.via != owning.LOGIN, Instance.active_via != owning.LOGIN)
     rows = session.scalars(
         select(Instance).where(
             Instance.workspace_id == workspace_id,
@@ -33,6 +34,7 @@ def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -
                 Instance.active_account_id.in_(theirs),
                 Instance.account_id.in_(theirs),
                 Instance.device_id.in_(own),
+                and_(Instance.created_by == user_id, with_a_key),
             ),
         )
     ).all()
@@ -52,6 +54,13 @@ def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -
         )
     )
     session.flush()
+
+
+@devices.leaving.on_let_go
+def computer_goes(session: Session, device: Device) -> None:
+    """Nobody here can close what is open there any more."""
+    for window_id in session.scalars(select(Instance.id).where(Instance.device_id == device.id)).all():
+        serving.ended(session, window_id)
 
 
 @workspace.on_only_watching

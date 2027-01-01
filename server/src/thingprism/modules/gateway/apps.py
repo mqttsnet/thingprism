@@ -12,6 +12,7 @@ from sqlalchemy import Select, delete, select
 from sqlalchemy.orm import Session
 
 from thingprism.core import live
+from thingprism.core.crypto import SecretBox, SecretUnreadable
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.core.security import token_digest
@@ -97,6 +98,7 @@ def authenticate(session: Session, key: str, client_ip: str | None) -> Caller:
         rpm_limit=row.rpm_limit,
         client_ip=origin_ip,
         client_scope=origin_scope,
+        window_id=row.window_id,
     )
 
 
@@ -199,7 +201,7 @@ def count(session: Session, app_id: uuid.UUID, tokens: int, now: datetime) -> No
 
 def get(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> GatewayApp:
     row = session.get(GatewayApp, app_id)
-    if row is None or row.workspace_id != ctx.workspace_id:
+    if row is None or row.workspace_id != ctx.workspace_id or row.window_id is not None:
         raise AppNotFound("应用不存在")
     if row.created_by != ctx.user.id and not manages(ctx):
         raise AppNotFound("应用不存在")
@@ -217,7 +219,11 @@ def seen_by(ctx: WorkspaceContext) -> Select[GatewayApp]:
 
 
 def list_apps(session: Session, ctx: WorkspaceContext) -> list[GatewayAppOut]:
-    rows = seen_by(ctx).where(GatewayApp.revoked_at.is_(None)).order_by(GatewayApp.created_at.desc())
+    rows = (
+        seen_by(ctx)
+        .where(GatewayApp.revoked_at.is_(None), GatewayApp.window_id.is_(None))
+        .order_by(GatewayApp.created_at.desc())
+    )
     return [out(row) for row in session.scalars(rows)]
 
 
@@ -375,6 +381,74 @@ def restore(session: Session, ctx: WorkspaceContext, app_id: uuid.UUID) -> Gatew
         _audit(session, ctx, "gateway.app_created", row, restored=True)
         session.flush()
     return out(row)
+
+
+# ------------------------------------------------------------------ windows of the tools
+
+
+def key_for_window(
+    session: Session,
+    ctx: WorkspaceContext,
+    box: SecretBox,
+    *,
+    window_id: uuid.UUID,
+    pool_id: uuid.UUID,
+    name: str,
+) -> str:
+    """See ``service.key_for_window``. Whoever starts the window answers for what it uses."""
+    _check_pool(session, ctx, pool_id)
+    row = _of_window(session, window_id, pool_id, ended=True)
+    if row is None:
+        row = GatewayApp(workspace_id=ctx.workspace_id, window_id=window_id, pool_id=pool_id)
+    row.created_by, row.name, row.revoked_at = ctx.user.id, name[:80], None
+    key = _new_key(row)
+    session.add(row)
+    session.flush()
+    row.key_sealed = box.seal(key, context=f"gateway-app:{row.id}")
+    session.flush()
+    return key
+
+
+def window_key_again(session: Session, box: SecretBox, window_id: uuid.UUID, pool_id: uuid.UUID) -> str:
+    """The key an open window has now. Empty when it was taken from it: then its requests are refused."""
+    row = _of_window(session, window_id, pool_id)
+    if row is None or row.key_sealed is None:
+        return ""
+    try:
+        return box.open(row.key_sealed, context=f"gateway-app:{row.id}")
+    except SecretUnreadable:  # the secret of the installation has changed
+        return ""
+
+
+def window_is_there(session: Session, window_id: uuid.UUID, pool_id: uuid.UUID) -> None:
+    """It was given up on and has opened after all, so the key it was started with counts again."""
+    row = _of_window(session, window_id, pool_id, ended=True)
+    if row is not None:
+        row.revoked_at = None
+        session.flush()
+
+
+def only_pool_of_window(session: Session, window_id: uuid.UUID, pool_id: uuid.UUID | None) -> None:
+    """The window has opened with this pool, or with none of the gateway's: its other keys end. So do all of
+    them when it is over."""
+    rows = session.scalars(
+        select(GatewayApp).where(GatewayApp.window_id == window_id, GatewayApp.revoked_at.is_(None))
+    ).all()
+    for row in rows:
+        if row.pool_id != pool_id or pool_id is None:
+            row.revoked_at = utcnow()
+            TELLING.forget(row.id)
+    session.flush()
+
+
+def _of_window(
+    session: Session, window_id: uuid.UUID, pool_id: uuid.UUID, *, ended: bool = False
+) -> GatewayApp | None:
+    """``ended``: also when its key counts no more."""
+    query = select(GatewayApp).where(GatewayApp.window_id == window_id, GatewayApp.pool_id == pool_id)
+    if not ended:
+        query = query.where(GatewayApp.revoked_at.is_(None))
+    return session.scalars(query).first()
 
 
 def forget_revoked(session: Session, now: datetime) -> None:

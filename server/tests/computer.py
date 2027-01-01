@@ -99,7 +99,7 @@ class Computer:
         return AccountSpec(id=uuid.uuid4(), provider=provider, **more)
 
     def homes(self, account: AccountSpec) -> Homes:
-        return self.supervisor.preparer.homes(account)
+        return self.supervisor.preparer.homes(ToolSpec(account=account))
 
     def call(self, account: AccountSpec, timeout: float = 45.0, **secrets: Any) -> ToolCall:
         """The account's official program, prepared the way the runner does it."""

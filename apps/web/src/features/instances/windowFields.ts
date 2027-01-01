@@ -16,6 +16,9 @@ export interface WindowFields {
   /** Open this folder with this account from now on. */
   remember: boolean
   binding: string
+  /** With an API key or the gateway: the model it asks for, and one for small tasks. */
+  model: string
+  smallModel: string
   openMode: OpenMode
   space: Space
   copyFrom: string
@@ -33,6 +36,8 @@ const NEW: WindowFields = {
   temporary: false,
   remember: true,
   binding: '',
+  model: '',
+  smallModel: '',
   openMode: 'cli',
   space: 'new',
   copyFrom: '',
@@ -54,6 +59,8 @@ export function fieldsFor(request: WindowRequest): WindowFields {
     temporary: w.temporary,
     remember: false,
     binding: bindingKey(bindingOf(w)),
+    model: w.model ?? '',
+    smallModel: w.small_model ?? '',
     openMode: w.open_mode,
     space: w.space,
     copyFrom: w.copy_from ?? '',
@@ -81,11 +88,13 @@ export function nameFrom(path: string): string {
   return path.split(/[\\/]/).filter((part) => part && part !== '~').at(-1) ?? ''
 }
 
-export type Problem = 'folder' | 'binding'
+export type Problem = 'folder' | 'binding' | 'model'
 
-export function problemOf(fields: WindowFields): Problem | null {
+/** `service`: it works with an API key or the gateway, and `needsModel`: the tool has to be told a model then. */
+export function problemOf(fields: WindowFields, { service = false, needsModel = false } = {}): Problem | null {
   if (!fields.temporary && !fields.workingDir.trim()) return 'folder'
-  return fields.binding ? null : 'binding'
+  if (!fields.binding) return 'binding'
+  return service && needsModel && !fields.model.trim() ? 'model' : null
 }
 
 const shared = (f: WindowFields) => ({
@@ -94,6 +103,9 @@ const shared = (f: WindowFields) => ({
   terminal: f.openMode === 'cli' ? f.terminal || null : null,
   args: f.args.trim(),
   share: f.share,
+  // For a window with an account the server passes over them.
+  model: f.model.trim() || null,
+  small_model: f.smallModel.trim() || null,
 })
 
 /** The terminal somebody usually wants, where the computer has it; empty: that computer's own. */

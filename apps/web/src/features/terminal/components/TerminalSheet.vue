@@ -5,7 +5,9 @@ import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
 import { useInstances } from '@/features/instances/api'
+import { sourceText } from '@/features/instances/bindings'
 import { isOpen, STATE_TONES } from '@/features/instances/state'
+import { usePools } from '@/features/pools/api'
 import type { ApiError } from '@/shared/api/client'
 import { errorText } from '@/shared/api/client'
 import { reasonText } from '@/shared/i18n/reasons'
@@ -32,6 +34,7 @@ defineProps<{ workspaceId: string }>()
 const flow = useTerminal()
 const windows = useInstances()
 const accounts = useAccounts()
+const pools = usePools()
 const devices = useDevices()
 const { providerName, providerIcon } = useVendors()
 
@@ -62,8 +65,7 @@ const facts = computed(() => {
   const w = window.value
   if (!w) return ''
   const device = w.device_id ? devices.byId.value.get(w.device_id) : undefined
-  const account = w.active_account_id ?? w.account_id
-  return [providerName(w.provider), device?.name, account ? accounts.byId.value.get(account)?.name : undefined].filter(Boolean).join(' · ')
+  return [providerName(w.provider), device?.name, sourceText(w, accounts.byId.value, pools.byId.value)].filter(Boolean).join(' · ')
 })
 const TONES: Record<ScreenState, Tone> = { connecting: 'busy', open: 'ok', lost: 'warn', ended: 'off', refused: 'error' }
 /** It did not open at all: there is no screen, only what the program said about it. */

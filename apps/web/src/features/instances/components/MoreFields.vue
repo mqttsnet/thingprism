@@ -13,7 +13,13 @@ import UiSwitch from '@/shared/ui/UiSwitch.vue'
 import type { WindowFields } from '../windowFields'
 
 /** 更多选项: what most windows never need. */
-const props = defineProps<{ editing: boolean; computers: readonly Device[]; computer?: Device }>()
+const props = defineProps<{
+  editing: boolean
+  computers: readonly Device[]
+  computer?: Device
+  /** It works with an API key or the gateway: there is no account that could be kept apart. */
+  service?: boolean
+}>()
 const fields = defineModel<WindowFields>({ required: true })
 const proxies = useProxies()
 const open = ref(false)
@@ -42,7 +48,7 @@ const terminals = computed(() => (fields.value.openMode === 'cli' ? (props.compu
       :options="[{ value: '', label: t('windows.accountProxy') }, ...(proxies.data.value ?? []).map((p) => ({ value: p.id, label: p.name }))]"
     />
     <TextField v-model="fields.args" :label="t('windows.args')" :placeholder="t('windows.argsExample')" autocomplete="off" mono />
-    <SettingRow v-if="fields.space !== 'original'" :title="t('windows.share')" :description="t('windows.shareHint')" dense>
+    <SettingRow v-if="fields.space !== 'original' && !service" :title="t('windows.share')" :description="t('windows.shareHint')" dense>
       <UiSwitch v-model="fields.share" :label="t('windows.share')" />
     </SettingRow>
   </template>

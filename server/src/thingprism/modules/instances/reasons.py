@@ -47,6 +47,9 @@ register_reasons(
         "screen_not_reached": "没有连上这个窗口的画面，请再试一次",
         "switch_by_hand": "你手动换的",
         "switch_same_account": "现在用的就是这个账号",
+        "window_service_unsupported": "{tool} 还不能在一个窗口里单独用 API Key 或网关",
+        "window_service_cli_only": "用 API Key 或网关的窗口只能在终端里打开，桌面版不行",
+        "window_service_old_computer": "「{name}」上的 ThingPrism 太旧，更新以后才能打开这种窗口",
     }
 )
 register_hints(
@@ -73,6 +76,7 @@ FIXES: dict[str, Fix] = {
     "vendor_unreachable": "proxy",
     "working_dir_missing": "working_dir",
     "args_unreadable": "working_dir",
+    "args_settings_unreadable": "working_dir",
     "original_in_use": "space_busy",
     "original_open": "close_original",
     "conversation_open": "new_conversation",

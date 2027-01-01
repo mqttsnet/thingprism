@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from thingprism.core.db import utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.providers.base import Conversation as Found
+from thingprism.integrations.providers.base import OpenMode
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts.service import Account
 from thingprism.modules.devices import service as devices
@@ -25,7 +26,7 @@ from thingprism.runner.protocol import Kind
 from . import actions, owning, windows
 from .models import Conversation, ConversationMove, Instance, InstanceRun
 from .reasons import reason
-from .schemas import ConversationMoveOut, ConversationOut, InstanceCreate, ResumeIn
+from .schemas import ConversationMoveOut, ConversationOut, InstanceCreate, ResumeIn, Service
 
 SHOWN = 200
 ASK_FOR = 100
@@ -165,10 +166,21 @@ def resume(session: Session, ctx: WorkspaceContext, conversation_id: uuid.UUID, 
 
 
 def new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data: ResumeIn) -> Instance:
-    account_id = data.account_id or row.account_id or usual_account(session, ctx, row.provider, row.device_id)
-    if account_id is None:
-        raise Conflict.because(reason("window_no_account"))
-    provider = registry.get(row.provider)
+    last = last_run(session, row.device_id, row.external_id) if data.account_id is None else None
+    service = Service.model_validate(last.service) if last is not None and last.service else None
+    with_it: dict[str, Any] = {}
+    if last is not None and service is not None:  # as it was: the same key or pool, and the same model
+        with_it = {"account_id": last.account_id, **service.model_dump(exclude={"via"})}
+    if not with_it.get("account_id") and not with_it.get("pool_id"):
+        account_id = (
+            data.account_id
+            or _signed_in(session, row)
+            or usual_account(session, ctx, row.provider, row.device_id)
+        )
+        if account_id is None:
+            raise Conflict.because(reason("window_no_account"))
+        with_it = {"account_id": account_id}
+    modes: tuple[OpenMode, ...] = provider.open_modes if (provider := registry.get(row.provider)) else ()
     return windows.create(
         session,
         ctx,
@@ -176,12 +188,18 @@ def new_window(session: Session, ctx: WorkspaceContext, row: Conversation, data:
             name=(row.title or row.project.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "?")[:80],
             provider=row.provider,
             device_id=row.device_id,
-            account_id=account_id,
             working_dir=row.project,
-            open_mode=provider.open_modes[-1] if provider and provider.open_modes else "cli",  # type: ignore[arg-type]
+            open_mode=modes[-1] if modes else OpenMode.CLI,
             start=False,
+            **with_it,
         ),
     )
+
+
+def _signed_in(session: Session, row: Conversation) -> uuid.UUID | None:
+    """The account it began with, unless that is an API key, which would need a model as well."""
+    account = session.get(Account, row.account_id) if row.account_id is not None else None
+    return account.id if account is not None and account.provider == row.provider else None
 
 
 def usual_account(

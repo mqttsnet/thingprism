@@ -80,8 +80,12 @@ def sync(homes: Homes) -> None:
         wanted = now
     else:
         wanted = merge(now, mine, last)
+    if homes.one_way:  # a model in there was chosen for the service that window had
+        users = {"model": now["model"]} if "model" in now else {}
+        wanted = {name: value for name, value in wanted.items() if name != "model"} | users
     changed = {name for name in now.keys() | wanted.keys() if now.get(name) != wanted.get(name)}
     back = {name for name in changed if tomlfile.loads(whole).get(name) == now.get(name)}
+    back = set[str]() if homes.one_way else back
     if back:
         with contextlib.suppress(editing.EditFailed):  # then they stay in the account alone
             editing.change(original, lambda text: _put(text, wanted, back), homes.account / OWN / "before")

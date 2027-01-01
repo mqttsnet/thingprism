@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import OpenMode
@@ -13,6 +13,8 @@ InstanceState = Literal[
     "stopped", "preparing", "launching", "running", "waiting", "switching", "stopping", "failed", "unknown"
 ]
 Space = Literal["new", "copy", "original"]
+Via = Literal["login", "key", "gateway"]
+Model = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Fix = Literal[
     "tool_path",
     "sign_in",
@@ -23,6 +25,16 @@ Fix = Literal[
     "new_conversation",
     "retry",
 ]
+
+
+class Service(BaseModel):
+    """What a window works with when nobody is signed in to the vendor in it."""
+
+    via: Literal["key", "gateway"]
+    pool_id: uuid.UUID | None = None
+    """The gateway's pool; for a key it is the account of the window."""
+    model: str | None = None
+    small_model: str | None = None
 
 
 class InstanceOut(BaseModel):
@@ -41,6 +53,10 @@ class InstanceOut(BaseModel):
     pool_id: uuid.UUID | None
     active_account_id: uuid.UUID | None
     """The account it runs with, or ran with last."""
+    via: Via
+    """``key``: the account is an API key. ``gateway``: the pool is the gateway's, and there is no account."""
+    model: str | None
+    small_model: str | None
     proxy_id: uuid.UUID | None
     args: str
     terminal: str | None
@@ -80,7 +96,12 @@ class InstanceCreate(_Settings):
     device_id: uuid.UUID | None = None
     """None: the computer the account is signed in on, else the server's own."""
     account_id: uuid.UUID | None = None
+    """One that is signed in to the tool, or an API key."""
     pool_id: uuid.UUID | None = None
+    """One of the tool's accounts, or of the gateway."""
+    model: Model | None = None
+    """With an API key or the gateway. None: what the tool asks for by itself."""
+    small_model: Model | None = None
     working_dir: str = Field(default="", max_length=1024)
     temporary: bool = False
     """Instead of a folder: one is made on the computer, for a while."""
@@ -118,6 +139,8 @@ class InstanceUpdate(_Settings):
     open_mode: OpenMode | None = None
     account_id: uuid.UUID | None = None
     pool_id: uuid.UUID | None = None
+    model: Model | None = None
+    small_model: Model | None = None
     proxy_id: uuid.UUID | None = None
     args: str | None = Field(default=None, max_length=4000)
     terminal: str | None = Field(default=None, max_length=32)
@@ -127,6 +150,8 @@ class InstanceUpdate(_Settings):
 class SwitchIn(BaseModel):
     account_id: uuid.UUID | None = None
     pool_id: uuid.UUID | None = None
+    model: Model | None = None
+    small_model: Model | None = None
     keep_conversation: bool = True
 
     @model_validator(mode="after")
@@ -194,8 +219,10 @@ class ResumeIn(BaseModel):
 class Switching(BaseModel):
     """What a window that is being switched will be, once the new account has really opened."""
 
-    account_id: uuid.UUID
+    account_id: uuid.UUID | None
+    """None: the gateway chooses one for every request."""
     pool_id: uuid.UUID | None = None
+    service: Service | None = None
     rebind: bool = False
     """The user chose this binding, so it stays. A pool moving its windows changes no binding."""
     reason: Reason

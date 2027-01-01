@@ -40,10 +40,19 @@ class Instance(Timestamped, Base):
     account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
     pool_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pools.id", ondelete="SET NULL"))
     """Bound to an account or to a pool, never to both."""
+    via: Mapped[str] = mapped_column(String(8), default="login", server_default="login")
+    """``login``: somebody is signed in to the vendor. ``key``: the account is an API key. ``gateway``: the
+    pool is one of the gateway's, which chooses a key for every request, so there is no account."""
+    model: Mapped[str | None] = mapped_column(String(200))
+    """With a key or the gateway: which model it asks for. None: as the tool does by itself."""
+    small_model: Mapped[str | None] = mapped_column(String(200))
+    """The same for small tasks, for a tool that has a second model for them."""
     active_account_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="SET NULL"), index=True
     )
     """The account the window runs with. Changed only after a start with it has succeeded."""
+    active_via: Mapped[str] = mapped_column(String(8), default="login", server_default="login")
+    """``via`` of what it runs with, or ran with last: the setting may have been changed since."""
     proxy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proxies.id", ondelete="SET NULL"))
     """None: the account's proxy."""
     proxy_gone: Mapped[bool] = mapped_column(default=False)
@@ -107,6 +116,9 @@ class InstanceRun(Base):
     end_code: Mapped[str | None] = mapped_column(String(48))
     exit_code: Mapped[int | None]
     started_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    service: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    """With a key or the gateway instead of a sign-in: a ``Service``. The window may be set to something
+    else since, which counts from its next start."""
 
 
 class Conversation(Base):

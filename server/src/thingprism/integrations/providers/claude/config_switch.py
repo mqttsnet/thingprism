@@ -108,4 +108,5 @@ API_SWITCH = CliApiSwitch(
     apply_both=apply_api_config,
     inspect=inspect_api_config,
     revert=revert_api_config,
+    in_window=True,
 )
