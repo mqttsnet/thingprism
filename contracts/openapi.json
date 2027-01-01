@@ -10308,6 +10308,19 @@
             "title": "Personal Only",
             "type": "boolean"
           },
+          "proven_on": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/OpenMode"
+            },
+            "title": "Proven On",
+            "type": "object"
+          },
           "supports": {
             "items": {
               "type": "string"

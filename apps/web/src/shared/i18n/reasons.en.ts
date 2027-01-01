@@ -80,6 +80,8 @@ export const REASONS_EN: Record<string, string> = {
     'Somebody was changing this at the same moment, so nothing was changed. Please try again',
   check_failed: 'The check was not finished. Try again',
   check_not_here: 'The environment cannot be checked on this computer yet',
+  claude_desktop_sign_in:
+    'Sign in with your e-mail in the window that opened, and choose to enter the code. Do not follow the link in the mail: another window may open it',
   claude_desktop_unproven: 'Several desktop windows of Claude are built but not yet tested on real machines; they open once they are',
   close_for_sign_in: 'The first window of this space has to sign in. Quit the other {tool} windows; it then goes on by itself',
   code_cooldown: 'Ask for a new code in {seconds} seconds',
@@ -149,6 +151,8 @@ export const REASONS_EN: Record<string, string> = {
   default_not_possible: 'Only accounts used for work can be the default',
   'device.tool_install': 'Install {tool}',
   'device.tool_upgrade': 'Upgrade {tool}',
+  desktop_data_ignored:
+    '{tool} did not use the data folder it was given. Its vendor may have changed how it starts. It was closed again, so that no wrong account is used',
   device_clock_ahead: 'Its clock is {minutes} minutes ahead. Turn on automatic time on that computer',
   device_clock_behind: 'Its clock is {minutes} minutes behind. Turn on automatic time on that computer',
   device_code_off: 'First turn on “Device code sign-in” in the security settings of ChatGPT',
@@ -325,6 +329,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/none_available': 'See why each account was skipped',
   'hint/opencode_desktop_unproven': 'Open it in a terminal for now',
   'hint/original_open': 'Quit the program that is open and try again',
+  'hint/desktop_data_ignored': 'Open it in a terminal until ThingPrism is updated',
   'hint/others_not_closed': 'Try again once the other windows are closed; after signing in, several can be open at once',
   'hint/page_not_opened': 'Try again. If it still fails, export the log',
   'hint/paste_code_refused': 'Start signing in again and copy all of the code',

@@ -85,6 +85,8 @@ register_reasons(
         "sign_in_going_on": "「{name}」正在登录，登录好之前先别打开别的 {tool} 窗口",
         "sign_in_in_window": "请在打开的窗口里登录这个账号",
         "others_not_closed": "其他 {tool} 窗口一直没有退出，所以没有打开",
+        "desktop_data_ignored": "{tool} 没有用给它准备的数据文件夹，可能是官方改了启动方式。"
+        "为了不开错账号，已经把它关掉",
         "tool_store_only": "这台电脑上的 {tool} 是微软商店版，多开还没有实测过，请先用命令行",
         "original_open": "{tool} 正开着，请先退出它再用原来的那份打开",
         "share_differs": "这个账号的另一个窗口正开着，共用设置不一样，请先关掉它",
@@ -128,6 +130,7 @@ register_hints(
         "wrong_account": ("用这个窗口的账号重新登录", "relogin"),
         "wrong_workspace": ("重新登录，登录时选原来的工作区", "relogin"),
         "others_not_closed": ("退出其他窗口之后再试一次；登录好以后就能同时打开几个", None),
+        "desktop_data_ignored": ("先用命令行打开，等 ThingPrism 更新", None),
         "sign_in_going_on": ("先在那个窗口里登录", None),
         "tool_store_only": ("改用命令行，或者安装官网下载的版本", "edit_window"),
         "original_open": ("退出已经打开的那个程序，再试一次", None),
