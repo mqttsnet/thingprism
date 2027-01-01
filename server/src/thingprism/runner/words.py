@@ -101,6 +101,16 @@ WORDS: dict[str, tuple[str, str]] = {
         "它已经在后台运行了。",
         "It is running in the background already.",
     ),
+    "runs_old": (
+        "你在另一个终端里运行的 thingprism runner 还是旧版，请结束它再运行一次。",
+        "The thingprism runner in your other terminal is still the old version. End it and run it again.",
+    ),
+    "not_running": (
+        "ThingPrism 没有在这台电脑的后台运行，所以打不开窗口。运行这一行，让它重新开始：\n"
+        "  {command} connect",
+        "ThingPrism is not running in the background of this computer, so it cannot open a window. This line "
+        "starts it again:\n  {command} connect",
+    ),
     "only_in_terminal": (
         "请在终端里运行它",
         "Run this in a terminal",
@@ -188,6 +198,17 @@ WORDS: dict[str, tuple[str, str]] = {
     "uninstalled": (
         "已经卸载。",
         "Uninstalled.",
+    ),
+    "boot_line_goes": (
+        "如果你加过开机运行的那一行（crontab，或者 NAS 的「任务计划」），请把它也删掉：\n  {command}",
+        "If you had this line run when the computer starts (in crontab, or as a task of the NAS), remove it "
+        "there, too:\n  {command}",
+    ),
+    "still_runs": (
+        "它还在后台运行，这里结束不了它，所以什么都没有删。"
+        "它可能是别的用户启动的：先结束 thingprism runner，再试一次",
+        "It is still running and cannot be ended from here, so nothing was deleted. Another user may have "
+        "started it: end thingprism runner first, and try again",
     ),
     "uninstalled_kept": (
         "登录还在 {folder}，不需要的话可以自己删掉。",

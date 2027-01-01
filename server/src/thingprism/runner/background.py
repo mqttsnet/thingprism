@@ -11,6 +11,7 @@ import getpass
 import os
 import shutil
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -77,15 +78,35 @@ def start(root: Path, program: Path) -> Background:
     return Background("itself", lasting=False, log=_start_process(root, program))
 
 
-def stop(root: Path) -> None:
-    """And never again by itself."""
-    if unit_file().is_file():
+def stop(root: Path) -> bool:
+    """And never again by itself, however it was started. ``False``: it could not be ended, and everything is
+    left as it is."""
+    service = unit_file().is_file()
+    if service:
         _systemctl("disable", "--now", SERVICE)
+    _stop_process(root)
+    if is_running(root):
+        return False
+    if service:
         unit_file().unlink(missing_ok=True)
         _systemctl("daemon-reload")
-    _stop_process(root)
     for name in (PROCESS, LOG):
         (_run(root) / name).unlink(missing_ok=True)
+    return True
+
+
+@contextlib.contextmanager
+def working(root: Path) -> Iterator[None]:
+    """Around the work of ``thingprism runner``: one at a time. It writes down which process it is, whoever
+    started it (this module, systemd, the line that runs at boot, somebody in a terminal), so that it can be
+    ended. Raises ``Busy``."""
+    with held(run_folder(root), LOCK, wait=STOP_SECONDS):
+        if (identity := processes.identify(os.getpid())) is not None:
+            write_atomic(_run(root) / PROCESS, identity.model_dump_json().encode(), mode=0o600)
+        try:
+            yield
+        finally:
+            (_run(root) / PROCESS).unlink(missing_ok=True)
 
 
 def is_running(root: Path) -> bool:
@@ -99,13 +120,14 @@ def is_running(root: Path) -> bool:
         return True
 
 
-def started_here(root: Path) -> bool:
-    """It was started by ``start`` without systemd, and not by an app or in a terminal."""
-    try:
-        known = ProcessId.model_validate_json((_run(root) / PROCESS).read_bytes())
-    except (OSError, ValueError):
+def in_a_terminal(root: Path) -> bool:
+    """Somebody has started it in a terminal and looks at it there. It is theirs to end."""
+    if not is_running(root) or (known := _process(root)) is None:
         return False
-    return processes.state(known) is processes.Known.RUNNING
+    try:
+        return psutil.Process(known.pid).terminal() is not None
+    except psutil.Error:
+        return False
 
 
 def _run(root: Path) -> Path:
@@ -176,15 +198,21 @@ def _start_process(root: Path, program: Path) -> Path:
     return log
 
 
+def _process(root: Path) -> ProcessId | None:
+    try:
+        return ProcessId.model_validate_json((_run(root) / PROCESS).read_bytes())
+    except (OSError, ValueError):
+        return None
+
+
 def _stop_process(root: Path) -> None:
     """Only the runner. Its windows are its children, and go on."""
-    try:
-        known = ProcessId.model_validate_json((_run(root) / PROCESS).read_bytes())
-    except (OSError, ValueError):
+    if (known := _process(root)) is None:
         return
-    with contextlib.suppress(psutil.Error):
+    with contextlib.suppress(psutil.Error):  # it is another user's, or takes too long
         if processes.state(known) is processes.Known.RUNNING:
             running = psutil.Process(known.pid)
             running.terminate()
             running.wait(STOP_SECONDS)
-    (_run(root) / PROCESS).unlink(missing_ok=True)
+    if processes.state(known) is processes.Known.GONE:
+        (_run(root) / PROCESS).unlink(missing_ok=True)

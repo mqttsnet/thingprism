@@ -13,7 +13,7 @@ from thingprism.core.reasons import reason
 from thingprism.core.trace import LogEvent, set_receiver
 
 from .agent import Agent, Watch
-from .connections import Connection, Connections, ConnectionState, open_link
+from .connections import WORKS, Connection, Connections, ConnectionState, open_link
 from .host import Host
 from .instances.locks import Busy, held
 from .instances.profiles import Profiles
@@ -39,7 +39,7 @@ def run_connection(connections: Connections, connection: Connection, stop: threa
             stop.set()
 
     try:
-        with held(folder / "run", "connection"):
+        with held(folder / "run", WORKS, wait=1.0):  # somebody may only be looking (``is_worked_for``)
             return _serve(open_link(connection), folder, connection.server, stop, told)
     except Busy:
         log.warning("This computer works for %s already", connection.server)

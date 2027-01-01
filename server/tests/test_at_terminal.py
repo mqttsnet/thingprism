@@ -4,6 +4,8 @@ import asyncio
 import os
 import string
 import sys
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -27,8 +29,9 @@ from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.workspace.models import Membership, Workspace
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.runner import at_terminal
-from thingprism.runner.connections import Connections, open_link
+from thingprism.runner.connections import WORKS, Connections, open_link
 from thingprism.runner.instances import process as processes
+from thingprism.runner.instances.locks import held
 from thingprism.runner.link import HttpLink, LinkError
 from thingprism.runner.protocol import WindowHere
 from thingprism.runner.screens import attach, known
@@ -240,7 +243,7 @@ def test_open_in_a_real_terminal(hub: Hub, server: str, tmp_path: Path) -> None:
         "start": False,
     }
     try:
-        with Remote(server, "nas", computer):
+        with Remote(server, "nas", computer), held(computer.profiles.run, WORKS):
             wait_until(lambda: hub.call("GET", "/devices")[0]["online"])
             hub.call(
                 "POST", "/instances", status=201, json={**body, "device_id": str(nas_id), "terminal": None}
@@ -264,6 +267,36 @@ def test_open_in_a_real_terminal(hub: Hub, server: str, tmp_path: Path) -> None:
     finally:
         known.stop(outer, number)
         computer.close()
+
+
+def test_it_says_at_once_when_nobody_here_would_open_it(
+    hub: Hub, server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """After a restart without the line for it. The server still takes the computer for there, and would keep
+    somebody waiting for a minute and a half."""
+    _, nas_id = connect(hub, server, tmp_path)
+    awake(hub, nas_id)
+    number = window(hub, nas_id, "公司")
+    monkeypatch.setattr(attach, "problem_here", lambda: None)
+    started = time.monotonic()
+    assert at_terminal.open_window(tmp_path, "公司") == 1
+    told = capsys.readouterr()
+    assert time.monotonic() - started < 10 and "thingprism connect" in told.err and not told.out
+    with hub.session() as session:
+        assert session.get_one(Instance, number).state == "stopped", "the server was not asked to open it"
+
+    [connection] = Connections(tmp_path).all()
+    monkeypatch.setattr(at_terminal, "ASK_SECONDS", 0.5)
+    with held(Connections(tmp_path).folder(connection.id) / "run", WORKS):
+        ends = threading.Timer(
+            1.5, lambda: monkeypatch.setattr(Connections, "is_worked_for", lambda *_: False)
+        )
+        ends.start()
+        assert at_terminal.open_window(tmp_path, "公司") == 1, "it ends while somebody waits"
+        ends.join()
+    told = capsys.readouterr()
+    assert "正在打开" in told.out and "thingprism connect" in told.err
+    assert time.monotonic() - started < 20
 
 
 def test_windows_of_one_name_are_told_apart(

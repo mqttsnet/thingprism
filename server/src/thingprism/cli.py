@@ -278,7 +278,7 @@ def _connected(args: argparse.Namespace) -> int:
     """This computer and the servers it was connected to with a link."""
     from thingprism.runner import background, command_line, remote
     from thingprism.runner.connections import Connections
-    from thingprism.runner.instances.locks import Busy, held
+    from thingprism.runner.instances.locks import Busy
     from thingprism.runner.words import say
     from thingprism.runner.workers import Workers
 
@@ -311,7 +311,7 @@ def _connected(args: argparse.Namespace) -> int:
     for name in ("SIGTERM", "SIGINT"):
         signal.signal(getattr(signal, name), lambda *_: stop.set())
     try:
-        with held(background.run_folder(connections.root), background.LOCK, wait=background.STOP_SECONDS):
+        with background.working(connections.root):
             workers = Workers(connections)
             workers.start()
             stop.wait()

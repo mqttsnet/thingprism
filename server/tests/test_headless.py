@@ -3,7 +3,8 @@ systemd and the shell script do is tried in containers and in ``scripts/release`
 
 import subprocess
 import sys
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,10 +13,12 @@ import httpx2
 import psutil
 import pytest
 
+from thingprism.core.reasons import reason
+from thingprism.integrations.providers.common.files import write_json
 from thingprism.integrations.web import releases
 from thingprism.integrations.web.releases import Asset, Release, ReleaseError
 from thingprism.runner import background, command_line, installed
-from thingprism.runner.connections import Connections
+from thingprism.runner.connections import Connection, Connections
 from thingprism.runner.joining import JoinRefused
 
 from .computer import wait_until
@@ -25,9 +28,8 @@ import signal, subprocess, sys, time
 sys.path[:0] = {path!r}
 from pathlib import Path
 from thingprism.runner import background
-from thingprism.runner.instances.locks import held
 root = Path(sys.argv[sys.argv.index("--dir") + 1])
-with held(background.run_folder(root), background.LOCK):
+with background.working(root):
     window = subprocess.Popen(["sleep", "60"], start_new_session=True)
     (root / "window").write_text(str(window.pid))
     signal.sigwait([signal.SIGTERM])
@@ -53,7 +55,7 @@ def test_without_systemd_it_works_at_once_and_says_what_to_run_at_boot(tmp_path:
     try:
         assert (now.by, now.lasting, now.log) == ("itself", False, root / "run" / "runner.log")
         wait_until(lambda: background.is_running(root) and (root / "window").exists())
-        assert background.started_here(root)
+        assert not background.in_a_terminal(root)
         first = (root / "run" / "runner.json").read_text()
         window = psutil.Process(int((root / "window").read_text()))
 
@@ -67,6 +69,85 @@ def test_without_systemd_it_works_at_once_and_says_what_to_run_at_boot(tmp_path:
     wait_until(lambda: not background.is_running(root))
     assert not (root / "run" / "runner.json").exists() and not (root / "run" / "runner.log").exists()
     psutil.Process(int((root / "window").read_text())).kill()
+
+
+@pytest.fixture
+def at_boot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[subprocess.Popen[bytes]]:
+    """The line that runs when the computer starts, for a server that is not there: nobody but that process
+    itself knows that it was started."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = tmp_path / ".thingprism" / "s" / "a1"
+    (folder / "run").mkdir(parents=True)
+    connection = Connection(
+        id="a1",
+        server="http://127.0.0.1:1",
+        device_id=uuid.uuid4(),
+        token="t",
+        workspace="家",
+        workspace_id=uuid.uuid4(),
+        person="Mei",
+        joined_at=datetime.now(UTC),
+    )
+    write_json(folder / "connection.json", connection.model_dump(mode="json"), mode=0o600)
+    line = [sys.executable, "-m", "thingprism.cli", "runner", "--dir", str(tmp_path / ".thingprism")]
+    running = subprocess.Popen(line, start_new_session=True, stderr=subprocess.DEVNULL)  # noqa: S603
+    try:
+        wait_until(lambda: Connections(tmp_path / ".thingprism").is_worked_for("a1"), 60)
+        yield running
+    finally:
+        running.terminate()
+        running.wait(30)
+
+
+def test_uninstalling_ends_what_the_line_at_boot_has_started(
+    at_boot: subprocess.Popen[bytes], there: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert background.is_running(there) and not background.in_a_terminal(there)
+    assert command_line.uninstall(there, ask=False, forget=False) == 0
+    assert at_boot.wait(5) == 0 and not there.exists()
+    told = capsys.readouterr().out
+    assert "已经卸载" in told and f"{there / 'app' / 'current' / 'thingprism'} runner" in told, (
+        "the line itself is where only its owner can take it away"
+    )
+
+
+def test_nothing_is_deleted_while_it_cannot_be_ended(
+    at_boot: subprocess.Popen[bytes],
+    there: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def not_yours(_self: psutil.Process) -> None:
+        raise psutil.AccessDenied
+
+    monkeypatch.setattr(psutil.Process, "terminate", not_yours)
+    assert command_line.uninstall(there, ask=False, forget=True) == 1
+    assert "什么都没有删" in capsys.readouterr().err
+    assert at_boot.poll() is None and installed.program(there) is not None and Connections(there).all()
+    assert (there / "run" / "runner.json").exists(), "it can be found the next time"
+
+
+def test_an_update_takes_over_from_the_line_at_boot_and_leaves_a_terminal_alone(
+    at_boot: subprocess.Popen[bytes],
+    program: Path,
+    there: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(installed, "program", lambda _root: program)
+    monkeypatch.setattr(psutil.Process, "terminal", lambda _self: "/dev/pts/7")
+    assert background.in_a_terminal(there) and command_line.updated(there) == 0
+    assert at_boot.poll() is None and "另一个终端" in capsys.readouterr().out
+
+    monkeypatch.setattr(psutil.Process, "terminal", lambda _self: None)
+    assert command_line.updated(there) == 0
+    try:
+        assert at_boot.wait(5) == 0, "it would have gone on with the old program"
+        wait_until(lambda: background.is_running(there) and (there / "window").exists())
+        assert "另一个终端" not in capsys.readouterr().out
+    finally:
+        assert background.stop(there)
+        psutil.Process(int((there / "window").read_text())).kill()
 
 
 def test_a_service_ends_only_the_runner_and_gives_up_without_a_server() -> None:
@@ -191,16 +272,15 @@ def test_nothing_is_left_where_nothing_was(there: Path) -> None:
 
 
 def test_nothing_is_removed_while_a_window_is_open(there: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuses(*_args: Any, **_more: Any) -> None:
-        raise JoinRefused(installed_reason)
+    def refuses(*_args: Any) -> None:
+        raise JoinRefused(reason("join_windows_open", count=1))
 
-    from thingprism.core.reasons import reason
-
-    installed_reason = reason("join_windows_open", count=1)
     monkeypatch.setattr(Connections, "all", lambda _self: [object()])
-    monkeypatch.setattr(Connections, "leave", refuses)
+    monkeypatch.setattr(Connections, "check_windows", refuses)
+    monkeypatch.setattr(background, "stop", lambda _root: pytest.fail("the windows need it"))
+    monkeypatch.setattr("builtins.input", lambda _question: pytest.fail("there is nothing to agree to"))
     with pytest.raises(JoinRefused):
-        command_line.uninstall(there, ask=False, forget=False)
+        command_line.uninstall(there, ask=True, forget=False)
     assert installed.program(there) is not None
 
 

@@ -77,14 +77,8 @@ def connect(root: Path, link: str | None, *, ask: bool) -> int:
 def _work_on(root: Path) -> None:
     """In the background, and say how lasting that is."""
     program = _program(root)
-    if (
-        background.is_running(root)
-        and not background.unit_file().is_file()
-        and not background.started_here(root)
-    ):
-        print(
-            say("runs_already")
-        )  # by the desktop app, or in another terminal: it finds the new server itself
+    if background.in_a_terminal(root):  # it finds the new server itself
+        print(say("runs_already"))
         return
     now = background.start(root, program)
     if now.by == "itself":
@@ -119,15 +113,24 @@ def uninstall(root: Path, *, ask: bool, forget: bool) -> int:
         return 1
     connections = Connections(root)
     there = connections.all()
+    for connection in there:  # before anybody is asked: it is refused while a window is open
+        connections.check_windows(connection)
     kept = say("uninstall_forgets" if forget else "uninstall_keeps")
     if ask and not _agreed(say("uninstall?", count=len(there), kept=kept)):
         return 1
-    for connection in there:  # first of all: this is refused while a window is open
-        leave(connections, connection, forget=forget)
+    for connection in there:  # somebody may have thought about it for long
+        connections.check_windows(connection)
     lingered = background.unit_file().is_file()
-    background.stop(root)
+    if not background.stop(root):  # without its program it would go on with nobody able to end it
+        print(say("still_runs"), file=sys.stderr)
+        return 1
+    for connection in there:
+        leave(connections, connection, forget=forget)
+    at_boot = f"{_program(root)} runner"
     installed.remove(root)
     print(say("uninstalled"))
+    if not lingered:
+        print(say("boot_line_goes", command=at_boot))
     if (root / "s").is_dir() and any((root / "s").iterdir()):
         print(say("uninstalled_kept", folder=root / "s"))
     if lingered:
@@ -156,8 +159,11 @@ def update(root: Path) -> int:
 
 def updated(root: Path) -> int:
     """``connect.sh --update`` has put the new version in place and runs this with it."""
-    if Connections(root).all():
+    theirs = background.in_a_terminal(root)
+    if Connections(root).all() and not theirs:
         background.start(root, _program(root))
     installed.tidy(root)
     print(say("updated", version=__version__))
+    if theirs:
+        print(say("runs_old"))
     return 0

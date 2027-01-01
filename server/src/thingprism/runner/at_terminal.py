@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import background
 from .connections import Connection, Connections, open_link
 from .link import LinkError
 from .protocol import WindowHere
@@ -89,9 +90,12 @@ def _open(connections: Connections, found: Found) -> int:
     window, run_folder = found.window, connections.folder(found.connection.id) / "run"
     link = open_link(found.connection, patience=PATIENCE)
     try:
-        if window.state in AT_REST:
-            print(say("opening", name=window.name))
-            window = link.open_window(window.id)
+        if _screen(run_folder, window.run_id) is None:
+            if not _is_worked_for(connections, found.connection):
+                return _fail(say("not_running", command=_as_typed()))
+            if window.state in AT_REST:
+                print(say("opening", name=window.name))
+                window = link.open_window(window.id)
         until, asked = time.monotonic() + OPENS_SECONDS, time.monotonic()
         while (screen := _screen(run_folder, window.run_id)) is None:
             if window.state in AT_REST:  # it was opened, and that went wrong
@@ -102,6 +106,8 @@ def _open(connections: Connections, found: Found) -> int:
                 return _fail(say("opens_slowly", name=window.name))
             time.sleep(LOOK_SECONDS)
             if time.monotonic() - asked > ASK_SECONDS:
+                if not _is_worked_for(connections, found.connection):
+                    return _fail(say("not_running", command=_as_typed()))
                 asked = time.monotonic()
                 window = next((w for w in link.windows().windows if w.id == window.id), window)
     except LinkError as exc:
@@ -109,6 +115,17 @@ def _open(connections: Connections, found: Found) -> int:
     finally:
         link.close()
     return attach.show(window.name, screen)
+
+
+def _is_worked_for(connections: Connections, connection: Connection) -> bool:
+    """Whether somebody here would open a window. The server notices only after more than a minute that nobody
+    does, so it is not asked. A runner that has just started counts: it gets there in a moment."""
+    return connections.is_worked_for(connection.id) or background.is_running(connections.root)
+
+
+def _as_typed() -> str:
+    """This program by the name it was called, which is one that is found here."""
+    return sys.argv[0] if getattr(sys, "frozen", False) else "thingprism"
 
 
 def _screen(run_folder: Path, run_id: uuid.UUID | None) -> known.ScreenId | None:
