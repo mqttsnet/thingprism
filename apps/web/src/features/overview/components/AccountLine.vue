@@ -12,6 +12,7 @@ import { listText, t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
+import { levelColor } from '@/shared/ui/levels'
 import Meter from '@/shared/ui/Meter.vue'
 
 import type { AccountRow } from '../rows'
@@ -36,8 +37,7 @@ const detail = computed(() => {
 const warn = computed(() => props.row.stuck || (!props.row.users.length && (code.value === 'low' || code.value === 'used_up')))
 const meter = computed(() => {
   if (props.row.stuck) return 'var(--tp-text-faint)'
-  if (code.value === 'low' || code.value === 'used_up') return 'var(--tp-warning-fill)'
-  return `color-mix(in oklab, ${props.color} 82%, var(--tp-text))`
+  return levelColor(props.row.remaining, { low: props.context.lowPercent, fine: `color-mix(in oklab, ${props.color} 82%, var(--tp-text))` })
 })
 const byUse = computed(() => metered(account.value))
 const value = computed(() => {

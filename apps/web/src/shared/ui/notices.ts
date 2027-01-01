@@ -1,5 +1,7 @@
 import { ref, shallowRef } from 'vue'
 
+import { levelOf } from './levels'
+
 /**
  * Cards at the upper right for things that happened without the user: an account that runs low, an
  * address that changed, a notification. They wait for an answer, or leave after `seconds`.
@@ -14,7 +16,7 @@ export interface NoticeAction {
 export type Tint = 'wait' | 'good' | 'bad' | 'info'
 
 /** Orange below twenty percent, red at nothing, as the system's own. */
-export const tintOfLeft = (left: number): Tint => (left <= 0 ? 'bad' : left < 20 ? 'wait' : 'good')
+export const tintOfLeft = (left: number): Tint => ({ fine: 'good', low: 'wait', out: 'bad' } as const)[levelOf(left)]
 
 /** What a card shows, wherever it lies: on the page, in the bell, in the list (./NoticeCard.vue). */
 export interface NoticeFace {

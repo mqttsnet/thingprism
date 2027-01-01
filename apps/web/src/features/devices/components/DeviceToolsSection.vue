@@ -13,16 +13,16 @@ import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { copyText } from '@/shared/lib/clipboard'
 import { openExternal } from '@/shared/lib/openExternal'
+import { CardGrid, facts, type CardBlock, type CardModel } from '@/shared/ui/card'
 import { askText, choose } from '@/shared/ui/dialogs'
 import DrawerSection from '@/shared/ui/DrawerSection.vue'
-import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
-import StatusDot from '@/shared/ui/StatusDot.vue'
+import { RowOf } from '@/shared/ui/row'
 import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
-import { endedSince, overtaken, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
+import { endedSince, overtaken, splitCliTools, type AvailableCliRow, type InstalledCliRow, type ToolPackage } from '../cliTools'
 import { useSayEnded } from '../packageEnd'
 import CliSwitchSheet from './CliSwitchSheet.vue'
 import PackageFailure from './PackageFailure.vue'
@@ -162,6 +162,48 @@ async function begin(provider: Provider, action: ToolPackage['action']) {
   busyKey.value = null
 }
 
+/** Who it is signed in with, and how many windows use it. */
+function signedIn(provider: string): CardBlock | null {
+  const { entries, active, liveCount, needsLogin } = authOf(provider)
+  if (!entries.length) return null
+  const left = active?.remainingPercent
+  return facts(
+    { icon: 'users', text: t('devices.cli.authCurrent', { name: active?.account.name ?? '—' }), more: left === null || left === undefined ? undefined : `${left}%`, warn: needsLogin, title: t('devices.cli.authCount', { count: entries.length }) },
+    liveCount > 0 && { icon: 'window', text: t('devices.cli.authLive', { count: liveCount }) },
+  )
+}
+
+const installed = (row: InstalledCliRow): CardModel => ({
+  id: row.provider.id,
+  icon: providerIcon(row.provider.id) ?? 'run',
+  title: row.provider.name,
+  sub: row.version ? `v${row.version}` : undefined,
+  code: true,
+  badges: row.newerVersion ? [{ text: t('devices.cli.newer', { version: row.newerVersion }), kind: 'new' }] : [],
+  blocks: [
+    signedIn(row.provider.id),
+    row.activeBaseUrl || row.activeModel
+      ? facts({
+          icon: 'gate',
+          text: t('devices.cli.activeEndpoint', { target: endpointLabel(row.activeBaseUrl) || t('devices.cli.customActive') }),
+          more: [row.activeModel, row.activeSmallModel && t('devices.cli.smallIs', { model: row.activeSmallModel })].filter(Boolean).join(' · ') || undefined,
+          title: [row.activeBaseUrl, row.activeConfigPath].filter(Boolean).join('\n'),
+        })
+      : null,
+    { type: 'slot', name: 'where' },
+  ],
+  tone: notUpgraded(row) ? 'warn' : undefined,
+})
+
+const available = (row: AvailableCliRow): CardModel => ({
+  id: row.provider.id,
+  icon: providerIcon(row.provider.id) ?? 'run',
+  title: row.provider.name,
+  sub: t('devices.cli.notInstalled'),
+  blocks: [signedIn(row.provider.id), row.installCmd || failure(row.provider.id, 'install') ? { type: 'slot', name: 'where' } : null],
+  tone: failure(row.provider.id, 'install') ? 'warn' : 'off',
+})
+
 function upgradeText(row: InstalledCliRow): string {
   if (isRunning(row.provider.id, 'upgrade')) return t('devices.cli.upgrading')
   return row.newerVersion ? t('devices.cli.upgradeTo', { version: row.newerVersion }) : t('devices.cli.upgrade')
@@ -182,47 +224,20 @@ async function revert(row: InstalledCliRow) {
   <DrawerSection :title="t('devices.cli.title')">
     <div v-if="groups.installed.length" class="group">
       <h3 v-if="groups.available.length" class="subhead">{{ t('devices.cli.installedGroup', { count: groups.installed.length }) }}</h3>
-      <ul class="tool-list">
-        <li v-for="row in groups.installed" :key="row.provider.id" class="tool-card">
-          <div class="tool-top">
-            <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
-            <b class="tp-strong tp-ellipsis">{{ row.provider.name }}</b>
-            <span v-if="row.version" class="tp-tag ver">v{{ row.version }}</span>
-            <span v-if="row.newerVersion" class="tp-tag newer">{{ t('devices.cli.newer', { version: row.newerVersion }) }}</span>
-            <span class="tp-spacer" />
-            <IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" />
-          </div>
-          <div v-if="authOf(row.provider.id).entries.length" class="auth-row">
-            <StatusDot :tone="authOf(row.provider.id).needsLogin ? 'warn' : authOf(row.provider.id).liveCount ? 'busy' : 'ok'" />
-            <span class="tp-ellipsis">
-              {{ t('devices.cli.authCurrent', { name: authOf(row.provider.id).active?.account.name ?? '—' }) }}
-              <template v-if="authOf(row.provider.id).active?.remainingPercent !== null && authOf(row.provider.id).active?.remainingPercent !== undefined">
-                · {{ authOf(row.provider.id).active?.remainingPercent }}%
-              </template>
-            </span>
-            <span class="tp-spacer" />
-            <span v-if="authOf(row.provider.id).liveCount" class="tp-tag live-tag">
-              {{ t('devices.cli.authLive', { count: authOf(row.provider.id).liveCount }) }}
-            </span>
-            <span class="tp-tag">{{ t('devices.cli.authCount', { count: authOf(row.provider.id).entries.length }) }}</span>
-          </div>
-          <div v-if="row.activeBaseUrl || row.activeModel" class="active-row" :title="[row.activeBaseUrl, row.activeConfigPath].filter(Boolean).join('\n')">
-            <StatusDot tone="ok" />
-            <span class="tp-ellipsis">
-              {{ t('devices.cli.activeEndpoint', { target: endpointLabel(row.activeBaseUrl) || t('devices.cli.customActive') }) }}
-              <template v-if="row.activeModel"> · {{ row.activeModel }}</template>
-              <template v-if="row.activeSmallModel"> · {{ t('devices.cli.smallIs', { model: row.activeSmallModel }) }}</template>
-            </span>
-          </div>
-          <div class="path-row">
-            <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
+      <CardGrid :items="groups.installed" :card="installed">
+        <template #corner="{ item: row }"><IconButton v-if="ready" icon="edit" :label="t('devices.cli.changePath')" @click="locate(row)" /></template>
+        <template #block-where="{ item: row }">
+          <div class="where">
+            <code :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
           <p v-if="row.desktop?.path && row.desktop.path !== row.path" class="tp-sub tp-ellipsis app" :title="row.desktop.path">
             {{ modeText(row.provider, 'desktop') }}<template v-if="row.desktop.version"> {{ row.desktop.version }}</template> · {{ row.desktop.path }}
           </p>
           <PackageFailure v-if="notUpgraded(row)" :failed="notUpgraded(row)!" />
-          <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
+        </template>
+        <template #actions="{ item: row }">
+          <RowOf :name="row.provider.name">
             <UiButton
               v-if="authOf(row.provider.id).entries.length"
               size="s"
@@ -273,36 +288,25 @@ async function revert(row: InstalledCliRow) {
             <UiButton v-else-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
               {{ t(row.newerVersion ? 'devices.cli.upgradeThere' : 'devices.cli.docs') }}
             </UiButton>
-          </div>
-        </li>
-      </ul>
+          </RowOf>
+        </template>
+      </CardGrid>
     </div>
 
     <div v-if="groups.available.length" class="group">
       <UiButton kind="link" size="s" :icon="availableOpen ? 'down' : 'next'" :aria-expanded="availableOpen" class="fold" @click="unfolded = !availableOpen">
         {{ t('devices.cli.availableGroup', { count: groups.available.length }) }}
       </UiButton>
-      <ul v-if="availableOpen" class="tool-list">
-        <li v-for="row in groups.available" :key="row.provider.id" class="tool-card muted">
-          <div class="tool-top">
-            <Icon :name="providerIcon(row.provider.id) ?? 'run'" :size="18" />
-            <b class="tp-strong tp-ellipsis">{{ row.provider.name }}</b>
-            <span class="tp-tag">{{ t('devices.cli.notInstalled') }}</span>
-          </div>
-          <div v-if="authOf(row.provider.id).entries.length" class="auth-row">
-            <StatusDot :tone="authOf(row.provider.id).needsLogin ? 'warn' : 'ok'" />
-            <span class="tp-ellipsis">
-              {{ t('devices.cli.authCurrent', { name: authOf(row.provider.id).active?.account.name ?? '—' }) }}
-            </span>
-            <span class="tp-spacer" />
-            <span class="tp-tag">{{ t('devices.cli.authCount', { count: authOf(row.provider.id).entries.length }) }}</span>
-          </div>
-          <div v-if="row.installCmd" class="path-row">
-            <code class="path" :title="row.installCmd">{{ row.installCmd }}</code>
+      <CardGrid v-if="availableOpen" :items="groups.available" :card="available">
+        <template #block-where="{ item: row }">
+          <div v-if="row.installCmd" class="where">
+            <code :title="row.installCmd">{{ row.installCmd }}</code>
             <IconButton icon="copy" :label="t('common.copy')" @click="copy(row.installCmd)" />
           </div>
           <PackageFailure v-if="failure(row.provider.id, 'install')" :failed="failure(row.provider.id, 'install')!" />
-          <div class="actions">
+        </template>
+        <template #actions="{ item: row }">
+          <RowOf :name="row.provider.name">
             <UiButton
               v-if="row.installCmd && (ready || isRunning(row.provider.id, 'install'))"
               size="s"
@@ -327,9 +331,9 @@ async function revert(row: InstalledCliRow) {
             <UiButton v-if="row.homepage" size="s" kind="link" icon="open" @click="openExternal(row.homepage)">
               {{ t('devices.cli.officialSite') }}
             </UiButton>
-          </div>
-        </li>
-      </ul>
+          </RowOf>
+        </template>
+      </CardGrid>
     </div>
 
     <CliSwitchSheet
@@ -356,109 +360,31 @@ async function revert(row: InstalledCliRow) {
 
 .subhead {
   margin: 0;
+  color: var(--tp-text-muted);
   font-size: 12px;
   font-weight: 600;
-  color: var(--tp-text-muted);
 }
 
-.tool-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tool-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border: 1px solid var(--tp-border);
-  border-radius: var(--tp-radius);
-  background: var(--tp-surface);
-}
-
-.tool-card.muted {
-  --tp-inset: var(--tp-surface);
-  background: var(--tp-soft);
-}
-
-.tool-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ver {
-  flex: none;
-  font-family: var(--tp-mono);
-  font-size: 11.5px;
-}
-
-.newer {
-  flex: none;
-  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
-  color: var(--tp-text);
-}
-
-.auth-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--tp-secondary) 10%, var(--tp-surface));
-  font-size: 12px;
-  color: var(--tp-text);
-}
-
-.live-tag {
-  background: color-mix(in srgb, var(--tp-secondary) 16%, transparent);
-  color: var(--tp-secondary);
-}
-
-.active-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--tp-success) 10%, var(--tp-surface));
-  font-size: 12px;
-  color: var(--tp-text);
-}
-
-.path-row {
+.where {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--tp-soft);
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--tp-radius);
+  background: color-mix(in srgb, var(--tp-text) 4.5%, transparent);
 }
 
-.app {
-  margin: 0;
-}
-
-.tool-card.muted .path-row {
-  background: var(--tp-surface);
-}
-
-.path {
+code {
   flex: 1;
   min-width: 0;
+  color: var(--tp-text-muted);
   font-family: var(--tp-mono);
   font-size: 11.5px;
-  color: var(--tp-text-muted);
   word-break: break-all;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.app {
+  margin: 6px 0 0;
 }
 
 .fold {

@@ -13,10 +13,10 @@ const color = computed(() => `var(--tp-tint-${tintOfLeft(props.left)})`)
 </script>
 
 <template>
-  <span class="ring" :style="{ width: rem(size), height: rem(size) }">
+  <span class="ring" :style="{ width: rem(size), height: rem(size), '--color': color }">
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <circle cx="32" cy="32" :r="RADIUS" :stroke-width="WIDTH" />
-      <circle v-if="left > 0" class="left" cx="32" cy="32" :r="RADIUS" :stroke-width="WIDTH" pathLength="100" :style="{ stroke: color, strokeDashoffset: 100 - left }" />
+      <circle v-if="left > 0" class="left" cx="32" cy="32" :r="RADIUS" :stroke-width="WIDTH" pathLength="100" :style="{ strokeDashoffset: 100 - left }" />
     </svg>
     <b aria-hidden="true">{{ left }}</b>
   </span>
@@ -38,10 +38,11 @@ svg {
 
 circle {
   fill: none;
-  stroke: color-mix(in srgb, var(--tp-text) 12%, transparent);
+  stroke: color-mix(in srgb, var(--color) 20%, transparent);
 }
 
 .left {
+  stroke: var(--color);
   stroke-dasharray: 100;
   stroke-linecap: round;
 }

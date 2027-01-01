@@ -13,12 +13,18 @@ import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { parsePinned, togglePinned } from '@/shared/lib/pinned'
 import { daysLeft, expiryText, sinceText } from '@/shared/lib/time'
-import { facts, type CardBlock, type CardFact, type CardModel } from '@/shared/ui/card/types'
+import { facts, type CardBlock, type CardFact, type CardModel } from '@/shared/ui/card'
 
 import { useAccounts, type Account, type QuotaWindow } from './api'
 import { expectedRemaining, isAmount, isStaleQuota, metered, paceText, tightest, windowLabel, windowValue } from './quota'
 import { accountHint, accountState, stateText, tableWindows, type StateContext } from './state'
 import { isAdded, useVendors, type Provider } from './vendors'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    account: Account
+  }
+}
 
 const SOON_DAYS = 7
 const TAGS = 2
@@ -89,7 +95,6 @@ export function useAccountCard({ context, switchDefault }: { context: () => Stat
     const state = accountState(account, context())
     const working = inUse.value.get(account.id)
     const left = OUT_OF_USE.includes(account.status) ? null : tightest(account)
-    const used = metered(account) ? undefined : today(account)
     const ends = daysLeft(account.expires_on, now)
     const pool = account.pool_id ? pools.byId.value.get(account.pool_id) : undefined
     const count = working?.windows.length ?? 0
@@ -116,7 +121,6 @@ export function useAccountCard({ context, switchDefault }: { context: () => Stat
           count > 0 && { icon: 'window', text: t('accounts.card.windows', { count }) },
           !!working?.chatView && { icon: 'chat', text: t('accounts.card.chatting') },
           !!pool && { icon: 'pool', text: pool.name },
-          !!used && { icon: 'chart', text: t('accounts.card.today', { tokens: formatTokens(used) }) },
           ends !== null && ends <= SOON_DAYS && { icon: 'clock', text: expiryText(ends), warn: true },
           account.tags.length > 0 && { icon: 'tag', text: account.tags.slice(0, TAGS).join(' · '), more: account.tags.length > TAGS ? `+${account.tags.length - TAGS}` : undefined, title: account.tags.join(' · ') },
         ),

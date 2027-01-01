@@ -6,8 +6,7 @@ import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
-import CardGrid from '@/shared/ui/card/CardGrid.vue'
-import { facts, type CardModel } from '@/shared/ui/card/types'
+import { CardGrid, facts, type CardModel } from '@/shared/ui/card'
 import Icon from '@/shared/ui/Icon.vue'
 
 import type { ToolkitItem } from '../api'
@@ -101,7 +100,7 @@ function card(item: ToolkitItem): CardModel {
 </script>
 
 <template>
-  <CardGrid :items="items" :card="card" :current="current" opens @open="(item) => emit('open', item.id)">
+  <CardGrid kind="skill" :items="items" :card="card" :current="current" opens @open="(item) => emit('open', item.id)">
     <template #face="{ item, model }"><BrandLogo v-if="item.builtin" mark-only :height="22" /><Icon v-else :name="model.icon" :size="22" /></template>
     <template #block-tools="{ item }">
       <div class="tools" @click.stop>

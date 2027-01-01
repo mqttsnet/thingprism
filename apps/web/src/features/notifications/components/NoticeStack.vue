@@ -68,8 +68,8 @@ async function turn() {
   left: 12px;
   height: 22px;
   border-radius: 0 0 var(--tp-radius-card) var(--tp-radius-card);
-  background: var(--tp-card, var(--tp-surface));
-  box-shadow: var(--tp-card-shadow, var(--tp-raised-shadow));
+  background: var(--tp-notice, var(--tp-surface));
+  box-shadow: var(--tp-notice-shadow, var(--tp-raised-shadow));
   opacity: 0.62;
 }
 

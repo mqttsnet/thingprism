@@ -8,7 +8,6 @@ export interface PoolSuggestion {
   use: Pool['use']
   provider: string | null
   providerName: string | null
-  icon: string
   accountIds: string[]
   count: number
 }
@@ -48,7 +47,6 @@ export function poolSuggestions(accounts: readonly Account[], providers: readonl
       use: 'launch',
       provider: provider.id,
       providerName: provider.name,
-      icon: provider.icon,
       accountIds: ids,
       count: ids.length,
     })
@@ -59,7 +57,6 @@ export function poolSuggestions(accounts: readonly Account[], providers: readonl
       use: 'gateway',
       provider: null,
       providerName: null,
-      icon: 'key',
       accountIds: gatewayIds,
       count: gatewayIds.length,
     })

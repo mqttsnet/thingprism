@@ -5,12 +5,18 @@ import { countryName } from '@/shared/icons/flags'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { daysLeft, expiryText } from '@/shared/lib/time'
-import { facts, type CardModel } from '@/shared/ui/card/types'
+import { facts, type CardModel } from '@/shared/ui/card'
 
 import { useProxies, type Proxy } from './api'
 import { exitOf, isProblem, isWorrying, PROXY_TONES, qualityLevel } from './state'
 import { addressText, placeText } from './texts'
 import { useProxyActions } from './useProxyActions'
+
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    proxy: Proxy
+  }
+}
 
 const SOON_DAYS = 7
 /** Below this an address is worth a second look (`isWorrying`). */

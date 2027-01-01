@@ -4,6 +4,12 @@ import type { Tone } from '@/shared/ui/StatusDot.vue'
 
 import type { Kind, ToolkitItem } from './api'
 
+declare module '@/shared/ui/card/types' {
+  interface CardKinds {
+    skill: ToolkitItem
+  }
+}
+
 /** The three kinds of things given to tools, and what a tool must be able to take for each. */
 export const KINDS: readonly Kind[] = ['skill', 'mcp', 'rule']
 const NEEDS: Record<Kind, string> = { skill: 'skills', mcp: 'mcp', rule: 'rules' }
