@@ -86,7 +86,8 @@ def test_what_runs_something_wants_a_person_who_runs_the_server(everybody: Every
                 devices.send(session, here, kind, {}, None, by=who)
             assert refused.value.code == "device_is_servers_own"
         devices.send(session, here, kind, {}, None, by=runs_it)
-    assert [c.kind for c in everybody.commands()] == [kind]
+    # The keeper asks the same computer for its usage every few seconds.
+    assert [c.kind for c in everybody.commands() if c.kind not in devices.LOOKS] == [kind]
 
 
 def test_what_only_looks_or_ends_goes_on_without_anybody(everybody: Everybody) -> None:
@@ -94,7 +95,7 @@ def test_what_only_looks_or_ends_goes_on_without_anybody(everybody: Everybody) -
         for kind in sorted(devices.LOOKS):
             devices.send(session, everybody.computer.id, kind, {}, None)
         devices.send(session, everybody.computer.id, Kind.PAGE_ACT, {"action": "close"}, None)
-    assert len(everybody.commands()) == len(devices.LOOKS) + 1
+    assert {c.kind for c in everybody.commands()} == devices.LOOKS | {Kind.PAGE_ACT}
 
 
 def test_a_look_that_starts_something_is_no_look(everybody: Everybody) -> None:
