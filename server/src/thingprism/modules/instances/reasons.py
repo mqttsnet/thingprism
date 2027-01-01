@@ -66,6 +66,8 @@ FIXES: dict[str, Fix] = {
     "window_proxy_gone": "proxy",
     "tool_path_missing": "tool_path",
     "tool_path_invalid": "tool_path",
+    "tool_too_old": "tool_update",
+    "tool_needs_newer": "tool_update",
     "sign_in_missing": "sign_in",
     "sign_in_needed": "sign_in",
     "wrong_account": "sign_in",

@@ -35,15 +35,16 @@ PROVIDER = Provider(
         command="opencode",
         folders=("~/.opencode/bin",),
         install={
-            "macos": ("npm", "install", "-g", "opencode-ai"),
-            "linux": ("npm", "install", "-g", "opencode-ai"),
-            "windows": ("npm", "install", "-g", "opencode-ai"),
+            "macos": ("npm", "install", "-g", "@opencode/cli"),
+            "linux": ("npm", "install", "-g", "@opencode/cli"),
+            "windows": ("npm", "install", "-g", "@opencode/cli"),
         },
         upgrade={
-            "macos": ("npm", "install", "-g", "opencode-ai@latest"),
-            "linux": ("npm", "install", "-g", "opencode-ai@latest"),
-            "windows": ("npm", "install", "-g", "opencode-ai@latest"),
+            "macos": ("npm", "install", "-g", "@opencode/cli@latest"),
+            "linux": ("npm", "install", "-g", "@opencode/cli@latest"),
+            "windows": ("npm", "install", "-g", "@opencode/cli@latest"),
         },
+        package_before="opencode-ai",  # up to version 1
         homepage="https://opencode.ai/docs",
         api_switch=API_SWITCH,
     ),

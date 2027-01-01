@@ -5,7 +5,7 @@ import type { Provider } from '@/features/accounts/vendors'
 import type { GatewayModel } from '@/features/gateway/api'
 import type { Pool } from '@/features/pools/api'
 
-import { bindingKey, sourceText } from './bindings'
+import { bindingKey, firstUsable, isEmptyPool, sourceText } from './bindings'
 import { modelsOf, serviceChoices } from './services'
 
 const claude = { id: 'claude', kind: 'tool', cli_switch_protocols: ['messages'], cli_switch_in_window: true } as unknown as Provider
@@ -37,6 +37,14 @@ describe('what a window can work with instead of an account', () => {
   it('is nothing for a tool whose own settings would have to change', () => {
     expect(offered(grok, { keys: true, gateway: true })).toEqual([])
     expect(offered(undefined, { keys: true, gateway: true })).toEqual([])
+  })
+
+  it('begins with one that works, not with a pool nobody is in', () => {
+    const empty = { kind: 'pool', pool: { members: [] } } as never
+    expect([isEmptyPool(empty), isEmptyPool({ kind: 'pool', pool: pools[0]! }), isEmptyPool({ kind: 'account' }), isEmptyPool(undefined)]).toEqual([true, false, false, false])
+    expect(firstUsable([{ value: 'a', empty: true }, { value: 'b' }, { value: 'c' }])).toBe('b')
+    expect(firstUsable([{ value: 'a', empty: true }]), 'it is all there is').toBe('a')
+    expect(firstUsable([])).toBe('')
   })
 
   it('offers the models behind it', () => {

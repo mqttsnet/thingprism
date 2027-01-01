@@ -90,12 +90,13 @@ export function nameFrom(path: string): string {
   return path.split(/[\\/]/).filter((part) => part && part !== '~').at(-1) ?? ''
 }
 
-export type Problem = 'folder' | 'binding' | 'model'
+export type Problem = 'folder' | 'binding' | 'model' | 'nobody'
 
-/** `service`: it works with an API key or the gateway, and `needsModel`: the tool has to be told a model then. */
-export function problemOf(fields: WindowFields, { service = false, needsModel = false } = {}): Problem | null {
+/** `service`: it works with an API key or the gateway, and `needsModel`: the tool has to be told a model then. `nobody`: no account is in that pool. */
+export function problemOf(fields: WindowFields, { service = false, needsModel = false, nobody = false } = {}): Problem | null {
   if (!fields.temporary && !fields.workingDir.trim()) return 'folder'
   if (!fields.binding) return 'binding'
+  if (nobody) return 'nobody'
   return service && needsModel && !fields.model.trim() ? 'model' : null
 }
 

@@ -7372,7 +7372,7 @@ export interface components {
             /** Device Id */
             device_id: string | null;
             /** Fix */
-            fix: ("tool_path" | "sign_in" | "proxy" | "working_dir" | "space_busy" | "close_original" | "new_conversation" | "retry") | null;
+            fix: ("tool_path" | "sign_in" | "proxy" | "working_dir" | "space_busy" | "close_original" | "new_conversation" | "tool_update" | "retry") | null;
             /**
              * Id
              * Format: uuid

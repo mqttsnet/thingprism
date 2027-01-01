@@ -18,12 +18,14 @@ defineProps<{
   compact?: boolean
   /** Every option keeps its name, however little room there is. */
   names?: boolean
+  /** On a phone in one line that can be moved, so that what is filtered keeps the room. */
+  line?: boolean
 }>()
 const model = defineModel<T>({ required: true })
 </script>
 
 <template>
-  <div class="pills" role="group" :aria-label="label">
+  <div class="pills" :class="{ line }" role="group" :aria-label="label">
     <button
       v-for="option in options"
       :key="option.value"
@@ -45,6 +47,18 @@ const model = defineModel<T>({ required: true })
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
+}
+
+@media (max-width: 760px) {
+  .line {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .line button {
+    flex: none;
+  }
 }
 
 button {

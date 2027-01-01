@@ -17,7 +17,7 @@ import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useInstanceApi, useInstances } from '../api'
-import { bindingBody, bindingChoices, bindingFrom, bindingKey } from '../bindings'
+import { bindingBody, bindingChoices, bindingFrom, bindingKey, isEmptyPool } from '../bindings'
 import { useServices } from '../services'
 import { isLive } from '../state'
 import { bindingOf, useWindowForm } from '../windowForm'
@@ -46,7 +46,8 @@ const picked = ref('')
 const model = ref('')
 const smallModel = ref('')
 const service = computed(() => offered.value.find((choice) => bindingKey(choice) === picked.value))
-const complete = computed(() => !tool.value?.cli_switch_needs_model || !!model.value.trim())
+const nobody = computed(() => isEmptyPool(service.value))
+const complete = computed(() => !nobody.value && (!tool.value?.cli_switch_needs_model || !!model.value.trim()))
 watch(open, (is) => is && (picked.value = ''))
 
 function pick(key: string) {
@@ -63,7 +64,7 @@ const options = computed(() => {
   const now = bindingKey(bindingOf(window))
   const others = offered.value.map((choice) => {
     const value = bindingKey(choice)
-    const words = choice.kind === 'pool' ? { icon: 'pool', label: choice.pool.name, hint: t('windows.viaGateway') } : { icon: vendorIcon(choice.account.vendor_id), label: choice.account.name, hint: t('windows.viaKey') }
+    const words = choice.kind === 'pool' ? { icon: 'pool', label: choice.pool.name, hint: t(isEmptyPool(choice) ? 'pools.noMembers' : 'windows.viaGateway') } : { icon: vendorIcon(choice.account.vendor_id), label: choice.account.name, hint: t('windows.viaKey') }
     return { value, ...words, chosen: value === (picked.value || now), group: t('windows.services') }
   })
   const mine = bindingChoices(window.provider, pools.data.value ?? [], accounts.data.value ?? []).map((choice) => {
@@ -118,7 +119,7 @@ function addAccount() {
     </template>
     <OptionList :options="options" :label="t('windows.which')" @choose="pick" />
     <template v-if="service && tool">
-      <ModelFields :key="picked" v-model:model="model" v-model:small="smallModel" :tool="tool" :known="services.modelsFor(service)" />
+      <ModelFields :key="picked" v-model:model="model" v-model:small="smallModel" :tool="tool" :known="services.modelsFor(service)" :nobody="nobody" />
       <p v-if="live && keep === 'keep'" class="tp-sub">{{ t('windows.keepElsewhere') }}</p>
       <UiButton kind="primary" wide icon="swap" :disabled="!complete" class="go" @click="choose(picked)">{{ t('windows.changeAccount') }}</UiButton>
     </template>

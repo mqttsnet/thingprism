@@ -9,8 +9,7 @@ import { useAccountRights } from '@/features/accounts/useAccountRights'
 import { modeText, useVendors, type Provider } from '@/features/accounts/vendors'
 import { useInstances } from '@/features/instances/api'
 import { isLive } from '@/features/instances/state'
-import { attempt, traceLog } from '@/shared/api/attempt'
-import { reasonText } from '@/shared/i18n/reasons'
+import { attempt } from '@/shared/api/attempt'
 import { t } from '@/shared/i18n/text'
 import { copyText } from '@/shared/lib/clipboard'
 import { openExternal } from '@/shared/lib/openExternal'
@@ -19,11 +18,12 @@ import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
-import { toastDone, toastError, toastInfo } from '@/shared/ui/toast'
+import { toastDone } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
 import { endedSince, overtaken, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
+import { useSayEnded } from '../packageEnd'
 import CliSwitchSheet from './CliSwitchSheet.vue'
 import PackageFailure from './PackageFailure.vue'
 
@@ -72,6 +72,8 @@ function notUpgraded(row: InstalledCliRow): ToolPackage | undefined {
 /** One after the other: installers of the same kind get in each other's way. */
 const installing = computed(() => props.device.packages.some((p) => p.state === 'running'))
 
+const sayEnded = useSayEnded()
+
 const unfolded = ref<boolean | null>(null)
 /** Folded, unless something in it is going on or went wrong. */
 const availableOpen = computed(() => unfolded.value ?? groups.value.available.some((row) => isRunning(row.provider.id, 'install') || failure(row.provider.id, 'install')))
@@ -83,20 +85,6 @@ watch(
     for (const ended of endedSince(then, now)) sayEnded(ended)
   },
 )
-
-function sayEnded(ended: ToolPackage) {
-  const tool = providers.value.find((p) => p.id === ended.provider)?.name ?? ended.provider
-  if (ended.state === 'done' && ended.reason) {
-    toastInfo(reasonText(ended.reason))
-    return
-  }
-  if (ended.state === 'done') {
-    toastDone(t(ended.action === 'install' ? 'devices.cli.installedOk' : 'devices.cli.upgraded', { tool, version: ended.version ?? '' }).trim())
-    return
-  }
-  const run = traceLog(ended.trace_id)
-  toastError(reasonText(ended.reason) || t('common.failed'), run && { label: t('common.viewLog'), run })
-}
 
 interface AuthMeta {
   entries: ClientAuthEntry[]

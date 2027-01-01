@@ -29,6 +29,13 @@
     ],
     "text": "「{name}」的登录失效了"
   },
+  "account.model_resting": {
+    "params": [
+      "model",
+      "name"
+    ],
+    "text": "「{name}」的 {model} 先休息一会儿"
+  },
   "account.move": {
     "params": [],
     "text": "把登录搬到另一台电脑"
@@ -1638,6 +1645,10 @@
   "hint/tool_ignores_proxy": {
     "params": [],
     "text": "等官方修好；或者给它用一个没有代理的账号"
+  },
+  "hint/tool_needs_newer": {
+    "params": [],
+    "text": "点「更新」，装好后再打开"
   },
   "hint/tool_not_found": {
     "params": [],
@@ -4391,6 +4402,14 @@
       "command"
     ],
     "text": "这台电脑上找不到 {command}，请先安装后再试"
+  },
+  "tool_needs_newer": {
+    "params": [
+      "here",
+      "needed",
+      "tool"
+    ],
+    "text": "这台电脑上的 {tool} 是 {here}，要更新到 {needed} 才能打开"
   },
   "tool_not_found": {
     "params": [

@@ -164,7 +164,19 @@ class Installers:
         name = npm.package(provider.cli)
         if name is None or (prefix := self._npm()) is None:
             return "other"
-        return "command" if npm.puts_there(program, name, prefix, machine.system) else "other"
+        if npm.puts_there(program, name, prefix, machine.system) or self.former(provider, program):
+            return "command"
+        return "other"
+
+    def former(self, provider: Provider, program: Path) -> bool:
+        """It is the copy of npm from when the package had another name (``CliProgram.package_before``)."""
+        name = provider.cli.package_before if provider.cli is not None else ""
+        if not name or (prefix := self._npm()) is None:
+            return False
+        now = npm.package(provider.cli)
+        if now is not None and npm.puts_there(program, now, prefix, self._machine.system):
+            return False  # the old package is still there, but the command leads to the new one
+        return npm.puts_there(program, name, prefix, self._machine.system)
 
     def _npm(self) -> Path | None:
         """The folder of the npm that would be started for an upgrade: with nvm every Node has its own."""

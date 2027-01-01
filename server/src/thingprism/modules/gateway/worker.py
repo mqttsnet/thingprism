@@ -45,6 +45,7 @@ class ModelLists:
         self._stop = threading.Event()
         self._busy = threading.Lock()
         self._pruned = utcnow() - PRUNE_EVERY
+        self._since = utcnow()
 
     def start(self) -> None:
         self._stop.clear()
@@ -64,7 +65,7 @@ class ModelLists:
             return  # it is being done
         try:
             with self._factory() as session:
-                due = catalog.outdated(session, utcnow(), workspace_id)
+                due = catalog.outdated(session, utcnow(), workspace_id, since=self._since)
             if due:
                 with ThreadPoolExecutor(4, thread_name_prefix="gateway-models") as pool:
                     list(pool.map(lambda account_id: self._one(workspace_id, account_id), due))

@@ -23,6 +23,7 @@ Fix = Literal[
     "space_busy",
     "close_original",
     "new_conversation",
+    "tool_update",
     "retry",
 ]
 

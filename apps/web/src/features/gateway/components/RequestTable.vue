@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useAccounts } from '@/features/accounts/api'
 import { traceLog } from '@/shared/api/attempt'
 import { useWorkspaceId } from '@/shared/api/workspace'
-import { reasonText } from '@/shared/i18n/reasons'
+import { labelText, reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { download } from '@/shared/lib/download'
 import { formatTokens } from '@/shared/lib/format'
@@ -162,7 +162,7 @@ const hasMore = computed(() => (requests.data.value?.length ?? 0) >= limit.value
           <tr v-for="r in requests.data.value" :key="r.id" :class="{ 'is-link': traceLog(r.trace_id) }" @click="traceLog(r.trace_id)?.()">
             <td class="tp-sub cell-nowrap" :title="dateTimeText(r.at)">{{ stampText(r.at, now) }}</td>
             <td>
-              <div>{{ r.app_name }}</div>
+              <div>{{ labelText(r.app_name) }}</div>
               <div v-if="originText(r)" class="tp-sub origin-meta">{{ originText(r) }}</div>
             </td>
             <td>

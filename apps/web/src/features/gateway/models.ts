@@ -24,13 +24,13 @@ const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base
 /** The latest first: 6.3 before 6.2 before 4o. What holds no conversation (pictures, embeddings) comes after. */
 const latestFirst = (a: ModelChoice, b: ModelChoice) => Number(!!a.makes) - Number(!!b.makes) || natural.compare(b.name, a.name)
 
-/** Who made them, whoever has the most first, and the unknown ones at the end. */
-export function makersOf(models: readonly ModelChoice[]): { id: string; count: number }[] {
+/** Who made them: `first` if somebody is meant to come first, then whoever has the most, and the unknown ones at the end. */
+export function makersOf(models: readonly ModelChoice[], first?: string | null): { id: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const model of models) counts.set(makerOf(model), (counts.get(makerOf(model)) ?? 0) + 1)
   return [...counts]
     .map(([id, count]) => ({ id, count }))
-    .sort((a, b) => Number(a.id === OTHER) - Number(b.id === OTHER) || b.count - a.count || natural.compare(a.id, b.id))
+    .sort((a, b) => Number(b.id === first) - Number(a.id === first) || Number(a.id === OTHER) - Number(b.id === OTHER) || b.count - a.count || natural.compare(a.id, b.id))
 }
 
 /** `opus45`, `opus 4.5` and `opus-4-5` are the same to whoever looks for it. */
@@ -59,12 +59,12 @@ export function searchModels<M extends ModelChoice>(models: readonly M[], query:
 }
 
 /** Maker by maker, the latest first. Aliases were named by somebody here, so they come before everything. */
-export function groupModels<M extends ModelChoice>(models: readonly M[]): { id: string; models: M[] }[] {
+export function groupModels<M extends ModelChoice>(models: readonly M[], first?: string | null): { id: string; models: M[] }[] {
   const named = models.filter((model) => model.alias_of)
   const rest = models.filter((model) => !model.alias_of)
   return [
     ...(named.length ? [{ id: 'alias', models: named }] : []),
-    ...makersOf(rest).map(({ id }) => ({ id, models: rest.filter((model) => makerOf(model) === id).sort(latestFirst) })),
+    ...makersOf(rest, first).map(({ id }) => ({ id, models: rest.filter((model) => makerOf(model) === id).sort(latestFirst) })),
   ]
 }
 

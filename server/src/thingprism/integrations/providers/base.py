@@ -242,6 +242,9 @@ class CliProgram:
     """Fixed official argv per OS to upgrade this CLI."""
     homepage: str = ""
     """Official installation or documentation link."""
+    package_before: str = ""
+    """What its npm package was called before. The new one brings the same command, and npm puts it in the
+    place of the old one only when it is told to (``npm.in_place_of``)."""
     api_switch: CliApiSwitch | None = None
     """Optional one-click writer for switching this CLI onto an API key / custom gateway account."""
 

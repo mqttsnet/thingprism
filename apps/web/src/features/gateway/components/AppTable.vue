@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePools } from '@/features/pools/api'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { formatTokens } from '@/shared/lib/format'
 import { sinceText } from '@/shared/lib/time'
@@ -52,7 +53,7 @@ const may = (app: GatewayApp) =>
           <span class="who">
             <Tile :icon="app.icon" />
             <span class="words">
-              <b class="tp-strong tp-ellipsis">{{ app.name }}</b>
+              <b class="tp-strong tp-ellipsis">{{ labelText(app.name) }}</b>
               <span class="tp-sub">
                 {{ app.key_hint }}
                 <template v-if="app.expired"> · <span class="tp-warn">{{ t('gateway.appExpired') }}</span></template>
@@ -80,10 +81,10 @@ const may = (app: GatewayApp) =>
         <td class="col-low tp-sub cell-nowrap">{{ app.last_used_at ? sinceText(app.last_used_at, now) : t('gateway.neverUsed') }}</td>
         <td class="cell-actions">
           <div v-if="editable" @click.stop>
-            <RowOf :name="app.name">
+            <RowOf :name="labelText(app.name)">
               <UiSwitch
                 :model-value="app.enabled ?? true"
-                :label="t('gateway.appEnabled', { name: app.name })"
+                :label="t('gateway.appEnabled', { name: labelText(app.name) })"
                 @update:model-value="(enabled) => actions.changeApp(app, { enabled })"
               />
               <IconButton icon="sliders" :label="t('gateway.appSettings')" @click="emit('open', app)" />

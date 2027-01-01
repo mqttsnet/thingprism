@@ -1,6 +1,7 @@
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { attempt } from '@/shared/api/attempt'
+import { labelText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { choose, confirm } from '@/shared/ui/dialogs'
 import { toastDone, toastUndo } from '@/shared/ui/toast'
@@ -25,7 +26,7 @@ export function useGatewayActions() {
   /** Its key stops at once: that is what somebody wants who does this. It can be put back for ten minutes. */
   async function disconnect(app: GatewayApp) {
     if (!(await attempt(api.removeApp(app.id), t('common.failed')))) return
-    toastUndo(t('gateway.disconnected', { name: app.name }), {
+    toastUndo(t('gateway.disconnected', { name: labelText(app.name) }), {
       commit: () => undefined,
       undo: () => void attempt(api.restoreApp(app.id), t('common.failed')),
     })
@@ -33,7 +34,7 @@ export function useGatewayActions() {
 
   /** Answers the new key, which is shown only now. */
   async function rotate(app: GatewayApp): Promise<string | null> {
-    const sure = await confirm({ title: t('gateway.rotateTitle', { name: app.name }), description: t('gateway.rotateHint'), action: t('gateway.rotate') })
+    const sure = await confirm({ title: t('gateway.rotateTitle', { name: labelText(app.name) }), description: t('gateway.rotateHint'), action: t('gateway.rotate') })
     const answer = sure ? await attempt(api.rotateKey(app.id), t('common.failed')) : undefined
     return answer?.value.key ?? null
   }
