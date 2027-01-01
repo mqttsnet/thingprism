@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ..instances.records import Record, Records
-from ..words import say
+from ..words import plain, say
 from . import known, wire
 from .known import Connection, ScreenId
 from .wire import Size
@@ -61,7 +61,7 @@ def run(run_folders: Sequence[Path], wanted: str) -> int:
     if isinstance(found, list):
         print(say("window_unknown", name=wanted) if found else say("screens_none"), file=sys.stderr)
         for record in found:
-            print(f"  {str(record.instance_id)[-8:]}  {record.spec.name}", file=sys.stderr)
+            print(plain(f"  {str(record.instance_id)[-8:]}  {record.spec.name}"), file=sys.stderr)
         return 1
     record, screen = found
     return show(record.spec.name, screen)

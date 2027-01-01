@@ -14,7 +14,7 @@ Read [docs/architecture.md](docs/architecture.md) before changing behavior, and 
 | `e2e/` | Playwright browser tests run against the built image in Docker (`e2e/run.sh`). |
 | `server/src/thingprism/` | Python package. `core/` (config, db, ids, errors, reasons, redact, trace, security, migrations), `modules/<name>/` (`api.py`, `service.py`, `models.py`, `schemas.py`), `integrations/` (`providers/<id>/` one folder per AI tool, API or site; `proxies`, `ip_quality`, `llm` for the gateway, `toolkit`, `web`), `runner/` (runs on the user's computer: account directories, starting and stopping official tools), `migrations/` (Alembic), `cli.py`, `app.py`. |
 | `contracts/` | `openapi.json` and `reasons.json` generated from the server. Never edit them by hand: run `make openapi`. |
-| `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development), `headless/` (the program for computers without a screen and `connect.sh`, which installs it). |
+| `deploy/` | `docker/Dockerfile`, `compose/compose.yaml` (personal), `compose/compose.dev.yaml` (development). |
 | `scripts/` | Version sync, image smoke test, upgrade rehearsals (`upgrade.sh`, `upgrade-release.sh` with the published images in `upgrade-from.txt`), released-migration check. |
 | `docs/` | Architecture and release/upgrade docs (Chinese), release notes, README images. |
 

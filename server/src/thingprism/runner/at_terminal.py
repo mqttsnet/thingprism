@@ -15,7 +15,7 @@ from .connections import Connection, Connections, open_link
 from .link import LinkError
 from .protocol import WindowHere
 from .screens import attach, known
-from .words import said, say
+from .words import plain, said, say
 
 PATIENCE = 15.0
 """Seconds: somebody sits there and waits."""
@@ -82,7 +82,7 @@ def _choose(windows: list[Found], wanted: str) -> Found | None:
 
 def _line(each: Found) -> str:
     window = each.window
-    return f"{str(window.id)[-8:]}  {window.name}  {window.tool}  {each.connection.workspace}"
+    return plain(f"{str(window.id)[-8:]}  {window.name}  {window.tool}  {each.connection.workspace}")
 
 
 def _open(connections: Connections, found: Found) -> int:

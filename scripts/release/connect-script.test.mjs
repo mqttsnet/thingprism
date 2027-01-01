@@ -26,10 +26,9 @@ function programs(says = VERSION) {
 }
 
 /** Runs the script as a user of a Linux computer does, with stand-ins for what asks the system and fetches. */
-function run(dir, script, args, { arch = 'x86_64', libc = 'glibc 2.36', env = {}, shell = 'sh' } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'tp-home-'))
+function run(dir, script, args, { arch = 'x86_64', libc = 'glibc 2.36', env = {}, shell = 'sh', home = mkdtempSync(join(tmpdir(), 'tp-home-')) } = {}) {
   const bin = join(home, 'bin')
-  mkdirSync(bin)
+  mkdirSync(bin, { recursive: true })
   const tools = {
     uname: `[ "$1" = -s ] && echo Linux || echo ${arch}`,
     getconf: libc ? `echo '${libc}'` : 'exit 1',
@@ -84,6 +83,28 @@ test('the file is for the processor, and may come from a mirror', () => {
   const done = run(dir, build(dir, VERSION), ['x', '--yes'], { arch: 'aarch64', env })
   assert.equal(done.fetched, `https://mirror.example/tp/${programName(VERSION, 'arm64')}`)
   assert.equal(done.status, 0, done.stderr)
+})
+
+test('a program of the same name that is not ours stays', () => {
+  const dir = programs()
+  const home = mkdtempSync(join(tmpdir(), 'tp-home-'))
+  const named = join(home, '.local/bin/thingprism')
+  mkdirSync(join(home, '.local/bin'), { recursive: true })
+  writeFileSync(named, 'mine')
+  const done = run(dir, build(dir, VERSION), ['x', '--yes'], { home })
+  assert.equal(done.status, 0, done.stderr)
+  assert.equal(readFileSync(named, 'utf8'), 'mine')
+  assert.match(done.stderr, /was left alone\. This one is .*app\/current\/thingprism/)
+  assert.match(done.stdout, /called: connect x --yes/)
+  assert.doesNotMatch(done.stderr, /add ~\/\.local\/bin to PATH/)
+})
+
+test('again is no harm, and ours is renewed', () => {
+  const dir = programs()
+  const first = run(dir, build(dir, VERSION), ['x', '--yes'])
+  const again = run(dir, build(dir, VERSION), ['x', '--yes'], { home: first.home })
+  assert.equal(again.status, 0, again.stderr)
+  assert.doesNotMatch(again.stderr, /left alone/)
 })
 
 test('an update puts the version in place and hands over to it', () => {

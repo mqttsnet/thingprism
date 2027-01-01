@@ -112,8 +112,21 @@ install_program() {
     mv "$new/put" "$there"
   fi
   ln -sfn "$VERSION/thingprism" "$apps/current"
+  NAMED="$HOME/.local/bin/thingprism"
   mkdir -p "$HOME/.local/bin"
-  ln -sf "$apps/current/thingprism" "$HOME/.local/bin/thingprism"
+  # Somebody may have a thingprism of their own there, from source for example. It stays.
+  if [ -e "$NAMED" ] || [ -L "$NAMED" ]; then
+    case "$(readlink "$NAMED" 2> /dev/null || true)" in
+      "$apps"/*) ;;
+      *)
+        NAMED="$apps/current/thingprism"
+        say "~/.local/bin/thingprism 是别的程序，没有动它。这一个在 $NAMED。" \
+          "~/.local/bin/thingprism is another program and was left alone. This one is $NAMED."
+        return
+        ;;
+    esac
+  fi
+  ln -sf "$apps/current/thingprism" "$NAMED"
 }
 
 main() {
@@ -143,8 +156,8 @@ main() {
   else
     "$program" connect "$link" $ask || exit $?
   fi
-  case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
+  case "$NAMED:$PATH:" in
+    "$apps"/* | *":$HOME/.local/bin:"*) ;;
     *)
       say "要直接用 thingprism 这个名字，把 ~/.local/bin 加到 PATH，或者用 ~/.local/bin/thingprism。" \
         "To use the name thingprism by itself, add ~/.local/bin to PATH, or type ~/.local/bin/thingprism."

@@ -26,6 +26,11 @@ WORDS: dict[str, tuple[str, str]] = {
         "and usage of their conversations (not what was said).\n"
         "Sign-ins stay on this computer.",
     ),
+    "stays": (
+        "它会留在后台工作，没有人登录时也运行，电脑重启后自己连回来。不想要时运行 thingprism uninstall。",
+        "It stays in the background, also while nobody is signed in, and connects again after a restart. "
+        "thingprism uninstall removes it.",
+    ),
     "connect?": (
         "连接吗？[y/N] ",
         "Connect? [y/N] ",
@@ -201,10 +206,17 @@ def language(environ: Mapping[str, str] = os.environ) -> str:
     return "zh-CN" if said.lower().startswith("zh") or said.split(".")[0] in ("", "C", "POSIX") else "en"
 
 
+def plain(text: object) -> str:
+    """Names and reasons come from a server, which may be anybody's until somebody has said yes. What moves
+    the cursor, or turns the direction of writing, could write over what was said before, such as whose
+    server it is."""
+    return "".join(c for c in str(text) if c.isprintable())
+
+
 def say(key: str, **values: object) -> str:
-    return WORDS[key][language() == "en"].format(**values)
+    return WORDS[key][language() == "en"].format(**{name: plain(value) for name, value in values.items()})
 
 
 def said(why: Reason) -> str:
     """What a server or this program gives as a reason."""
-    return in_language(why, language())
+    return "\n".join(plain(line) for line in in_language(why, language()).split("\n"))

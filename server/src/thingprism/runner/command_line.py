@@ -44,10 +44,13 @@ def _agreed(question: str) -> bool:
 # ------------------------------------------------------------------ connecting
 
 
-def join(connections: Connections, link: str, *, ask: bool) -> Connection | None:
-    """Say what it means, ask, and connect. Raises ``JoinRefused``."""
+def join(connections: Connections, link: str, *, ask: bool, stays: bool = False) -> Connection | None:
+    """Say what it means, ask, and connect. ``stays``: in the background from then on. Raises
+    ``JoinRefused``."""
     found, about = connections.look(link)
     print(say("about", server=found.server, workspace=about.workspace, person=about.person))
+    if stays:
+        print(say("stays"))
     if ask:
         if not sys.stdin.isatty():
             print(say("nobody_to_ask"), file=sys.stderr)
@@ -60,7 +63,7 @@ def join(connections: Connections, link: str, *, ask: bool) -> Connection | None
 def connect(root: Path, link: str | None, *, ask: bool) -> int:
     connections = Connections(root)
     if link is not None:
-        if join(connections, link, ask=ask) is None:
+        if join(connections, link, ask=ask, stays=True) is None:
             return 1
         print(say("connected"))
     elif not connections.all():

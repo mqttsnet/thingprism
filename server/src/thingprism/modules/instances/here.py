@@ -14,6 +14,7 @@ from thingprism.core.invocation import Via, ViaKind, acting_via
 from thingprism.modules.devices.service import Device
 from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
+from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 from thingprism.runner.protocol import WindowHere, WindowsHere
 from thingprism.runner.terminals import OURS
@@ -53,6 +54,7 @@ def _owner(session: Session, device_id: uuid.UUID) -> tuple[Device, WorkspaceCon
         ctx = workspace.member_context(session, device.workspace_id, device.owner_id)
     if device is None or ctx is None or not identity.is_active(session, ctx.user.id):
         raise Forbidden.because(reason("computer_without_owner"))
+    workspace.require_feature(ctx, Feature.ACCOUNTS)  # as the router of the windows asks for it
     workspace.require(ctx, "instances.use")
     return device, ctx
 

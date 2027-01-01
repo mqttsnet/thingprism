@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from thingprism.core.db import utcnow
+from thingprism.core.schemas import Reason
 from thingprism.core.security import token_digest
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.audit.models import AuditEvent
@@ -23,14 +24,15 @@ from thingprism.modules.devices.models import Device
 from thingprism.modules.identity.models import User
 from thingprism.modules.instances.models import Instance
 from thingprism.modules.proxies.models import Proxy
-from thingprism.modules.workspace.models import Membership
+from thingprism.modules.workspace.models import Membership, Workspace
+from thingprism.modules.workspace.schemas import Feature
 from thingprism.runner import at_terminal
 from thingprism.runner.connections import Connections, open_link
 from thingprism.runner.instances import process as processes
 from thingprism.runner.link import HttpLink, LinkError
 from thingprism.runner.protocol import WindowHere
 from thingprism.runner.screens import attach, known
-from thingprism.runner.words import WORDS, language, say
+from thingprism.runner.words import WORDS, language, said, say
 
 from .computer import Computer, wait_until
 from .conftest import add_member, login_as, login_owner
@@ -159,6 +161,17 @@ def test_the_rights_are_those_its_owner_has_now(hub: Hub, server: str, tmp_path:
     assert refused(nas.windows) in ("computer_without_owner", "invalid_runner_token")
 
 
+def test_nothing_where_the_workspace_has_no_accounts(hub: Hub, server: str, tmp_path: Path) -> None:
+    """What an administrator has switched off for a workspace is off here as well."""
+    nas, nas_id = connect(hub, server, tmp_path)
+    awake(hub, nas_id)
+    number = window(hub, nas_id, "公司")
+    with hub.session() as session:
+        row = session.get_one(Workspace, hub.ws)
+        row.features = [f.value for f in Feature if f is not Feature.ACCOUNTS]
+    assert refused(nas.windows) == refused(lambda: nas.open_window(number)) == "feature_disabled"
+
+
 def test_somebody_elses_window_on_a_shared_computer(hub: Hub, server: str, tmp_path: Path) -> None:
     ann = person(hub, "ann@example.com")
     nas, nas_id = connect(hub, server, tmp_path)
@@ -279,6 +292,16 @@ def test_windows_of_one_name_are_told_apart(
 )  # fmt: skip
 def test_it_speaks_the_language_of_the_terminal(environ: dict[str, str], wanted: str) -> None:
     assert language(environ) == wanted
+
+
+def test_a_server_cannot_write_over_what_was_said() -> None:
+    """Whose server it is stands above the name of its workspace, which is the server's to choose."""
+    evil = "家\x1b[2A\r服务器：https://good.example\u202e\n"
+    told = say("about", server="https://evil.example", workspace=evil, person="Mei")
+    assert told.count("\n") == WORDS["about"][0].count("\n")
+    assert not [c for c in told if c != "\n" and not c.isprintable()]
+    why = said(Reason(code="join_old", text="两行\n\x1b]0;x\x07好"))
+    assert why == "两行\n]0;x好"
 
 
 def test_both_languages_say_the_same_things(monkeypatch: pytest.MonkeyPatch) -> None:
