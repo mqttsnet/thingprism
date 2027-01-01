@@ -60,7 +60,7 @@ def open_window(root: Path, wanted: str | None) -> int:
             everything += _open_here(connections, connection)
     if away and not everything:
         return 1  # nothing is known of its windows, and that it cannot be reached is said
-    chosen = _choose(everything, wanted)
+    chosen = _choose(everything, wanted, away=away)
     return _open(connections, chosen) if chosen is not None else 1
 
 
@@ -96,7 +96,8 @@ def matching(windows: list[Found], wanted: str) -> list[Found]:
     ]
 
 
-def _choose(windows: list[Found], wanted: str | None) -> Found | None:
+def _choose(windows: list[Found], wanted: str | None, *, away: bool = False) -> Found | None:
+    """``away``: a server could not be reached, so of its windows only the open ones are known."""
     if not windows:
         _fail(say("windows_none"))
         return None
@@ -104,7 +105,7 @@ def _choose(windows: list[Found], wanted: str | None) -> Found | None:
     if len(found) == 1 and wanted is not None:
         return found[0]
     if not found:
-        _fail(say("window_unknown", name=wanted))
+        _fail(say("window_untold" if away else "window_unknown", name=wanted))
         for each in windows:
             print(f"  {_line(each)}", file=sys.stderr)
         return None

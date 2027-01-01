@@ -143,6 +143,11 @@ WORDS: dict[str, tuple[str, str]] = {
         "找不到窗口「{name}」，这台电脑上有：",
         "There is no window “{name}”. On this computer there are:",
     ),
+    "window_untold": (
+        "「{name}」没有开着。连不上服务器的时候，只能打开已经开着的窗口，现在有：",
+        "“{name}” is not open. While the server cannot be reached, only windows that are open can be shown. "
+        "These are:",
+    ),
     "windows_none": (
         "这台电脑上还没有窗口，先在页面上新建一个",
         "There are no windows on this computer yet. Make one on the page first",

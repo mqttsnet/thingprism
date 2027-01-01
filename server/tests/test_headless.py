@@ -1,6 +1,7 @@
 """A computer without a screen: staying in the background, a newer version, and leaving nothing behind. What
 systemd and the shell script do is tried in containers and in ``scripts/release``."""
 
+import re
 import subprocess
 import sys
 import uuid
@@ -230,6 +231,16 @@ def test_the_script_comes_from_the_project_and_only_over_https(monkeypatch: pyte
     ):
         with pytest.raises(ReleaseError):
             read(wrong)
+
+
+def test_the_page_names_the_files_as_the_script_does() -> None:
+    script = (Path(__file__).parents[2] / "deploy" / "headless" / "connect.sh").read_text()
+    [name] = re.findall(r'file="(ThingPrism_[^"]+)"', script)
+    for architecture in installed.ARCHITECTURES:
+        assert f"ARCH={architecture} " in script
+        written = name.replace("${VERSION}", "1.2.3").replace("$ARCH", architecture)
+        assert written == installed.program_name("1.2.3", architecture)
+        assert installed.program_address("1.2.3", architecture).endswith(f"/v1.2.3/{written}")
 
 
 def test_a_program_from_elsewhere_is_left_alone(

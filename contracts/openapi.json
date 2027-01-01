@@ -9065,12 +9065,73 @@
         "title": "OutboundMailOut",
         "type": "object"
       },
+      "PairingByHand": {
+        "description": "For a computer that cannot open GitHub: what to fetch on another one, and what to run where it was\ncopied to. This server does not pass the files on: whoever had it in their hands could then run anything\non every computer that is connected.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PairingFile"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files",
+          "command"
+        ],
+        "title": "PairingByHand",
+        "type": "object"
+      },
+      "PairingFile": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "architecture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Architecture"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address"
+        ],
+        "title": "PairingFile",
+        "type": "object"
+      },
       "PairingOut": {
         "description": "Shown once. ``link`` holds everything; the rest are other ways to hand it over.",
         "properties": {
           "app_link": {
             "title": "App Link",
             "type": "string"
+          },
+          "by_hand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairingByHand"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "code": {
             "title": "Code",

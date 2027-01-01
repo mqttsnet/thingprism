@@ -28,9 +28,25 @@ SCRIPT = "connect.sh"
 LONGEST_SCRIPT = 256 * 1024
 
 
+ARCHITECTURES = ("x64", "arm64")
+
+
 def script_address(version: str) -> str:
     """Always from the project itself. Only the file it downloads may come from somewhere else."""
-    return f"https://github.com/{REPOSITORY}/releases/download/v{version}/{SCRIPT}"
+    return _address(version, SCRIPT)
+
+
+def program_name(version: str, architecture: str) -> str:
+    """As the release calls it (``scripts/release/connect-script.mjs``)."""
+    return f"ThingPrism_{version}_linux-{architecture}.tar.gz"
+
+
+def program_address(version: str, architecture: str) -> str:
+    return _address(version, program_name(version, architecture))
+
+
+def _address(version: str, file: str) -> str:
+    return f"https://github.com/{REPOSITORY}/releases/download/v{version}/{file}"
 
 
 def app_folder(root: Path) -> Path:
