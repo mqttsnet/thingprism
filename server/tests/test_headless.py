@@ -204,6 +204,18 @@ def test_nothing_is_removed_while_a_window_is_open(there: Path, monkeypatch: pyt
     assert installed.program(there) is not None
 
 
+def _nobody(_question: str) -> str:
+    raise EOFError
+
+
+def test_an_answer_may_come_from_a_script(tmp_path: Path) -> None:
+    """``echo y | thingprism runner --join …`` has always worked."""
+    ask = [sys.executable, "-c", "from thingprism.runner.command_line import _agreed; print(_agreed('? '))"]
+    for given, wanted in (("y\n", "? True"), ("\n", "? False")):
+        done = subprocess.run(ask, input=given, capture_output=True, text=True, timeout=60, check=True)  # noqa: S603
+        assert done.stdout.strip() == wanted
+
+
 def test_connecting_asks_and_needs_somebody_to_ask(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -217,11 +229,10 @@ def test_connecting_asks_and_needs_somebody_to_ask(
     monkeypatch.setattr(Connections, "look", lambda _self, _link: (Found, About))
     monkeypatch.setattr(Connections, "join", lambda _self, link: joined.append(link) or object())
     monkeypatch.setattr(command_line, "_work_on", lambda _root: None)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr("builtins.input", _nobody)
     assert command_line.connect(tmp_path, "x", ask=True) == 1 and not joined
     told = capsys.readouterr()
     assert "https://tp.example" in told.out and "Mei" in told.out and "--yes" in told.err
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
     for answer, done in (("n", 1), ("", 1), ("y", 0), ("是", 0)):
         monkeypatch.setattr("builtins.input", lambda _question, answer=answer: answer)
         assert command_line.connect(tmp_path, "x", ask=True) == done

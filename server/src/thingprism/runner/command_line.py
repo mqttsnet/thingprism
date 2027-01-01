@@ -51,12 +51,12 @@ def join(connections: Connections, link: str, *, ask: bool, stays: bool = False)
     print(say("about", server=found.server, workspace=about.workspace, person=about.person))
     if stays:
         print(say("stays"))
-    if ask:
-        if not sys.stdin.isatty():
-            print(say("nobody_to_ask"), file=sys.stderr)
+    try:
+        if ask and not _agreed(say("connect?")):
             return None
-        if not _agreed(say("connect?")):
-            return None
+    except EOFError:  # no terminal, and no answer from whatever runs this
+        print("\n" + say("nobody_to_ask"), file=sys.stderr)
+        return None
     return connections.join(link)
 
 
