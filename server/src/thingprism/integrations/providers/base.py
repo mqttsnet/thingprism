@@ -222,10 +222,10 @@ class CliApiSwitch:
         backups: Path,
         small_model: str | None = None,
     ) -> Path:
-        editing.ours(backups, api_key)
-        if self.apply_both is None:
-            return self.apply(machine, protocol, base_url, api_key, model, backups)
-        return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)
+        with editing.putting(api_key):
+            if self.apply_both is None:
+                return self.apply(machine, protocol, base_url, api_key, model, backups)
+            return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

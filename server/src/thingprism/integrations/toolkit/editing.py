@@ -5,17 +5,19 @@ whole, and what another program wrote in the meantime is never lost. So the file
 before it is replaced; when it is no longer the same, the change starts over from the new content.
 
 A backup is for the user's own things. A key that we have put into such a file is no such thing, and would
-lie there long after the file has forgotten it: so it is blanked in every backup (``ours``).
+lie there long after the file has forgotten it: so it is blanked in the backups of that file (``ours``). Only
+what is surely ours: a key that stood there before, or that the user has put there since, may be nowhere else.
 """
 
+import contextlib
 import hashlib
 import re
 import threading
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
+from contextvars import ContextVar
 from pathlib import Path
 
-from thingprism.core.redact import redact
 from thingprism.integrations.providers.common.files import read_json, write_atomic, write_json
 
 KEEP_BACKUPS = 20
@@ -35,8 +37,8 @@ class EditFailed(Exception):
 
 def change(path: Path, edit: Callable[[str], str], backups: Path, *, leaving: bool = False) -> bool:
     """Apply ``edit`` to the text of ``path``. Returns whether anything changed; raises ``EditFailed``.
-    ``leaving``: it takes away what is ours and nothing else, so a key that is gone then was ours. A
-    version before this one may have put it there and not have told (``ours``)."""
+    ``leaving``: it takes away what we have put there. A version before this one may have put a key of our
+    gateway there and not have noted it (``ours``)."""
     with _lock:
         for _ in range(ATTEMPTS):
             before = _read(path)
@@ -50,7 +52,9 @@ def change(path: Path, edit: Callable[[str], str], backups: Path, *, leaving: bo
             data = (b"\xef\xbb\xbf" if before.startswith(b"\xef\xbb\xbf") else b"") + after.encode()
             if leaving:
                 gone = set(WORD.findall(text)) - set(WORD.findall(after))
-                ours(backups, *(word for word in gone if redact(word) != word))
+                ours(path, backups, *(word for word in gone if word.startswith(GATEWAY_KEY)))
+            elif (key := _putting.get()) is not None and key not in text:
+                ours(path, backups, key)
             if before:
                 back_up(path, before, backups)
             if _read(path) != before:
@@ -78,23 +82,35 @@ WORD = re.compile(r"""[^\s"']{8,}""")
 """What a key can be in a settings file: it stands in quotation marks."""
 BLANK = "removed-by-thingprism"
 MOST_KEYS = 200
-STAMP = re.compile(r"\d{8}-\d{6}-\d{9}")
-"""The name of a backup of a file. The skills that were taken away are kept beside them as they were."""
+GATEWAY_KEY = "tpg_"
+"""How the keys of our own gateway begin (``modules/gateway/apps.py``): nobody else gives out such a one."""
+_putting: ContextVar[str | None] = ContextVar("putting", default=None)
 
 
-def ours(backups: Path, *secrets: str) -> None:
-    """Keys that we put into files of the user, or have put there: no backup has them from now on. They are
+@contextlib.contextmanager
+def putting(secret: str) -> Iterator[None]:
+    """Whatever is changed meanwhile gets this key from us (``ours``)."""
+    before = _putting.set(secret)
+    try:
+        yield
+    finally:
+        _putting.reset(before)
+
+
+def ours(path: Path, backups: Path, *secrets: str) -> None:
+    """Keys that we put into this file, or have put there: no backup of it has them from now on. They are
     known by their hash, so that this list is no place to find them either."""
-    file = backups / "switched" / "keys.json"
-    known = _known(backups)
+    file, folder = backups / "switched" / "keys.json", _folder(path)
+    everywhere = _noted(backups)
+    known = everywhere.get(folder, [])
     new = [mark for secret in secrets if (mark := _mark(secret)) not in known]
     if not new:
         return
     try:
         file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        write_json(file, [*known, *new][-MOST_KEYS:], mode=0o600)
-        for old in backups.glob("*/*"):
-            if STAMP.fullmatch(old.name) and old.is_file():
+        write_json(file, everywhere | {folder: [*known, *new][-MOST_KEYS:]}, mode=0o600)
+        for old in (backups / folder).glob("*"):
+            if old.is_file():
                 data = old.read_bytes()
                 if (clean := _without_ours(data, set(new))) != data:
                     write_atomic(old, clean, mode=0o600)
@@ -106,9 +122,20 @@ def _mark(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def _known(backups: Path) -> list[str]:
+def _folder(path: Path) -> str:
+    """Where the backups of a file are."""
+    return f"{path.parent.name.strip('.') or 'home'}-{path.name.strip('.')}"
+
+
+def _noted(backups: Path) -> dict[str, list[str]]:
     found = read_json(backups / "switched" / "keys.json")
-    return [mark for mark in found if isinstance(mark, str)] if isinstance(found, list) else []
+    if not isinstance(found, dict):
+        return {}
+    return {
+        str(folder): [mark for mark in marks if isinstance(mark, str)]
+        for folder, marks in found.items()
+        if isinstance(marks, list)
+    }
 
 
 def _without_ours(data: bytes, marks: Collection[str]) -> bytes:
@@ -123,8 +150,8 @@ def _without_ours(data: bytes, marks: Collection[str]) -> bytes:
 
 def back_up(path: Path, data: bytes, backups: Path) -> None:
     """Keep the old content, readable by the user only: such files can hold keys."""
-    data = _without_ours(data, set(_known(backups)))
-    folder = backups / f"{path.parent.name.strip('.') or 'home'}-{path.name.strip('.')}"
+    data = _without_ours(data, set(_noted(backups).get(_folder(path), [])))
+    folder = backups / _folder(path)
     try:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         write_atomic(

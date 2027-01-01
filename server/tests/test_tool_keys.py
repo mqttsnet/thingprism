@@ -52,8 +52,8 @@ class Here:
 
     def switch(self, tool: str, model: str | None = None, *, address: str = ADDRESS, **more: Any) -> Path:
         found = switcher(tool)
-        protocol = more.get("protocol", found.protocols[0])
-        return found.point(self.machine, protocol, address, KEY, model, self.backups, more.get("small"))
+        protocol, key = more.get("protocol", found.protocols[0]), more.get("key", KEY)
+        return found.point(self.machine, protocol, address, key, model, self.backups, more.get("small"))
 
     def back(self, tool: str) -> Path | None:
         revert = switcher(tool).revert
@@ -183,16 +183,47 @@ def test_no_backup_has_a_key_of_ours(here: Here, tool: str) -> None:
 
 
 @pytest.mark.parametrize("tool", MINE)
-def test_a_key_from_an_earlier_version_goes_from_the_backups_as_well(here: Here, tool: str) -> None:
-    """That version kept the whole file, and did not write down which key was ours."""
+def test_a_key_of_the_gateway_from_an_earlier_version_goes_from_the_backups_as_well(
+    here: Here, tool: str
+) -> None:
+    """That version kept the whole file, and did not write down which key was ours. One of our gateway shows
+    it; any other may be one that the user has put there."""
     here.write(*MINE[tool])
+    ours = editing.GATEWAY_KEY + "0123456789abcdef"
     with pytest.MonkeyPatch.context() as before:
         before.setattr(editing, "ours", lambda *_: None)
-        here.switch(tool, "big")
-        here.switch(tool, "small", address="https://second.example")
-    assert any(KEY in each for each in kept(here))
+        here.switch(tool, "big", key=ours)
+        here.switch(tool, "small", address="https://second.example", key=ours)
+    assert any(ours in each for each in kept(here))
     here.back(tool)
+    assert not any(ours in each for each in kept(here))
+
+
+@pytest.mark.parametrize("tool", MINE)
+def test_a_key_that_the_user_has_put_there_since_is_not_lost(here: Here, tool: str) -> None:
+    """It goes from the settings with everything of ours, and the backup may be the only other place."""
+    here.write(*MINE[tool])
+    path = here.switch(tool, "big")
+    theirs = "sk-theirs-0123456789abcdef"
+    file = next(p for p in (path, *here.home.rglob("*")) if p.is_file() and KEY in p.read_text())
+    file.write_text(file.read_text().replace(KEY, theirs))
+    here.back(tool)
+    assert theirs not in file.read_text() and any(theirs in each for each in kept(here))
     assert not any(KEY in each for each in kept(here))
+
+
+def test_a_key_that_the_user_had_already_stays_in_their_backup(here: Here) -> None:
+    """They had set up the service by hand, and have given the same key to ThingPrism."""
+    mine = json.dumps({"env": {"ANTHROPIC_AUTH_TOKEN": KEY, "ANTHROPIC_BASE_URL": "https://mine.example"}})
+    path = here.write(".claude/settings.json", mine)
+    other = here.write(".codex/config.toml", 'model = "gpt"\n')
+    here.switch("claude")
+    here.switch("codex", "big")
+    here.back("claude")
+    here.back("codex")
+    assert mine in kept(here) and loaded(path) == json.loads(mine), "also where the other file has it from us"
+    assert KEY not in other.read_text()
+    assert not any(KEY in p.read_text() for p in (here.backups / "codex-config.toml").glob("*"))
 
 
 def test_the_users_own_key_stays_in_their_backup(here: Here) -> None:
