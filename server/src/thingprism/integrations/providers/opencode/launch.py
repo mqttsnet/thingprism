@@ -6,7 +6,9 @@ from ..base import LaunchPlan, LaunchRequest
 from .config_switch import OURS, entry
 
 SETTINGS = "OPENCODE_CONFIG_CONTENT"
-"""Settings for one start, which win over every file (https://opencode.ai/docs/config)."""
+"""Settings for one start. They are read after those of the user and of the project and win over them; only
+what an organisation has set for its computers comes later (https://opencode.ai/docs/config, and in 2.7.0
+``packages/core/src/config.ts``)."""
 
 
 class OpenCodeLaunch:

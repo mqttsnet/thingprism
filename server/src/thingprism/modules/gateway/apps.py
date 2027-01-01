@@ -397,10 +397,10 @@ def key_for_window(
 ) -> str:
     """See ``service.key_for_window``. Whoever starts the window answers for what it uses."""
     _check_pool(session, ctx, pool_id)
-    row = _of_window(session, window_id, pool_id)
+    row = _of_window(session, window_id, pool_id, ended=True)
     if row is None:
         row = GatewayApp(workspace_id=ctx.workspace_id, window_id=window_id, pool_id=pool_id)
-    row.created_by, row.name = ctx.user.id, name[:80]
+    row.created_by, row.name, row.revoked_at = ctx.user.id, name[:80], None
     key = _new_key(row)
     session.add(row)
     session.flush()
@@ -420,8 +420,17 @@ def window_key_again(session: Session, box: SecretBox, window_id: uuid.UUID, poo
         return ""
 
 
+def window_is_there(session: Session, window_id: uuid.UUID, pool_id: uuid.UUID) -> None:
+    """It was given up on and has opened after all, so the key it was started with counts again."""
+    row = _of_window(session, window_id, pool_id, ended=True)
+    if row is not None:
+        row.revoked_at = None
+        session.flush()
+
+
 def only_pool_of_window(session: Session, window_id: uuid.UUID, pool_id: uuid.UUID | None) -> None:
-    """The window has opened with this pool, or with none of the gateway's: its other keys end."""
+    """The window has opened with this pool, or with none of the gateway's: its other keys end. So do all of
+    them when it is over."""
     rows = session.scalars(
         select(GatewayApp).where(GatewayApp.window_id == window_id, GatewayApp.revoked_at.is_(None))
     ).all()
@@ -432,14 +441,14 @@ def only_pool_of_window(session: Session, window_id: uuid.UUID, pool_id: uuid.UU
     session.flush()
 
 
-def _of_window(session: Session, window_id: uuid.UUID, pool_id: uuid.UUID) -> GatewayApp | None:
-    return session.scalars(
-        select(GatewayApp).where(
-            GatewayApp.window_id == window_id,
-            GatewayApp.pool_id == pool_id,
-            GatewayApp.revoked_at.is_(None),
-        )
-    ).first()
+def _of_window(
+    session: Session, window_id: uuid.UUID, pool_id: uuid.UUID, *, ended: bool = False
+) -> GatewayApp | None:
+    """``ended``: also when its key counts no more."""
+    query = select(GatewayApp).where(GatewayApp.window_id == window_id, GatewayApp.pool_id == pool_id)
+    if not ended:
+        query = query.where(GatewayApp.revoked_at.is_(None))
+    return session.scalars(query).first()
 
 
 def forget_revoked(session: Session, now: datetime) -> None:

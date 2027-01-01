@@ -165,3 +165,16 @@ def opened(session: Session, window_id: uuid.UUID, run: InstanceRun) -> None:
     """It works with this now, so what it had before ends."""
     service = Service.model_validate(run.service) if run.service else None
     gateway.only_pool_of_window(session, window_id, service.pool_id if service is not None else None)
+
+
+def opened_after_all(session: Session, window_id: uuid.UUID, run: InstanceRun) -> None:
+    """Nobody waited for it any more, and there it is, with the key it was started with."""
+    service = Service.model_validate(run.service) if run.service else None
+    if service is not None and service.pool_id is not None:
+        gateway.window_is_there(session, window_id, service.pool_id)
+
+
+def ended(session: Session, window_id: uuid.UUID) -> None:
+    """Closed, failed or gone with its computer: what it had to ask the gateway with is worth nothing from
+    now on. The next start gets a new one."""
+    gateway.only_pool_of_window(session, window_id, None)

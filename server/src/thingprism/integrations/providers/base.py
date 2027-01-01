@@ -517,6 +517,8 @@ class LaunchRequest:
     version: Callable[[], tuple[int, ...]] = tuple
     """Asks the program for its version, e.g. ``(1, 20, 3)``: for an argument that older ones refuse. Empty
     when it does not say. It takes a moment, so only whoever needs it asks."""
+    own_file: Path | None = None
+    """Where ``LaunchPlan.own_file`` will be, to name it in an argument. None: this start has none."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -526,6 +528,9 @@ class LaunchPlan:
 
     args: tuple[str, ...] = ()
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
+    own_file: str | None = field(default=None, repr=False)
+    """A text for this window alone that is not for an argument, because others can read those. Only the user
+    can read the file, and it goes with the window."""
 
 
 class Launch(Protocol):

@@ -404,6 +404,11 @@ class Supervisor:
                 base_url=spec.account.base_url,
                 service=_service(spec),
                 version=lambda: _version(ready),
+                own_file=(
+                    scripts.Files.of(self.run_folder, str(spec.run_id), ready.machine.system).own
+                    if spec.open_mode is OpenMode.CLI
+                    else None
+                ),
             )
         )
         window = Window(
@@ -413,6 +418,7 @@ class Supervisor:
             args=plan.args,
             env={**ready.env, **plan.env},
             working_dir=Path(spec.working_dir),
+            own_file=plan.own_file,
         )
         t.step("launch", "打开窗口，等程序出现", terminal=spec.terminal, resume=bool(spec.resume))
         self.last_words.forget(spec.instance_id)
