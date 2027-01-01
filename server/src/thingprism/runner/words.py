@@ -79,7 +79,7 @@ WORDS: dict[str, tuple[str, str]] = {
     "not_connected": (
         "这台电脑还没有连接服务器。在服务器的「电脑 → 连接电脑」里选「没有屏幕」，复制那一行命令",
         "This computer is not connected to a server. On the server, choose Computers → Connect → "
-        "Without a screen, and copy the command",
+        "Without one, and copy the command",
     ),
     "no_connection": (
         "没有这个连接，用 --list 看看有哪些",
