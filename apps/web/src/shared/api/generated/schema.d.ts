@@ -2166,7 +2166,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Conversations */
+        /**
+         * List Conversations
+         * @description Newest first. ``q`` looks in titles, folders and names, never in what was said. As many as ``limit``:
+         *     there may be more.
+         */
         get: operations["listConversations"];
         put?: never;
         post?: never;
@@ -25012,7 +25016,12 @@ export interface operations {
     };
     listConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string;
+                provider?: string | null;
+                device_id?: string | null;
+                limit?: number;
+            };
             header?: never;
             path: {
                 workspace_id: string;

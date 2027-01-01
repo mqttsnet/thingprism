@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors } from '@/features/accounts/vendors'
 import { useDevices } from '@/features/devices/api'
@@ -11,16 +13,26 @@ import AsyncState from '@/shared/ui/AsyncState.vue'
 import EmptyState from '@/shared/ui/EmptyState.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { FEW } from '@/shared/ui/listView'
 import { RowOf } from '@/shared/ui/row'
+import SearchField from '@/shared/ui/SearchField.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useConversations, useInstances, type Conversation, type ConversationMove } from '../api'
+import { MOST, STEP, type HistoryFilterState } from '../history'
 import { useWindowActions } from '../useWindowActions'
 
 /** 历史: conversations of all windows, each can be gone on with. */
-defineProps<{ now: Date; editable: boolean }>()
-const conversations = useConversations()
+const props = defineProps<{ now: Date; editable: boolean; looking: HistoryFilterState }>()
+const { filter, search, active, clear } = props.looking
+const conversations = useConversations(true, search)
+const list = computed(() => conversations.data.value ?? [])
+/** What fits at a glance needs no search. The field stays while it is used, whatever it finds. */
+const plenty = ref(false)
+watch(list, (found) => found.length > FEW && (plenty.value = true), { immediate: true })
+/** There are more when there are as many as were asked for. */
+const more = computed(() => list.value.length >= (search.value.limit ?? STEP) && filter.limit < MOST)
 const windows = useInstances()
 const accounts = useAccounts()
 const { providerById, providerIcon } = useVendors()
@@ -46,7 +58,13 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
 
 <template>
   <AsyncState :query="conversations" :what="t('windows.history')">
-    <EmptyState v-if="!conversations.data.value?.length" icon="chat" :title="t('windows.noHistory')" />
+    <div v-if="plenty || active" class="bar">
+      <SearchField v-model="filter.text" :label="t('windows.searchHistory')" :placeholder="t('windows.searchHistoryHint')" />
+    </div>
+    <EmptyState v-if="!list.length && active" icon="search" :title="t('windows.noHistoryMatch')">
+      <UiButton kind="link" @click="clear">{{ t('windows.clearFilters') }}</UiButton>
+    </EmptyState>
+    <EmptyState v-else-if="!list.length" icon="chat" :title="t('windows.noHistory')" />
     <div v-else class="tp-scroll tp-table-box">
       <table class="tp-table">
         <thead>
@@ -59,7 +77,7 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
           </tr>
         </thead>
         <tbody>
-          <tr v-for="c in conversations.data.value" :key="c.id">
+          <tr v-for="c in list" :key="c.id">
             <td>
               <b class="tp-strong">{{ c.title || t('windows.untitled') }}</b>
               <span v-if="moveText(c.move)" class="tp-sub move" :class="{ 'tp-warn': !isMoving(c) }">
@@ -83,11 +101,24 @@ const accountName = (id: string | null) => (id ? (accounts.byId.value.get(id)?.n
           </tr>
         </tbody>
       </table>
+      <UiButton v-if="more" kind="link" class="more" :loading="conversations.isFetching.value" @click="filter.limit = Math.min(filter.limit + STEP, MOST)">
+        {{ t('windows.moreHistory') }}
+      </UiButton>
     </div>
   </AsyncState>
 </template>
 
 <style scoped>
+.bar {
+  flex: none;
+  margin: 10px 0 8px;
+}
+
+.more {
+  display: flex;
+  margin: 10px auto;
+}
+
 .who {
   display: inline-flex;
   align-items: center;

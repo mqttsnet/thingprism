@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { toValue, type MaybeRefOrGetter } from 'vue'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { api, unwrap, type Schemas } from '@/shared/api/client'
 import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
@@ -29,12 +29,23 @@ export function useInstances() {
   })
 }
 
-export function useConversations(enabled: MaybeRefOrGetter<boolean> = true) {
+/** What is looked for in 历史, and how many of them are shown. Nothing given: the newest. */
+export interface ConversationSearch {
+  q?: string
+  provider?: string
+  device_id?: string
+  limit?: number
+}
+
+export function useConversations(enabled: MaybeRefOrGetter<boolean> = true, search: MaybeRefOrGetter<ConversationSearch> = {}) {
   const workspaceId = useWorkspaceId()
   return useQuery({
-    queryKey: ['conversations', workspaceId],
-    queryFn: () => unwrap(api.GET('/api/workspaces/{workspace_id}/conversations', { params: inWorkspace(workspaceId.value) })),
+    queryKey: ['conversations', workspaceId, computed(() => toValue(search))],
+    queryFn: () =>
+      unwrap(api.GET('/api/workspaces/{workspace_id}/conversations', { params: { ...inWorkspace(workspaceId.value), query: toValue(search) } })),
     enabled: () => toValue(enabled),
+    // The list stays while the next letter is looked for.
+    placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.some((c) => c.move?.state === 'running') ? BUSY_MS : false),
   })
 }
@@ -100,7 +111,7 @@ export function useInstanceApi() {
         }),
       )
       const key = ['conversations', workspaceId.value]
-      client.setQueryData<Conversation[]>(key, (list) => list?.map((c) => (c.id === conversationId ? { ...c, move } : c)))
+      client.setQueriesData<Conversation[]>({ queryKey: key }, (list) => list?.map((c) => (c.id === conversationId ? { ...c, move } : c)))
       void client.invalidateQueries({ queryKey: key })
       return move
     },
