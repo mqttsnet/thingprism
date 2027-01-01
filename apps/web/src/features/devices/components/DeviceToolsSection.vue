@@ -19,11 +19,11 @@ import DrawerSection from '@/shared/ui/DrawerSection.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
 import StatusDot from '@/shared/ui/StatusDot.vue'
-import { toastDone, toastError } from '@/shared/ui/toast'
+import { toastDone, toastError, toastInfo } from '@/shared/ui/toast'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useDeviceApi, type Device } from '../api'
-import { endedSince, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
+import { endedSince, overtaken, splitCliTools, type InstalledCliRow, type ToolPackage } from '../cliTools'
 import CliSwitchSheet from './CliSwitchSheet.vue'
 import PackageFailure from './PackageFailure.vue'
 
@@ -65,6 +65,10 @@ function packageOf(provider: string, action: ToolPackage['action'], state: ToolP
 }
 const isRunning = (provider: string, action: ToolPackage['action']) => !!packageOf(provider, action, 'running')
 const failure = (provider: string, action: ToolPackage['action']) => packageOf(provider, action, 'failed')
+function notUpgraded(row: InstalledCliRow): ToolPackage | undefined {
+  const failed = failure(row.provider.id, 'upgrade')
+  return failed && overtaken(failed, row.cli?.version ?? null) ? undefined : failed
+}
 /** One after the other: installers of the same kind get in each other's way. */
 const installing = computed(() => props.device.packages.some((p) => p.state === 'running'))
 
@@ -82,6 +86,10 @@ watch(
 
 function sayEnded(ended: ToolPackage) {
   const tool = providers.value.find((p) => p.id === ended.provider)?.name ?? ended.provider
+  if (ended.state === 'done' && ended.reason) {
+    toastInfo(reasonText(ended.reason))
+    return
+  }
   if (ended.state === 'done') {
     toastDone(t(ended.action === 'install' ? 'devices.cli.installedOk' : 'devices.cli.upgraded', { tool, version: ended.version ?? '' }).trim())
     return
@@ -221,7 +229,7 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
-          <PackageFailure v-if="failure(row.provider.id, 'upgrade')" :failed="failure(row.provider.id, 'upgrade')!" />
+          <PackageFailure v-if="notUpgraded(row)" :failed="notUpgraded(row)!" />
           <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
               v-if="authOf(row.provider.id).entries.length"

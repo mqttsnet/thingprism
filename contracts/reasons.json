@@ -4281,6 +4281,23 @@
     ],
     "text": "升级 {tool} 失败（退出码 {exit_code}）"
   },
+  "tool_upgrade_not_there": {
+    "params": [
+      "command",
+      "newest",
+      "tool",
+      "version"
+    ],
+    "text": "{tool} 没有升到 {newest}：{command} 这次装上的是 {version}，软件源里可能还没有新版本，过一阵再试"
+  },
+  "tool_upgrade_nothing_newer": {
+    "params": [
+      "command",
+      "tool",
+      "version"
+    ],
+    "text": "{command} 没有更新的版本，{tool} 现在是 {version}"
+  },
   "tool_upgrade_unsupported": {
     "params": [
       "tool"

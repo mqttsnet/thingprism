@@ -61,7 +61,7 @@ class ToolPackage(BaseModel):
     output: str = ""
     """The last of what the installer wrote."""
     version: str | None = None
-    """What is there since."""
+    """What is there since. While an upgrade goes on, what was there before."""
     trace_id: str | None = None
     started_at: datetime
     ended_at: datetime | None = None
