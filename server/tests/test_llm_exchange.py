@@ -435,6 +435,13 @@ def test_a_model_that_fails_in_one_format_is_asked_in_another(monkeypatch: pytes
     assert relay.ask(model="third", times=2) == ["responses"] * 2, "its own format is tried again"
 
 
+def test_when_the_other_format_fails_as_well_its_own_is_asked_again() -> None:
+    relay = Breaks()
+    relay.ask(times=2)
+    relay.broken = {"/v1/chat/completions": 503}
+    assert relay.ask(times=2) == ["completions", "responses", "responses"], "what was learned is forgotten"
+
+
 def test_another_format_is_no_way_around_a_refusal() -> None:
     relay = Breaks()
     for status, kind in ((429, "rate_limited"), (401, "unauthorized"), (400, "bad_request")):

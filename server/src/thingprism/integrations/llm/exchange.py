@@ -295,10 +295,10 @@ async def send(
     try:
         answer = await _send_in(client, target, protocol, others[0], body, given)
     except (UpstreamFailure, RequestError):
-        _BREAKS.pop(about, None)  # then it was not the format
+        _BREAKS.pop(about, None)  # then it was not the format, or not everything can be said in the other
         if first is not None:
             raise first from None
-        raise
+        return await _send_in(client, target, protocol, usual, body, given)
     if first is not None:
         if len(_BREAKS) >= 1000:
             _BREAKS.clear()
