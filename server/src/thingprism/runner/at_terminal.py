@@ -11,8 +11,11 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from thingprism.integrations.providers.registry import registry
+
 from . import background
 from .connections import Connection, Connections, open_link
+from .instances.records import Records
 from .link import LinkError
 from .protocol import WindowHere
 from .screens import attach, known
@@ -35,13 +38,15 @@ def run_folders(root: Path) -> list[Path]:
     return [root / "run", *sorted((root / "s").glob("*/run"))]
 
 
-def open_window(root: Path, wanted: str) -> int:
+def open_window(root: Path, wanted: str | None) -> int:
+    """``wanted``: nothing to choose from a list."""
     if (problem := attach.problem_here()) is not None:
         return _fail(problem)
     connections = Connections(root)
     if not connections.all():
         return _fail(say("not_connected"))
     everything: list[Found] = []
+    away = False
     for connection in connections.all():
         try:
             link = open_link(connection, patience=PATIENCE)
@@ -51,8 +56,37 @@ def open_window(root: Path, wanted: str) -> int:
                 link.close()
         except LinkError as exc:
             print(_why(exc, connection), file=sys.stderr)
+            away = True
+            everything += _open_here(connections, connection)
+    if away and not everything:
+        return 1  # nothing is known of its windows, and that it cannot be reached is said
     chosen = _choose(everything, wanted)
     return _open(connections, chosen) if chosen is not None else 1
+
+
+def _open_here(connections: Connections, connection: Connection) -> list[Found]:
+    """The windows that are open, as this computer knows itself: nobody else is needed to show one."""
+    folder = connections.folder(connection.id) / "run"
+    there = [record for record in Records(folder).all() if record.screen and _screen(folder, record.run_id)]
+    return [
+        Found(
+            connection,
+            WindowHere(
+                id=record.instance_id,
+                name=record.spec.name,
+                tool=_tool(record.provider),
+                state="running",
+                screen=True,
+                run_id=record.run_id,
+            ),
+        )
+        for record in there
+    ]
+
+
+def _tool(provider: str) -> str:
+    found = registry.get(provider)
+    return found.descriptor.name if found is not None else provider
 
 
 def matching(windows: list[Found], wanted: str) -> list[Found]:
@@ -62,19 +96,19 @@ def matching(windows: list[Found], wanted: str) -> list[Found]:
     ]
 
 
-def _choose(windows: list[Found], wanted: str) -> Found | None:
-    found = matching(windows, wanted)
-    if len(found) == 1:
-        return found[0]
+def _choose(windows: list[Found], wanted: str | None) -> Found | None:
     if not windows:
         _fail(say("windows_none"))
         return None
+    found = matching(windows, wanted) if wanted is not None else windows
+    if len(found) == 1 and wanted is not None:
+        return found[0]
     if not found:
         _fail(say("window_unknown", name=wanted))
         for each in windows:
             print(f"  {_line(each)}", file=sys.stderr)
         return None
-    print(say("which", name=wanted))
+    print(say("which", name=wanted) if wanted is not None else say("windows_here"))
     for number, each in enumerate(found, 1):
         print(f"  {number}  {_line(each)}")
     answer = input(say("which?")).strip()
@@ -83,7 +117,8 @@ def _choose(windows: list[Found], wanted: str) -> Found | None:
 
 def _line(each: Found) -> str:
     window = each.window
-    return plain(f"{str(window.id)[-8:]}  {window.name}  {window.tool}  {each.connection.workspace}")
+    parts = [str(window.id)[-8:], window.name, window.tool, each.connection.workspace]
+    return plain("  ".join([*parts, say("is_open")] if window.state not in AT_REST else parts))
 
 
 def _open(connections: Connections, found: Found) -> int:

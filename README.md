@@ -190,6 +190,7 @@ A Linux computer without a screen (a server or a NAS, x64 or arm64) needs no des
 
 | Command | What it does |
 |---------|--------------|
+| `thingprism open` | Lists the windows of this computer, to choose one |
 | `thingprism open <window>` | Opens a window in this terminal, with the checks of the button on the page: not without its proxy. Ctrl+] leaves, and the window goes on |
 | `thingprism attach <window>` | Shows a window that is open already |
 | `thingprism update` | Changes to the newest version. Open windows are not touched |
