@@ -6,6 +6,7 @@ import { inWorkspace, useWorkspaceId } from '@/shared/api/workspace'
 
 export type ToolkitItem = Schemas['ToolkitItemOut']
 export type ToolkitDetail = Schemas['ToolkitItemDetail']
+export type ToolkitRenewed = Schemas['ToolkitRenewed']
 export type ToolkitPreview = Schemas['ToolkitPreview']
 export type ToolkitUpdate = Schemas['ToolkitItemUpdate']
 export type ToolkitSource = Schemas['ToolkitSourceOut']
@@ -95,7 +96,9 @@ export function useToolkitApi() {
         unwrap(api.PUT('/api/workspaces/{workspace_id}/toolkit/columns', { ...here(), body: { kind, provider, enabled } })),
       )
     },
-    upgrade: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/update', item(id)))),
+    /** `replace`: also what somebody has changed in it since. Without that it is refused, see `changedFiles`. */
+    upgrade: (id: string, replace = false) =>
+      after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/update', { ...item(id), body: { replace } }))),
     test: (id: string) => after(unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/test', item(id)))),
     /** Answers the server's own page for signing in; the entry changes by itself when that is done. */
     signIn: (id: string) => unwrap(api.POST('/api/workspaces/{workspace_id}/toolkit/{item_id}/sign-in', item(id))),

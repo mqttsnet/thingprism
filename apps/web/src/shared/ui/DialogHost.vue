@@ -49,7 +49,7 @@ function submit() {
     <template v-if="question && question.kind !== 'choice'" #footer>
       <UiButton v-if="question.kind === 'text'" kind="primary" wide type="submit" form="tp-question">{{ question.action }}</UiButton>
       <div v-else class="answers">
-        <UiButton wide data-autofocus @click="last?.answer(null)">{{ t('common.cancel') }}</UiButton>
+        <UiButton wide data-autofocus @click="last?.answer(null)">{{ (question?.kind === 'confirm' && question.cancel) || t('common.cancel') }}</UiButton>
         <UiButton kind="primary" wide @click="submit">{{ question.action }}</UiButton>
       </div>
     </template>
