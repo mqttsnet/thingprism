@@ -81,7 +81,8 @@ const action = computed(() => {
   const where = provider.value && whereOf(form.value, provider.value)
   return t(where ? `signIn.where.${where}.action` : `signIn.method.${method.value}.action`)
 })
-const result = computed(() => [account.value?.name, vendorText.value].filter(Boolean).join(' · '))
+/** An account that is called like its service is named once. */
+const result = computed(() => [...new Set([account.value?.name, vendorText.value])].filter(Boolean).join(' · '))
 const canOpenWork = computed(() => !!account.value && account.value.kind === 'tool' && account.value.status !== 'paused')
 /** The service gave no list of its models; once somebody has typed them there is nothing left to say. */
 const noList = computed(() => signIn.value?.message?.code === 'try_no_list')

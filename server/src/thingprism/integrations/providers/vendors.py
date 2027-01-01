@@ -21,8 +21,8 @@ class Vendor:
     """How an administrator takes a seat away from somebody: the vendor's own instructions, which stay right
     when a menu moves. Looked up in December 2026."""
     models: str | None = None
-    """How the names of its models begin, whoever offers them: a service that passes on requests has the models
-    of many, and its list says only the names. A pattern, for ``maker_of``."""
+    """How the names of its models begin, whoever offers them, as a pattern for ``maker_of``: a service that
+    passes on requests has the models of many, and its list says only the names."""
 
 
 _GITHUB = "https://docs.github.com/copilot/managing-copilot/managing-github-copilot-in-your-organization/"
