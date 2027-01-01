@@ -106,8 +106,9 @@ def test_device_apply_account_api_resolves_protocol_and_rejects_incompatible(hub
     seen: list[Command] = []
 
     def answer_device() -> None:
-        for _ in range(40):
-            cmds = computer.commands()
+        for _ in range(200):
+            # The server asks a computer for other things by itself, and may do so first.
+            cmds = [c for c in computer.commands() if c.kind == Kind.TOOL_APPLY_ACCOUNT]
             if cmds:
                 seen.extend(cmds)
                 computer.answer(cmds[0], ok=True, config_path="/home/me/.claude/settings.json")
