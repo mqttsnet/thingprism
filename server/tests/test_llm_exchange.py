@@ -315,6 +315,61 @@ def test_what_a_model_makes_is_told_by_its_name() -> None:
     assert [model.id for model in Service().read_models(listed)] == ["claude-instant", "deepseek-chat"]
 
 
+class Door:
+    """A service with Anthropic's format that reads the key only in ``place``, and says nothing else of it."""
+
+    def __init__(self, place: str, key: str = KEY) -> None:
+        self.place, self.key, self.shown = place, key, list[str]()
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        places = {"x-api-key": request.headers.get("x-api-key")}
+        places["bearer"] = request.headers.get("authorization", "").removeprefix("Bearer ") or None
+        self.shown.append("+".join(name for name, key in places.items() if key))
+        if places[self.place] != self.key:
+            return httpx2.Response(401, json={"error": {"message": "Unauthorized"}})
+        text = [{"type": "text", "text": "pong"}]
+        usage = {"input_tokens": 1, "output_tokens": 1}
+        return httpx2.Response(
+            200, json={"type": "message", "role": "assistant", "content": text, "usage": usage}
+        )
+
+    def asked(self, base_url: str | None, *, key: str = KEY, times: int = 1) -> list[str]:
+        async def run() -> None:
+            async with httpx2.AsyncClient(transport=httpx2.MockTransport(self.handle)) as http:
+                for _ in range(times):
+                    await send(
+                        http, Target(Service("messages"), "m", key, base_url), "messages", _body(False)
+                    )
+
+        self.shown.clear()
+        try:
+            asyncio.run(run())
+        except UpstreamFailure as exc:
+            self.shown.append(exc.kind)
+        return self.shown
+
+
+@pytest.fixture(autouse=True)
+def nothing_found_out() -> None:
+    exchange._BEARER_FIRST.clear()
+
+
+def test_a_service_that_reads_the_key_only_as_a_bearer_token() -> None:
+    """Baseten, and vLLM with ``--api-key``: both have the format of Anthropic, and refuse its header."""
+    door, own = Door("bearer"), "https://own.test/v1"
+    assert door.asked(own, times=3) == ["x-api-key", "bearer", "bearer", "bearer"], "found out once"
+    door.place = "x-api-key"
+    assert door.asked(own, times=2) == ["bearer", "x-api-key", "x-api-key"], "it may change its mind"
+    assert door.asked("https://other.test/v1") == ["x-api-key"]
+
+
+def test_the_key_is_shown_in_the_other_place_only_where_that_can_help() -> None:
+    assert Door("bearer").asked(None) == ["x-api-key", "unauthorized"], "a vendor's own address says where"
+    door, own = Door("bearer"), "https://own.test/v1"
+    assert door.asked(own, key="sk-wrong") == ["x-api-key", "bearer", "unauthorized"]
+    assert door.asked(own) == ["x-api-key", "bearer"], "a wrong key has shown nothing about the place"
+
+
 def test_a_key_is_looked_for_where_another_format_has_it() -> None:
     """Of a service somebody has typed in, only they know the format, and they may be wrong."""
     seen: list[httpx2.Request] = []
