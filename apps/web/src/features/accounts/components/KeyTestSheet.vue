@@ -2,13 +2,13 @@
 import { computed, ref, watch } from 'vue'
 
 import { useGatewayApi, useGatewayModels, type GatewayTestOut } from '@/features/gateway/api'
+import ModelPicker from '@/features/gateway/components/ModelPicker.vue'
 import { attempt } from '@/shared/api/attempt'
 import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { useLast } from '@/shared/lib/useLast'
 import { elapsedText } from '@/shared/lib/time'
 import Halo from '@/shared/ui/Halo.vue'
-import SelectField from '@/shared/ui/SelectField.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import TextField from '@/shared/ui/TextField.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
@@ -40,10 +40,8 @@ const editing = ref(false)
 const accountId = computed(() => (request.value?.kind === 'account' ? request.value.accountId : out.value?.account_id) ?? null)
 const account = computed(() => (accountId.value ? accounts.byId.value.get(accountId.value) : undefined))
 const mayChange = computed(() => !!account.value && rights.mayChange(account.value))
-const names = computed(() =>
-  (models.data.value ?? []).filter((m) => !m.alias_of && m.order.some((s) => s.account_id === accountId.value)).map((m) => m.name),
-)
-const options = computed(() => [...new Set([...names.value, ...(model.value ? [model.value] : [])])].map((name) => ({ value: name, label: name })))
+const choices = computed(() => (models.data.value ?? []).filter((m) => !m.alias_of && m.order.some((s) => s.account_id === accountId.value)))
+const names = computed(() => choices.value.map((m) => m.name))
 
 let round = 0
 watch(
@@ -111,7 +109,7 @@ const answered = computed(() => out.value && [out.value.model, byAccount.value ?
 <template>
   <Sheet v-model:open="open" :title="t('accounts.test.title', { name: request?.name ?? '' })" :description="t('accounts.test.hint')" :width="560">
     <template v-if="byAccount">
-      <SelectField v-if="names.length" :model-value="model" :label="t('gateway.column.model')" :options="options" :disabled="busy" @update:model-value="choose" />
+      <ModelPicker v-if="names.length" :model-value="model" :label="t('gateway.column.model')" :models="choices" :disabled="busy" free @update:model-value="choose" />
       <TextField v-else :model-value="model" :label="t('accounts.test.model')" :hint="out ? undefined : t('accounts.test.modelHint')" autocomplete="off" mono @update:model-value="choose" />
     </template>
     <Halo v-if="busy" icon="chat" state="running" :title="t('accounts.test.asking')" />

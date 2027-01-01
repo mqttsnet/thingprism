@@ -70,7 +70,7 @@ def _follow(round: Round) -> None:
 def _look_again(round: Round) -> None:
     """How the list is now is what the next look compares with."""
     records = records_here(round)
-    for thing in listing.read(round):
+    for thing in listing.read(round, taken_over=True):
         if (id := records.get(thing.ref)) is not None:
             round.kept.seen[id] = as_records(thing.fields, records)
 

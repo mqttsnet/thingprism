@@ -5408,6 +5408,17 @@
             "title": "Fallbacks",
             "type": "array"
           },
+          "maker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maker"
+          },
           "makes": {
             "anyOf": [
               {
@@ -5456,6 +5467,17 @@
           "account_name": {
             "title": "Account Name",
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "provider": {
             "title": "Provider",

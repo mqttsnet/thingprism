@@ -1,6 +1,7 @@
 """The gateway as other modules and its own API see it: who may connect, where, and with which key."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import timedelta
 from ipaddress import ip_address
 
@@ -57,6 +58,9 @@ __all__ = [
 class _Models:
     def known(self, session: Session, account_id: uuid.UUID) -> AccountModels:
         return catalog.known(session, account_id)
+
+    def typed(self, session: Session, account: accounts.Account, before: Sequence[str]) -> list[str]:
+        return catalog.typed(session, account, before)
 
     def type_in(self, session: Session, account: accounts.Account, names: list[str]) -> None:
         catalog.type_in(session, account, names)

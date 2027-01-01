@@ -54,8 +54,9 @@ export function useSignInSteps() {
   }
 
   const keyVendors = computed(() => vendors.value.filter((v) => v.gateway).map((v) => ({ value: v.id, label: vendorName(v) })))
-  function chooseKey() {
-    keyVendor.value ||= keyVendors.value[0]?.value ?? ''
+  /** `vendorId`: whose key, where that was said already. */
+  function chooseKey(vendorId?: string) {
+    keyVendor.value = vendorId ?? (keyVendor.value || (keyVendors.value[0]?.value ?? ''))
     vendor.value = vendorById.value.get(keyVendor.value)
     form.value = emptyForm(undefined, undefined, remembered())
     queue.value = ['gateway']

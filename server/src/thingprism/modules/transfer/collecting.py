@@ -122,6 +122,7 @@ def _login(session: Session, box: SecretBox, key: str, row: accounts.Account, pl
         base_url=row.base_url,
         share=Share(skills=row.share_skills, mcp=row.share_mcp, history=row.share_history),
         options=dict(row.options),
+        models=accounts.typed_models(session, row),
         place=place,
     )
 

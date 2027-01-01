@@ -8,11 +8,13 @@ from typing import Any
 
 import httpx2
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
 from thingprism.core.db import utcnow
 from thingprism.integrations.llm.balances import host_of, read
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
 from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.accounts.service import seal_context, usable
@@ -21,6 +23,7 @@ from thingprism.modules.proxies.models import Proxy
 
 from .conftest import add_member, login_as, login_owner
 from .hub import Hub
+from .together import at_once, meeting
 
 KEY = "sk-canary-balance"
 NOW = datetime(2027, 1, 1, 12, tzinfo=UTC)
@@ -183,13 +186,13 @@ def service(hub: Hub) -> Service:
 
 def add(hub: Hub, **more: Any) -> uuid.UUID:
     number = uuid.uuid4()
-    values = {"provider": "deepseek", "kind": "api", "login_method": "api_key", "status": "ok"} | more
+    values = {"provider": "deepseek", "kind": "api", "login_method": "api_key", "status": "ok"}
+    values |= {"name": "DeepSeek"} | more
     with hub.session() as session:
         sealed = hub.app.state.secret_box.seal(KEY, context=seal_context(number))
         session.add(
-            Account(id=number, identity_id=number, workspace_id=hub.ws, name="DeepSeek",
-                    secret_sealed=sealed, **values)
-        )  # fmt: skip
+            Account(id=number, identity_id=number, workspace_id=hub.ws, secret_sealed=sealed, **values)
+        )
     return number
 
 
@@ -218,6 +221,32 @@ def test_it_is_read_seldom_and_a_failure_changes_no_number(hub: Hub, service: Se
     service.fails, service.amount = None, "7"
     hub.call("POST", f"/accounts/{account}/refresh")
     assert amount(hub, account) == "¥7.00" and shown(hub, account)["quota"]["error"] is None
+
+
+def test_nobody_waits_for_the_database_while_a_service_takes_its_time(hub: Hub, service: Service) -> None:
+    """On SQLite one writer keeps out all others. What is asked here writes in between, or fails."""
+    first, second = add(hub, status="needs_login"), add(hub, status="needs_login", name="Two")
+    answer, written = service.handle, 0
+
+    def slow(request: httpx2.Request) -> httpx2.Response:
+        nonlocal written
+        with hub.session() as session:
+            sqlite = session.get_bind().dialect.name == "sqlite"
+            session.execute(text("PRAGMA busy_timeout = 500" if sqlite else "SET LOCAL lock_timeout = 500"))
+            try:
+                session.execute(update(Account).values(note=f"{written}"))
+            finally:
+                if sqlite:  # the connection is used again
+                    session.execute(text("PRAGMA busy_timeout = 30000"))
+        written += 1
+        return answer(request)
+
+    hub.app.state.outbound = type(hub.app.state.outbound)(transport=httpx2.MockTransport(slow))
+    hub.call("POST", f"/accounts/{first}/refresh")
+    both = {"ids": [str(uuid.uuid4()), str(first), str(second)], "action": "refresh"}
+    done = hub.call("POST", "/accounts/batch", json=both)
+    assert done["done"] == both["ids"][1:] and len(done["skipped"]) == 1
+    assert (amount(hub, first), amount(hub, second), written) == ("¥18.20", "¥18.20", 6)
 
 
 def test_which_ones_are_not_asked(hub: Hub, service: Service) -> None:
@@ -289,6 +318,28 @@ def test_it_is_told_once_until_it_is_topped_up(hub: Hub, service: Service) -> No
     assert reads("50") == reads("1")
     for wrong in (0, -1, "x"):
         assert hub.refused("PATCH", f"/accounts/{account}", json={"balance_alert": wrong})["status"] == 422
+
+
+@pytest.mark.parametrize("what", ["balance", "plan"])
+def test_two_readings_at_the_same_moment_tell_it_once(hub: Hub, what: str) -> None:
+    """Somebody sets the amount and presses 刷新: the keeper is asking already."""
+    account, now = add(hub, balance_alert=100.0), utcnow()
+    with hub.session() as session:
+        first = QuotaReading(source="balance", observed_at=now - timedelta(hours=1), balance=200.0)
+        accounts.record_quota(session, account, first)
+    windows = [QuotaWindow(kind="five_hour", remaining=1)] if what == "plan" else []
+    left = 18.2 if what == "balance" else None
+
+    def reads(second: int) -> None:
+        at = now + timedelta(seconds=second)
+        with hub.session() as session:
+            reading = QuotaReading(source="balance", observed_at=at, balance=left, windows=windows)
+            accounts.record_quota(session, account, reading, at)
+
+    with meeting(hub.app, at="quota_states"):
+        assert at_once(lambda: reads(0), lambda: reads(1)) == [None, None]
+    with hub.session() as session:
+        assert len(session.scalars(select(Notification)).all()) == 1
 
 
 def test_another_key_has_another_balance(hub: Hub, service: Service) -> None:

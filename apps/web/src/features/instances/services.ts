@@ -5,6 +5,7 @@ import { useAccounts, type Account } from '@/features/accounts/api'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
 import { compatibleAccounts } from '@/features/devices/cliTools'
 import { useGatewayModels, type GatewayModel } from '@/features/gateway/api'
+import { answeredBy, listedBy, type ModelChoice } from '@/features/gateway/models'
 import { usePools, type Pool } from '@/features/pools/api'
 
 /** What a window can work with when nobody is signed in to the vendor in it: an API key, or a pool of the gateway. */
@@ -32,10 +33,9 @@ export function serviceChoices(
 }
 
 /** The models there are behind a choice, as its services list them. */
-export function modelsOf(choice: ServiceChoice | undefined, models: readonly GatewayModel[]): string[] {
+export function modelsOf(choice: ServiceChoice | undefined, models: readonly GatewayModel[]): ModelChoice[] {
   if (!choice) return []
-  const members = new Set(choice.kind === 'account' ? [choice.id] : choice.pool.members.map((m) => m.account_id))
-  return models.filter((m) => m.enabled && m.order.some((step) => members.has(step.account_id))).map((m) => m.name)
+  return choice.kind === 'account' ? listedBy(models, choice.id) : answeredBy(models, choice.pool.members.map((m) => m.account_id))
 }
 
 /** For the person who is looking. */

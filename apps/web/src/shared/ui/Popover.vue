@@ -44,7 +44,8 @@ const position = computed(() => {
   const width = `min(${rem(props.width)}, calc(100vw - 16px))`
   return {
     width,
-    maxHeight: `min(${rem(props.height)}, calc(100dvh - 80px))`,
+    // Never past the edge it grows towards.
+    maxHeight: `min(${rem(props.height)}, calc(100dvh - 80px), calc(100dvh - ${offset + 8}px))`,
     // Never past the other edge, however wide the panel is.
     [side]: `min(${inset}px, calc(100vw - ${width} - 8px))`,
     [up ? 'bottom' : 'top']: `${offset}px`,

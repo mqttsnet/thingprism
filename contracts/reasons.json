@@ -1014,6 +1014,13 @@
     "params": [],
     "text": "连接这个应用的人已经离开工作区，回答没有写完"
   },
+  "gateway_model_near": {
+    "params": [
+      "model",
+      "near"
+    ],
+    "text": "没有账号提供「{model}」这个模型，名字最接近的是「{near}」"
+  },
   "gateway_model_not_allowed": {
     "params": [
       "model"
@@ -1327,6 +1334,10 @@
   "hint/gateway_limit_reached": {
     "params": [],
     "text": "在网关里提高这个应用的上限，或者等下个月"
+  },
+  "hint/gateway_model_near": {
+    "params": [],
+    "text": "把应用里的模型名改成它，或者在网关里给它起个别名"
   },
   "hint/gateway_model_off": {
     "params": [],
