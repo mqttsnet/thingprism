@@ -190,11 +190,8 @@ async def read_unsaved_key(data: UnsavedKeyIn, ctx: KeyKeeper, request: Request)
 async def follow_unsaved_key_test(data: UnsavedKeyTestIn, ctx: KeyKeeper, request: Request) -> Any:
     """Ask one of its models something, which takes a few tokens, and tell line by line what comes of it. The
     key is not added by that."""
-
-    def ask(answers: Answers) -> Awaitable[GatewayTestOut]:
-        return unsaved.test(request.app.state.gateway, ctx, data, data.model, answers)
-
-    return StreamingResponse(_tested(ask), media_type="application/x-ndjson")
+    test = await unsaved.prepare(request.app.state.gateway, ctx, data, data.model)
+    return StreamingResponse(_tested(test), media_type="application/x-ndjson")
 
 
 async def _tested(ask: Callable[[Answers], Awaitable[GatewayTestOut]]) -> AsyncIterator[str]:
