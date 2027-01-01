@@ -422,7 +422,8 @@ class Gateway:
                 except UpstreamFailure as exc:
                     REQUESTS.let_go(running)
                     step.left_because = exc.reason_code
-                    if not exc.switches and (route.listed or exc.kind != "model_not_found"):
+                    # A service may list a model it does not give to this key. Another one may have it.
+                    if not exc.switches and exc.kind != "model_not_found":
                         raise
                     if last is None or exc.switches:  # "no such model" says less than why the others failed
                         last = exc

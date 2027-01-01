@@ -236,15 +236,8 @@ async def ask(
     sent = codec.write_request(request, reasons_back=vendor.reasons_back(target.model))
     path, body = codec.addressed(vendor.prepare(protocol, sent, request))
     passage, started = _Passage(target, codec, codec, request, outcome), time.monotonic()
-    built = client.build_request(
-        "POST",
-        vendor.address(protocol, target.base_url) + path,
-        json=body,
-        headers={"Accept": "text/event-stream"} | vendor.headers(protocol, target.key, {}),
-        timeout=TIMEOUT,
-    )
     try:
-        response = await client.send(built, stream=True, follow_redirects=False)
+        response = await _post(client, target, protocol, path, body, accept="text/event-stream", given={})
         try:
             if response.status_code >= 300:
                 raise failure(target, response.status_code, response.headers, await _beginning(response))
@@ -296,16 +289,9 @@ async def send(
     passage = _Passage(target, there, CODECS[protocol], request, outcome)
 
     started = time.monotonic()
-    built = client.build_request(
-        "POST",
-        vendor.address(spoken, target.base_url) + path,
-        json=given_out,
-        headers={"Accept": "text/event-stream" if sent.get("stream") else "application/json"}
-        | vendor.headers(spoken, target.key, given),
-        timeout=TIMEOUT,
-    )
+    accept = "text/event-stream" if sent.get("stream") else "application/json"
     try:
-        response = await client.send(built, stream=True, follow_redirects=False)
+        response = await _post(client, target, spoken, path, given_out, accept=accept, given=given)
     except Exception as exc:
         raise connection_failure(exc) from None
     stream: _Stream | None = None
@@ -325,6 +311,49 @@ async def send(
     finally:
         if stream is None:
             await response.aclose()
+
+
+_BEARER_FIRST: set[str] = set()
+"""Addresses that took the key as a bearer token after they had refused it as ``x-api-key``. When this process
+begins again, the first request finds it out once more."""
+
+
+async def _post(
+    client: httpx2.AsyncClient,
+    target: Target,
+    protocol: Protocol,
+    path: str,
+    body: Any,
+    *,
+    accept: str,
+    given: Mapping[str, str],
+) -> httpx2.Response:
+    """Some services that speak Messages read the key only where OpenAI has it (Baseten; vLLM with
+    ``--api-key``). At an address somebody has typed in, a key that is refused in one place is shown in the
+    other, once, to the same address. A vendor's own address says where it wants the key. Never both at once:
+    Anthropic asks for one, and some relays refuse two."""
+    own, headers = target.base_url, target.vendor.headers(protocol, target.key, given)
+    url = target.vendor.address(protocol, own) + path
+
+    async def post(way: Mapping[str, str]) -> httpx2.Response:
+        built = client.build_request(
+            "POST", url, json=body, headers={"Accept": accept, **way}, timeout=TIMEOUT
+        )
+        return await client.send(built, stream=True, follow_redirects=False)
+
+    if not own or protocol != "messages" or not headers.get("x-api-key"):
+        return await post(headers)
+    rest = {name: value for name, value in headers.items() if name != "x-api-key"}
+    bearer = rest | {"Authorization": f"Bearer {target.key}"}
+    first, second = (bearer, headers) if own in _BEARER_FIRST else (headers, bearer)
+    response = await post(first)
+    if response.status_code != 401:
+        return response
+    await response.aclose()
+    response = await post(second)
+    if response.status_code != 401:  # others may find it out at the same moment
+        (_BEARER_FIRST.add if second is bearer else _BEARER_FIRST.discard)(own)
+    return response
 
 
 def failure(target: Target, status: int | None, headers: Mapping[str, str], error: Any) -> UpstreamFailure:

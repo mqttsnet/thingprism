@@ -3,6 +3,7 @@ through one (``pools.service``), and the names of models somebody has typed (``g
 this in when they are imported."""
 
 import uuid
+from collections.abc import Sequence
 from typing import Protocol
 
 from sqlalchemy.orm import Session
@@ -38,6 +39,11 @@ class Pools(Protocol):
 class Models(Protocol):
     def known(self, session: Session, account_id: uuid.UUID) -> AccountModels:
         """Whether an API key's service lists its models, and the names somebody has typed."""
+        ...
+
+    def typed(self, session: Session, account: Account, before: Sequence[str]) -> list[str]:
+        """The names somebody has typed, to take them to another computer. ``before``: what was taken along
+        the last time. A name of it that the service itself lists by now was not taken away by anybody."""
         ...
 
     def type_in(self, session: Session, account: Account, names: list[str]) -> None:

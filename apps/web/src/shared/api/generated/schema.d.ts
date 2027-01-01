@@ -7056,6 +7056,8 @@ export interface components {
             enabled: boolean;
             /** Fallbacks */
             fallbacks?: string[];
+            /** Maker */
+            maker?: string | null;
             /** Makes */
             makes?: ("embeddings" | "image" | "speech" | "transcription") | null;
             /** Name */
@@ -7072,6 +7074,8 @@ export interface components {
             account_id: string;
             /** Account Name */
             account_name: string;
+            /** Model */
+            model?: string | null;
             /** Provider */
             provider: string;
             /**

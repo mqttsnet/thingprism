@@ -41,11 +41,19 @@ def run(
 ) -> AccountBatchResult:
     done: list[uuid.UUID] = []
     skipped: list[Skipped] = []
+    asks = data.action == "refresh"
+    """Services may take their time, so each account is done by itself and nothing is held for the next."""
     for account_id in dict.fromkeys(data.ids):
         try:
-            with session.begin_nested():
+            if asks:
                 _apply(session, ctx, service.get(session, ctx, account_id), data, box, outbound)
+                session.commit()
+            else:
+                with session.begin_nested():
+                    _apply(session, ctx, service.get(session, ctx, account_id), data, box, outbound)
         except AppError as exc:
+            if asks:
+                session.rollback()
             skipped.append(Skipped(id=account_id, reason=as_reason(exc)))
         else:
             done.append(account_id)

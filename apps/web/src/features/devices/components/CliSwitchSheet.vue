@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useWorkspace } from '@/app/useWorkspace'
 import { useAccounts } from '@/features/accounts/api'
 import { useVendors, type Provider } from '@/features/accounts/vendors'
+import { useGatewayModels } from '@/features/gateway/api'
+import { answeredBy, listedBy, type ModelChoice } from '@/features/gateway/models'
 import { usePools } from '@/features/pools/api'
 import { vendor } from '@/providers/registry'
 import { attempt } from '@/shared/api/attempt'
@@ -30,6 +32,7 @@ const { allowed, workspace } = useWorkspace()
 const api = useDeviceApi()
 const accounts = useAccounts()
 const pools = usePools()
+const models = useGatewayModels()
 const { providerById } = useVendors()
 
 const target = ref('')
@@ -75,6 +78,15 @@ const options = computed(() => {
     })
   }
   return list
+})
+
+/** What can be asked for there: a tool that is given a key asks the service itself, by the service's names. */
+const known = computed<ModelChoice[]>(() => {
+  const all = models.data.value ?? []
+  const [kind, id] = target.value.split(':')
+  if (kind === 'account') return listedBy(all, matchingAccounts.value.find((a) => a.id === id)?.logins[0]?.account_id ?? id ?? '')
+  const pool = gatewayPools.value.find((p) => p.id === id)
+  return answeredBy(all, pool ? pool.members.map((m) => m.account_id) : all.flatMap((m) => m.order.map((step) => step.account_id)))
 })
 
 watch(
@@ -127,7 +139,7 @@ async function submit() {
     <p v-if="!options.length" class="tp-sub">{{ provider ? t('devices.cli.noCompatibleAccount', { tool: provider.name }) : '' }}</p>
     <template v-else>
       <SelectField v-model="target" :label="t('devices.cli.targetLabel')" :options="options" />
-      <ModelFields v-if="provider && open" v-model:model="model" v-model:small="smallModel" :tool="provider" />
+      <ModelFields v-if="provider && open" v-model:model="model" v-model:small="smallModel" :tool="provider" :known="known" />
       <p v-if="note" class="tp-sub">{{ t(note) }}</p>
     </template>
     <template #footer>

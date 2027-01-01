@@ -16,9 +16,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from thingprism.core.db import utcnow
+from thingprism.integrations.llm import Kind, Model
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.cooldown import ErrorKind
-from thingprism.modules.gateway import records
+from thingprism.modules.gateway import catalog, records
 from thingprism.modules.gateway.models import GatewayRequest
 from thingprism.modules.gateway.worker import ModelLists
 from thingprism.modules.usage.models import UsageRecord
@@ -91,6 +92,76 @@ def _add_key(hub: Hub, name: str, api_key: str) -> uuid.UUID:
         row = accounts.get(session, hub.ws, account_id)
         accounts.keep_key(hub.app.state.secret_box, row, api_key)
     return account_id
+
+
+def _chat(hub: Hub, key: str, model: str) -> httpx2.Response:
+    asked = {"model": model, "messages": [{"role": "user", "content": "hi"}]}
+    return TestClient(hub.app).post(
+        "/v1/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=asked
+    )
+
+
+def test_a_model_the_service_lists_and_does_not_have(hub: Hub, upstream: ScriptedUpstream) -> None:
+    """A relay lists what it has anywhere, and then has no channel for this key."""
+    upstream.models_by_key[KEY_BACKUP] = ["gpt-5-pro", "gpt-5-mini"]
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    _add_key(hub, "Backup Key", KEY_BACKUP)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Coder"})["key"]
+    upstream.fail_model["gpt-5-pro"] = (404, "model_not_found")
+    refused = _chat(hub, key, "gpt-5-pro")
+    assert (refused.status_code, refused.json()["error"]["code"]) == (404, "upstream_model_not_found")
+    assert len(upstream.calls) == 2, "the other account lists it as well, and may have it"
+    hub.call("PATCH", "/gateway/models/gpt-5-pro", json={"fallbacks": ["gpt-5-mini"]})
+    answer = _chat(hub, key, "gpt-5-pro")
+    assert (answer.status_code, answer.headers["X-ThingPrism-Model"]) == (200, "gpt-5-mini")
+
+
+def test_a_name_that_is_nearly_right_is_told(hub: Hub, upstream: ScriptedUpstream) -> None:
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Coder"})["key"]
+    error = _chat(hub, key, "gpt-5.pro").json()["error"]
+    assert error["code"] == "gateway_model_near" and "gpt-5-pro" in error["message"]
+    assert _chat(hub, key, "something-else").json()["error"]["code"] == "gateway_model_unknown"
+    few = {"name": "Few", "models": ["gpt-5-mini", "gpt-5.pro"]}
+    its_own = hub.call("POST", "/gateway/apps", status=201, json=few)["key"]
+    told = _chat(hub, its_own, "gpt-5.pro").json()["error"]
+    assert "gpt-5-pro" not in told["message"], "what it may not use is not told"
+    assert upstream.calls == []
+
+
+def test_a_near_name_that_cannot_answer_is_not_told(hub: Hub, upstream: ScriptedUpstream) -> None:
+    """An alias for a model of another pool, and a model that is switched off."""
+    upstream.models_by_key = {KEY_PRIMARY: ["gpt-5-pro"], KEY_BACKUP: ["gpt-5-mini"]}
+    _add_key(hub, "Primary Key", KEY_PRIMARY)
+    backup = _add_key(hub, "Backup Key", KEY_BACKUP)
+    hub.app.state.gateway_models.refresh(hub.ws)
+    hub.call("POST", "/gateway/aliases", status=201, json={"name": "everyday", "alias_of": "gpt-5-pro"})
+    everybody = hub.call("POST", "/gateway/apps", status=201, json={"name": "Coder"})["key"]
+    few = _pool(hub, {"account_id": str(backup)})
+    assert "everyday" in _chat(hub, everybody, "every-day").json()["error"]["message"]
+    assert _chat(hub, few, "every-day").json()["error"]["code"] == "gateway_model_unknown"
+    hub.call("PATCH", "/gateway/models/gpt-5-mini", json={"enabled": False})
+    assert _chat(hub, few, "gpt-5.mini").json()["error"]["code"] == "gateway_model_unknown"
+
+
+def test_a_picture_model_that_is_asked_for_in_a_conversation_is_asked(
+    hub: Hub, upstream: ScriptedUpstream
+) -> None:
+    """It is not offered for that, since its name says otherwise; but some services draw in an answer."""
+    account = _add_key(hub, "Primary Key", KEY_PRIMARY)
+    made: dict[str, Kind | None] = {
+        "nano-banana-3": "image",
+        "veo-3.1": None,
+        "text-embedding-3-small": "embeddings",
+    }
+    with hub.session() as session:
+        found = [Model(name, name, False, makes) for name, makes in made.items()]
+        catalog.store_list(session, hub.ws, account, found)
+    key = hub.call("POST", "/gateway/apps", status=201, json={"name": "Painter"})["key"]
+    assert [_chat(hub, key, name).status_code for name in made] == [200, 200, 404]
+    assert [model for _, model in upstream.calls] == ["nano-banana-3", "veo-3.1"]
 
 
 def test_cross_model_fallback_headers_and_client_error_stop(hub: Hub, upstream: ScriptedUpstream) -> None:

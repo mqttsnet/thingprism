@@ -64,14 +64,15 @@ class Thing:
         return self.ref.kind
 
 
-def read(round: Round) -> list[Thing]:
-    """Proxies, accounts with their logins, pools: what is named comes before what names it."""
+def read(round: Round, *, taken_over: bool = False) -> list[Thing]:
+    """Proxies, accounts with their logins, pools: what is named comes before what names it.
+    ``taken_over``: this list has just become what the book says."""
     session, ctx = round.session, round.ctx
     their_pools = pools.list_pools(session, ctx)
     places = {m.account_id: _place(p, m) for p in their_pools for m in p.members}
     return [
         *_proxies(round),
-        *_accounts(round, places),
+        *_accounts(round, places, _typed_before(round, taken_over)),
         *(Thing(Ref("pool", p.id), _pool(p)) for p in their_pools),
     ]
 
@@ -110,7 +111,21 @@ def _proxies(round: Round) -> Iterator[Thing]:
         yield Thing(Ref("proxy", row.id), fields)
 
 
-def _accounts(round: Round, places: dict[uuid.UUID, dict[str, Any]]) -> Iterator[Thing]:
+def _typed_before(round: Round, taken_over: bool) -> dict[uuid.UUID, list[str]]:
+    """Login -> the names of models somebody has typed for it, as they were at the last look. One that its
+    service lists since then is not among the typed ones any more, and nobody has taken it away."""
+    book, seen = round.book.records, round.kept.seen
+    out: dict[uuid.UUID, list[str]] = {}
+    for id, local in round.kept.here.items():
+        if id in book and book[id].kind == "login":
+            said = book[id].get("models") if taken_over else seen.get(id, {}).get("models")
+            out[local] = [name for name in said if isinstance(name, str)] if isinstance(said, list) else []
+    return out
+
+
+def _accounts(
+    round: Round, places: dict[uuid.UUID, dict[str, Any]], typed: dict[uuid.UUID, list[str]]
+) -> Iterator[Thing]:
     seats = {s.account_id for s in sharing.seats(round.session, round.ctx.workspace_id)}
     groups: dict[uuid.UUID, list[accounts.Account]] = {}
     for row in accounts.every_login(round.session, round.ctx):
@@ -121,7 +136,7 @@ def _accounts(round: Round, places: dict[uuid.UUID, dict[str, Any]]) -> Iterator
         logins = [
             Thing(
                 Ref("login", row.id),
-                _login(round, row, places.get(row.id)),
+                _login(round, row, places.get(row.id), typed.get(row.id, [])),
                 signed_in=_is_signed_in(round, row),
             )
             for row in group
@@ -153,7 +168,9 @@ def _account(round: Round, group: Sequence[accounts.Account]) -> dict[str, Any]:
     return fields
 
 
-def _login(round: Round, row: accounts.Account, place: dict[str, Any] | None) -> dict[str, Any]:
+def _login(
+    round: Round, row: accounts.Account, place: dict[str, Any] | None, typed: list[str]
+) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "account": Ref("account", row.identity_id),
         "provider": row.provider,
@@ -164,6 +181,7 @@ def _login(round: Round, row: accounts.Account, place: dict[str, Any] | None) ->
         "expires_on": _day(row.expires_on),
         "share": {"skills": row.share_skills, "mcp": row.share_mcp, "history": row.share_history},
         "options": dict(row.options),
+        "models": accounts.typed_models(round.session, row, typed),
         "place": place,
     }
     if row.base_url:

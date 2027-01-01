@@ -40,11 +40,13 @@ describe('what a window can work with instead of an account', () => {
   })
 
   it('offers the models behind it', () => {
-    const model = (name: string, account: string, enabled = true) => ({ name, enabled, order: [{ account_id: account }] }) as unknown as GatewayModel
-    const models = [model('deepseek-chat', 'k1'), model('gpt-6', 'k2'), model('old', 'k1', false)]
+    const model = (name: string, account: string, more: Partial<GatewayModel> = {}) =>
+      ({ name, enabled: true, order: [{ account_id: account, model: `maker/${name}` }], ...more }) as unknown as GatewayModel
+    const models = [model('deepseek-chat', 'k1'), model('gpt-6', 'k2'), model('daily', 'k1', { alias_of: 'deepseek-chat' }), model('claude-*', 'k1', { alias_of: 'deepseek-chat' }), model('painter', 'k1', { makes: 'image' })]
     const [pool, account] = serviceChoices(claude, pools, accounts, providers, { keys: true, gateway: true })
-    expect(modelsOf(pool, models)).toEqual(['deepseek-chat'])
-    expect(modelsOf(account, models)).toEqual(['deepseek-chat'])
+    expect(modelsOf(pool, models).map((m) => m.name)).toEqual(['deepseek-chat', 'daily'])
+    expect(modelsOf(account, models).map((m) => m.name), 'without the gateway only what the service itself calls them').toEqual(['maker/deepseek-chat'])
+    expect(modelsOf(pool, [model('old', 'k1', { enabled: false })])).toEqual([])
     expect(modelsOf(undefined, models)).toEqual([])
   })
 })

@@ -101,14 +101,16 @@ def ask(asked: Question, outbound: Outbound, now: datetime) -> QuotaReading:
 
 
 def keep(session: Session, asked: Question, reading: QuotaReading, now: datetime) -> None:
-    row = session.get(Account, asked.account_id)
+    row = session.get(Account, asked.account_id, populate_existing=True)
     if row is not None and row.secret_sealed == asked.sealed and host_of(row) == asked.host:
         service.record_quota(session, row.id, reading, now)
 
 
 def read_now(session: Session, row: Account, box: SecretBox, outbound: Outbound, now: datetime) -> None:
     """For somebody who has pressed 刷新."""
-    if (asked := question(session, row, box, now)) is not None:
+    asked = question(session, row, box, now)
+    session.commit()  # the service may take its time: nobody waits for the database meanwhile
+    if asked is not None:
         keep(session, asked, ask(asked, outbound, now), now)
 
 

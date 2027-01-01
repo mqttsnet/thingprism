@@ -19,6 +19,7 @@ from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import Conflict, NotFound
 from thingprism.integrations.llm import KINDS, Kind, Model, Protocol, Upstream, UpstreamFailure
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.providers.vendors import maker_of
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import AccountModels
 from thingprism.modules.audit import service as audit
@@ -72,6 +73,10 @@ class Offer:
             if name in known.values():
                 return name
         return None if self.listed else name
+
+    def draws(self, name: str) -> bool:
+        """It has a model of this name for pictures, or for something no endpoint is for, such as films."""
+        return name in self.others and self.makes.get(name) in (None, "image")
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,11 +213,13 @@ def list_models(session: Session, workspace_id: uuid.UUID) -> list[GatewayModelO
                         account_id=o.account_id,
                         account_name=o.name,
                         typed=target in o.typed,
+                        model=o.model(target, talks=False),
                     )
                     for o in steps
                 ],
                 fallbacks=list(row.fallback_models or []) if row is not None else [],
                 makes=makes[name] if other else None,
+                maker=maker.id if (maker := maker_of(target)) is not None else None,
             )
         )
     return out
@@ -372,6 +379,17 @@ def known(session: Session, account_id: uuid.UUID) -> AccountModels:
         listed=any("typed" not in entry for entry in entries),
         typed=[entry["id"] for entry in entries if "typed" in entry],
     )
+
+
+def typed(session: Session, account: accounts.Account, before: Sequence[str]) -> list[str]:
+    """In the order they had ``before``, new ones behind."""
+    row, provider = session.get(GatewayCatalog, account.id), registry.get(account.provider)
+    if row is None or provider is None or provider.gateway is None:
+        return []
+    own = [entry["id"] for entry in row.models if "typed" in entry]
+    listed = {entry["name"] for entry in row.models if "typed" not in entry}
+    stay = [name for name in before if name in own or provider.gateway.name_of(name) in listed]
+    return [*stay, *(name for name in own if name not in stay)]
 
 
 def type_in(session: Session, account: accounts.Account, names: Sequence[str]) -> None:
