@@ -7151,6 +7151,91 @@
         "title": "KeepIn",
         "type": "object"
       },
+      "KeyOfferIn": {
+        "description": "An API key as a web page offers it.",
+        "properties": {
+          "address": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "api_key": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Api Key",
+            "type": "string"
+          },
+          "format": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "chat",
+              "messages",
+              "responses",
+              "generate"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "api_key"
+        ],
+        "title": "KeyOfferIn",
+        "type": "object"
+      },
+      "KeyOfferOut": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "known": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "object"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "base_url",
+          "host",
+          "options",
+          "known"
+        ],
+        "title": "KeyOfferOut",
+        "type": "object"
+      },
       "Kind": {
         "description": "What a runner can be asked to do.",
         "enum": [
@@ -31394,6 +31479,140 @@
           }
         },
         "summary": "Import Accounts",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/accounts/offer": {
+      "post": {
+        "description": "What adding a key from a link would mean. Nothing is kept, and nobody is asked.",
+        "operationId": "readKeyOffer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyOfferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyOfferOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Read Key Offer",
         "tags": [
           "accounts"
         ]

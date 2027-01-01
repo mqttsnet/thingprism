@@ -4,7 +4,7 @@ import { usePreferences } from '@/app/preferences'
 
 import { useAccounts, type Account } from './api'
 import { nextColor } from './colors'
-import { useSignInFlow } from './signInFlow'
+import { useSignInFlow, type OfferedKey } from './signInFlow'
 import { emptyForm, methodOf, missing, signInBody, signInOrder, type SignInForm } from './signInForm'
 import { useSignInRun } from './useSignInRun'
 import { useVendors, vendorName, type Provider, type Use, type VendorInfo } from './vendors'
@@ -61,6 +61,14 @@ export function useSignInSteps() {
     queue.value = ['gateway']
   }
 
+  function fillIn(offer: OfferedKey) {
+    vendor.value = vendorById.value.get(providerById.value.get(offer.provider)?.vendor_id ?? '')
+    keyVendor.value = vendor.value?.id ?? ''
+    Object.assign(form.value, { name: offer.name, apiKey: offer.key, baseUrl: offer.baseUrl, options: offer.options, models: offer.models })
+    queue.value = ['gateway']
+  }
+  const offer = computed(() => (flow.request?.kind === 'add' ? flow.request.offer : undefined))
+
   watch(
     () => flow.request,
     (request) => {
@@ -81,7 +89,8 @@ export function useSignInSteps() {
         vendor.value = vendorById.value.get(request.account.vendor_id)
         queue.value = [request.use]
         renewing.value = request.account.logins.some((l) => l.use === request.use)
-      } else if (request?.use === 'gateway') chooseKey()
+      } else if (request?.kind === 'add' && request.offer) fillIn(request.offer)
+      else if (request?.use === 'gateway') chooseKey()
       else if (request?.vendorId) {
         const wanted = vendorById.value.get(request.vendorId)
         if (wanted) chooseVendor(wanted)
@@ -96,7 +105,7 @@ export function useSignInSteps() {
     },
   )
   watch(keyVendor, (id) => {
-    if (use.value === 'gateway' && !existing.value) {
+    if (use.value === 'gateway' && !existing.value && vendor.value?.id !== id) {
       vendor.value = vendorById.value.get(id)
       form.value.baseUrl = ''
       form.value.options = {}
@@ -198,6 +207,7 @@ export function useSignInSteps() {
     keyVendors,
     renewing,
     seatId,
+    offer,
     ready,
     choice,
     run,

@@ -220,7 +220,7 @@ def _sorted_out(rows: Iterable[_Told], device: Device) -> tuple[list[_One], list
         try:
             if row.speaks is None or not row.address:
                 raise AppError.because(_why(row.why))
-            provider, base_url = _whose(row.address, row.speaks)
+            provider, base_url = whose(row.address, row.speaks)
             if base_url is not None and device.kind != "embedded" and _is_loopback(base_url):
                 raise AppError.because(reason("cc_switch_only_there", name=device.label))
         except AppError as exc:
@@ -245,7 +245,7 @@ def _why(code: str) -> Reason:
         return reason("cc_switch_no_key")
 
 
-def _whose(address: str, speaks: Protocol) -> tuple[Provider, str | None]:
+def whose(address: str, speaks: Protocol) -> tuple[Provider, str | None]:
     """The vendor whose own address it is, or a service of one's own with this address. Another path at the
     same vendor is not the same: plans for programming have one of their own, and speak what they speak."""
     checked = service.address(_ENDING.sub("", address.strip()))
@@ -272,7 +272,7 @@ def _is_loopback(address: str) -> bool:
     return host in ("localhost", "::1") or host.startswith("127.")
 
 
-def _host_of(provider: Provider, base_url: str | None) -> str:
+def host_of(provider: Provider, base_url: str | None) -> str:
     return urlsplit(base_url).netloc.lower() if base_url else next(iter(provider.hosts), "")
 
 
@@ -290,9 +290,9 @@ def _known(session: Session, ctx: WorkspaceContext, box: SecretBox, salt: bytes)
         with contextlib.suppress(AppError):
             key = service.secret(session, box, row.id)
             spoken = provider.gateway.configured(row.options).addresses if provider.gateway else {}
-            found.setdefault((key_print(salt, key), _host_of(provider, row.base_url)), set()).update(spoken)
+            found.setdefault((key_print(salt, key), host_of(provider, row.base_url)), set()).update(spoken)
     return found
 
 
 def _is_known(one: _One, known: Known) -> bool:
-    return one.speaks <= known.get((one.rows[0].print, _host_of(one.provider, one.base_url)), set())
+    return one.speaks <= known.get((one.rows[0].print, host_of(one.provider, one.base_url)), set())

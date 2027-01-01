@@ -15,7 +15,7 @@ from thingprism.modules.devices import service as devices
 from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext, require_permission, requires_feature
 
-from . import actions, batch, codes, from_cc_switch, service, sign_ins, using_resets
+from . import actions, batch, codes, from_cc_switch, offers, service, sign_ins, using_resets
 from .schemas import (
     AccountBatch,
     AccountBatchResult,
@@ -33,6 +33,8 @@ from .schemas import (
     CcSwitchTake,
     CcSwitchTaken,
     ExistingSignInOut,
+    KeyOfferIn,
+    KeyOfferOut,
     OtpCode,
     OtpIn,
     ResetUseOut,
@@ -94,6 +96,12 @@ def list_accounts(ctx: Reader, session: DB, use: Use | None = None) -> list[Acco
 def create_account(data: AccountIn, ctx: Manager, session: DB, box: Box, request: Request) -> AccountOut:
     """Add an API key. It is tried first; one that does not work is refused with the reason."""
     return sign_ins.add_key(session, ctx, data, box, outbound=request.app.state.outbound)
+
+
+@router.post("/accounts/offer", operation_id="readKeyOffer")
+def read_key_offer(data: KeyOfferIn, ctx: Manager, session: DB, box: Box) -> KeyOfferOut:
+    """What adding a key from a link would mean. Nothing is kept, and nobody is asked."""
+    return offers.read(session, ctx, data, box)
 
 
 @router.post("/accounts/batch", operation_id="batchAccounts")

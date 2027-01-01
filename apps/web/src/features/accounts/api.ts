@@ -106,6 +106,8 @@ export function useAccountApi() {
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/{account_id}/default', at(id)))),
     importKeys: (text: string) =>
       after(unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/import', { ...here(), body: { text } }))),
+    /** What adding a key from a link would mean. Nothing is kept. */
+    readOffer: (body: Schemas['KeyOfferIn']) => unwrap(api.POST('/api/workspaces/{workspace_id}/accounts/offer', { ...here(), body })),
     /** What CC Switch has on a computer of one's own. The keys stay there. */
     lookIntoCcSwitch: (deviceId: string) =>
       unwrap(
