@@ -107,7 +107,7 @@ def revert_api_config(machine: Machine, backups: Path) -> Path | None:
                     del document[name]
         return tomlkit.dumps(document)
 
-    changed = editing.change(path, edit, backups)
+    changed = editing.change(path, edit, backups, leaving=True)
     before.forget()
     return path if changed else None
 

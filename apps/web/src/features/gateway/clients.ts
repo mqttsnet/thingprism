@@ -9,6 +9,8 @@ export interface Client {
   icon: string
   /** The text for its configuration file. */
   config?: (address: string, key: string) => string
+  /** The file it goes into. */
+  file?: string
   /** A model name it insists on, which needs an alias here. */
   alias?: string
 }

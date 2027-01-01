@@ -28,6 +28,7 @@ const props = defineProps<{
   activeSmallModel?: string | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ switched: [] }>()
 
 const { allowed, workspace } = useWorkspace()
 const api = useDeviceApi()
@@ -126,6 +127,7 @@ async function submit() {
     if (res) {
       toastDone(t('devices.cli.switched', { account: res.value.account_name, tool: props.provider.name, path: res.value.config_path }))
       open.value = false
+      emit('switched')
     }
   } finally {
     busy.value = false

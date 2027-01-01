@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from thingprism.core.reasons import reason
 from thingprism.core.schemas import Reason, TokenCount
+from thingprism.integrations.toolkit import editing
 
 from .vendors import vendor
 
@@ -221,6 +222,7 @@ class CliApiSwitch:
         backups: Path,
         small_model: str | None = None,
     ) -> Path:
+        editing.ours(backups, api_key)
         if self.apply_both is None:
             return self.apply(machine, protocol, base_url, api_key, model, backups)
         return self.apply_both(machine, protocol, base_url, api_key, model, backups, small_model)

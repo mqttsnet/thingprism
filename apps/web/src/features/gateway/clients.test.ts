@@ -22,6 +22,7 @@ describe('applications', () => {
     for (const client of CLIENTS.filter((c) => c.config)) {
       const text = client.config!('http://127.0.0.1:8736', 'tpg_test')
       expect(text, client.id).toContain('http://127.0.0.1:8736')
+      expect(text, 'nothing else has to be set').toContain('tpg_test')
     }
   })
 

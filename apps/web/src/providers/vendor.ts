@@ -45,6 +45,8 @@ export interface Vendor {
     name: string
     icon: string
     config: (address: string, key: string) => string
+    /** The settings file that text goes into, where the text does not say it itself. */
+    file?: string
     /** A model name it insists on: the gateway needs an alias for it. */
     alias?: string
   }

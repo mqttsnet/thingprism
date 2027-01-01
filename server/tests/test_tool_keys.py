@@ -16,6 +16,7 @@ from sqlalchemy import select
 from thingprism.integrations.providers.base import CliApiSwitch, Machine, ToolFailed
 from thingprism.integrations.providers.claude.profile import without_other_service
 from thingprism.integrations.providers.registry import registry
+from thingprism.integrations.toolkit import editing
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.modules.devices import service
 from thingprism.modules.identity.models import User
@@ -26,7 +27,7 @@ from thingprism.runner.protocol import Command, Kind
 from .conftest import OWNER, add_member, login_as
 from .hub import Hub
 
-KEY = "sk-canary-1"
+KEY = "sk-canary-0123456789abcdef"
 ADDRESS = "https://relay.example"
 SIGNED_IN = '{"auth_mode": "chatgpt", "OPENAI_API_KEY": null, "tokens": {"access_token": "canary-token"}}'
 
@@ -161,6 +162,45 @@ def test_a_key_is_kept_where_only_the_user_reads_it(here: Here, tool: str) -> No
     for path in here.backups.rglob("*"):
         if path.is_file():
             assert stat.S_IMODE(path.stat().st_mode) == 0o600, path
+
+
+def kept(here: Here) -> list[str]:
+    return [p.read_text() for p in here.backups.rglob("*") if p.is_file()]
+
+
+@pytest.mark.parametrize("tool", MINE)
+def test_no_backup_has_a_key_of_ours(here: Here, tool: str) -> None:
+    """The file forgets the key when it is taken back, and the backups would have kept it for months."""
+    name, text = MINE[tool]
+    path = here.write(name, text)
+    here.switch(tool, "big")
+    here.switch(tool, "small")
+    editing.change(path, lambda now: now + "\n", here.backups)  # as when an MCP server is added meanwhile
+    assert not any(KEY in each for each in kept(here)) and any(editing.BLANK in each for each in kept(here))
+    here.back(tool)
+    assert not any(KEY in each for each in kept(here))
+    assert text in kept(here), "what was there before anything of ours is whole"
+
+
+@pytest.mark.parametrize("tool", MINE)
+def test_a_key_from_an_earlier_version_goes_from_the_backups_as_well(here: Here, tool: str) -> None:
+    """That version kept the whole file, and did not write down which key was ours."""
+    here.write(*MINE[tool])
+    with pytest.MonkeyPatch.context() as before:
+        before.setattr(editing, "ours", lambda *_: None)
+        here.switch(tool, "big")
+        here.switch(tool, "small", address="https://second.example")
+    assert any(KEY in each for each in kept(here))
+    here.back(tool)
+    assert not any(KEY in each for each in kept(here))
+
+
+def test_the_users_own_key_stays_in_their_backup(here: Here) -> None:
+    mine = '{"env": {"ANTHROPIC_AUTH_TOKEN": "sk-mine-0123456789abcdef", "ANTHROPIC_BASE_URL": "https://mine.example"}}'
+    path = here.write(".claude/settings.json", mine)
+    here.switch("claude")
+    here.back("claude")
+    assert mine in kept(here) and loaded(path) == json.loads(mine)
 
 
 # ---------------------------------------------------------------- one by one

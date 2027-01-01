@@ -8,7 +8,8 @@ export default defineVendor({
   gateway: {
     name: 'Claude Code',
     icon: 'claude',
-    config: (address, key) => `ANTHROPIC_BASE_URL=${address}\nANTHROPIC_AUTH_TOKEN=${key}`,
+    file: '~/.claude/settings.json',
+    config: (address, key) => JSON.stringify({ env: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key } }, null, 2),
     alias: 'claude-*',
   },
 })

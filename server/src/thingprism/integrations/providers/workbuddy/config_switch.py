@@ -105,7 +105,7 @@ def revert_api_config(machine: Machine, backups: Path) -> Path | None:
     path = _path(machine)
     if not path.is_file():
         return None
-    return path if editing.change(path, _without_ours, backups) else None
+    return path if editing.change(path, _without_ours, backups, leaving=True) else None
 
 
 API_SWITCH = CliApiSwitch(
