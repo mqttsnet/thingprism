@@ -71,6 +71,10 @@ def back(session: Session, row: Account) -> Card:
     return card(row, reason("line_quota_back"), left=left)
 
 
+def low_balance(row: Account, amount: str) -> Card:
+    return card(row, reason("line_balance_low", amount=amount), CardAction(do="look"))
+
+
 def signed_out(row: Account) -> Card:
     if row.login_method == LoginMethod.API_KEY:
         return card(row, reason("line_key"), CardAction(do="replace_key"))

@@ -6,7 +6,7 @@ from the usual ones). Accounts of these vendors serve the gateway only.
 
 from typing import TYPE_CHECKING
 
-from ..base import Descriptor, LoginMethod, Provider, ProviderKind, Use
+from ..base import Balance, Descriptor, LoginMethod, Provider, ProviderKind, Use
 
 if TYPE_CHECKING:
     from thingprism.integrations.llm.upstream import Upstream
@@ -22,6 +22,7 @@ def api_vendor(
     icon: str = "",
     needs_base_url: bool = False,
     gateway: "Upstream | None" = None,
+    balance: Balance | None = None,
 ) -> Provider:
     return Provider(
         descriptor=Descriptor(
@@ -37,4 +38,5 @@ def api_vendor(
         ),
         hosts=hosts,
         gateway=gateway,
+        balance=balance,
     )

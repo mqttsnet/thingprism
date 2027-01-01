@@ -189,6 +189,12 @@ def asked(
     state.asked_at, state.next_at = now, again
 
 
+def forget(session: Session, account_id: uuid.UUID) -> None:
+    """It has another key now: the numbers were of the one before."""
+    session.execute(delete(QuotaWindowRow).where(QuotaWindowRow.account_id == account_id))
+    session.execute(delete(QuotaState).where(QuotaState.account_id == account_id))
+
+
 def hurry(session: Session, account_id: uuid.UUID, now: datetime) -> None:
     """Read as soon as possible, unless a reading is on its way or has just failed."""
     state = session.get(QuotaState, account_id)

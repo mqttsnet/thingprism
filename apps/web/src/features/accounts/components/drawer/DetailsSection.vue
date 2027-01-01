@@ -10,6 +10,7 @@ import UiButton from '@/shared/ui/UiButton.vue'
 
 import { useAccountModels, useAccounts, type Account } from '../../api'
 import { colorName, useAccountColors } from '../../colors'
+import { mainWindows } from '../../quota'
 import { enumOptionsOf } from '../../signInForm'
 import { accountHint } from '../../state'
 import { useAccountActions } from '../../useAccountActions'
@@ -35,6 +36,9 @@ watch(
 async function setColor(next: string) {
   if (next !== props.account.color && !(await actions.change(props.account, { color: next }))) color.value = props.account.color
 }
+
+/** Only some services tell it. */
+const balance = computed(() => props.account.kind === 'api' && mainWindows(props.account).some((w) => w.amount != null))
 
 const SOON_DAYS = 7
 const expiryDays = computed(() => daysLeft(props.account.expires_on, props.now))
@@ -87,6 +91,10 @@ const protocolLabel = computed(() => {
       <KeyValue v-if="actions.canApplyToCli(account)" :name="t('accounts.drawer.cliSwitch')">
         {{ t('accounts.drawer.cliSwitchHint') }}
         <template #action><UiButton kind="link" @click="actions.applyToCli(account)">{{ t('accounts.action.applyCli') }}</UiButton></template>
+      </KeyValue>
+      <KeyValue v-if="editable && (balance || account.balance_alert)" :name="t('accounts.balanceAlert.name')">
+        {{ account.balance_alert ? t('accounts.balanceAlert.below', { amount: account.balance_alert }) : t('accounts.balanceAlert.off') }}
+        <template #action><UiButton kind="link" @click="actions.setBalanceAlert(account)">{{ t('common.change') }}</UiButton></template>
       </KeyValue>
       <KeyValue v-if="account.plan" :name="t('accounts.drawer.plan')">{{ account.plan }}</KeyValue>
       <KeyValue v-if="editable || account.expires_on" :name="t('accounts.drawer.expiresOn')">

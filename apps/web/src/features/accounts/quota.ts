@@ -31,6 +31,9 @@ export function leadWindow(account: WithQuota): QuotaWindow | undefined {
  */
 export const metered = (account: Pick<Account, 'kind' | 'quota'>): boolean => account.kind === 'api' && !mainWindows(account).length
 
+/** An amount without a percentage: there is nothing to draw, and nothing that is unknown either. */
+export const isAmount = (window: QuotaWindow): boolean => window.amount != null && window.remaining == null
+
 /** The tightest known window, which decides whether the account can still be used. */
 export function tightest(account: WithQuota): number | null {
   const known = mainWindows(account).flatMap((w) => (w.remaining == null ? [] : [w.remaining]))

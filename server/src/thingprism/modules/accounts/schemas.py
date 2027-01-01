@@ -116,6 +116,8 @@ class AccountOut(BaseModel):
     share: Share
     options: dict[str, Any]
     quota: QuotaOut | None
+    """Of the team's API keys only for who looks after them."""
+    balance_alert: float | None
     """``None``: the provider reports none."""
     reset_use: ResetUseOut | None = None
     cooldown_until: datetime | None
@@ -203,6 +205,8 @@ class AccountUpdate(BaseModel):
     base_url: str | None = Field(default=None, max_length=2048)
     models: ModelNames | None = None
     """The names somebody types in place of the ones typed before; what the service lists stays."""
+    balance_alert: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
+    """Of an API key: tell once when less than this is left, in the currency of the service. Null: never."""
 
     @field_validator("tags")
     @classmethod

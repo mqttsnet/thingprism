@@ -110,7 +110,7 @@ def members_of(
             resting_until=state.resting_until,
             windows=tuple(
                 Window(w.kind, w.remaining, w.resets_at)
-                for w in state.quota.windows
+                for w in state.limits
                 if w.scope in ("", model) and not _is_balance(w)
             ),
             fresh=state.fresh,

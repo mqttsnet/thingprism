@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from thingprism.core.db import Base, Timestamped, utcnow
@@ -78,6 +78,8 @@ class Account(Timestamped, Base):
     identity_hint: Mapped[str | None] = mapped_column(String(80))
     """The installation ID the official program made for this account, masked. Shown, never compared."""
     base_url: Mapped[str | None] = mapped_column(String(2048))
+    balance_alert: Mapped[float | None]
+    """Of an API key: tell its admins once when less than this is left, in the currency of the service."""
     secret_sealed: Mapped[str | None] = mapped_column(Text)
     key_hint: Mapped[str | None] = mapped_column(String(16))
     otp_sealed: Mapped[str | None] = mapped_column(Text)
@@ -117,6 +119,8 @@ class QuotaState(Base):
     """The vendor's ``Resets`` of the latest reading. ``None``: it told none, or there are none."""
     confirm: Mapped[bool] = mapped_column(default=False)
     """A number jumped back up before its reset: read once more before believing it."""
+    balance_told: Mapped[bool] = mapped_column(default=False, server_default=false())
+    """It was told that the balance is below ``balance_alert``. Again only after it was above it."""
 
 
 class ResetUse(Base):

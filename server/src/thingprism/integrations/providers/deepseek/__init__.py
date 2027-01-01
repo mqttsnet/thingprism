@@ -1,6 +1,7 @@
 """The DeepSeek API."""
 
 from ..common.api_vendor import api_vendor
+from .balance import DeepSeekBalance
 from .gateway import GATEWAY
 
 PROVIDER = api_vendor(
@@ -10,4 +11,5 @@ PROVIDER = api_vendor(
     order=240,
     hosts=("api.deepseek.com",),
     gateway=GATEWAY,
+    balance=DeepSeekBalance(),
 )

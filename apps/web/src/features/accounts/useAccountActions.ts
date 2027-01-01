@@ -10,6 +10,7 @@ import { toastDone, toastError, toastUndo } from '@/shared/ui/toast'
 
 import { useAccountApi, type Account, type AccountBatch, type AccountUpdate } from './api'
 import { askModelNames } from './modelNames'
+import { leadWindow } from './quota'
 import { enumOptionsOf } from './signInForm'
 import { ignoresProxy, ignoresProxyText, useVendors } from './vendors'
 
@@ -129,6 +130,18 @@ export function useAccountActions() {
       check: (value) => (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value) ? null : t('accounts.expiryWrong')),
     })
     if (text !== null) await change(account, { expires_on: text || null })
+  }
+
+  /** Empty: nothing is said. The amount is in the currency of the service, as the balance itself. */
+  async function setBalanceAlert(account: Account) {
+    const text = await askText({
+      title: t('accounts.balanceAlert.title'),
+      description: t('accounts.balanceAlert.hint', { amount: leadWindow(account)?.amount ?? t('common.unknown') }),
+      value: account.balance_alert?.toString() ?? '',
+      placeholder: t('accounts.balanceAlert.example'),
+      check: (value) => (value === '' || Number(value) > 0 ? null : t('accounts.balanceAlert.wrong')),
+    })
+    if (text !== null) await change(account, { balance_alert: text ? Number(text) : null })
   }
 
   async function setNote(account: Account) {
@@ -270,6 +283,7 @@ export function useAccountActions() {
     addTag,
     removeTag,
     setExpiry,
+    setBalanceAlert,
     setNote,
     setProtocol,
     typeModels,

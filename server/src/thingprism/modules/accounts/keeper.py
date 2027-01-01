@@ -24,7 +24,7 @@ from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.web import Outbound
 from thingprism.modules.devices import service as devices
 
-from . import expiring, quota, resetting, service, sign_ins, using_resets
+from . import balances, expiring, quota, resetting, service, sign_ins, using_resets
 from .models import Account, QuotaState
 from .schemas import AccountStatus
 
@@ -32,6 +32,8 @@ log = logging.getLogger("thingprism.accounts")
 
 AT_ONCE = 4
 """Readings asked for per round."""
+BALANCES_AT_ONCE = 2
+"""The server waits for each of them itself."""
 ANSWER_WITHIN = timedelta(minutes=3)
 
 
@@ -74,6 +76,7 @@ class AccountKeeper:
             for row in due:
                 ask(session, row, self._box, now)
         self._try_keys()
+        balances.round_of(self._factory, self._box, self._outbound, now, BALANCES_AT_ONCE)
         return len(due)
 
     def _try_keys(self) -> None:
