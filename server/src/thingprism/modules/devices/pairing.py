@@ -30,7 +30,7 @@ from thingprism.runner.protocol import Kind
 from . import service
 from .models import Device, DevicePairing
 from .reasons import reason
-from .schemas import PairingOut, PairingState
+from .schemas import PairingByHand, PairingFile, PairingOut, PairingState
 
 GOOD_FOR = timedelta(minutes=10)
 NEVER_CAME = timedelta(hours=1)
@@ -70,6 +70,7 @@ def begin(
         link=link.page,
         app_link=link.app,
         command=_command(link) if released else None,
+        by_hand=_by_hand(link) if released else None,
         expires_at=row.expires_at,
         problem=reason("pairing_only_here", host=link.host) if _only_here(link) else None,
     )
@@ -79,6 +80,20 @@ def _command(link: joining.JoinLink) -> str:
     """For a computer without a screen: fetch the program of this very version, so that both sides understand
     each other, and connect. It stays in the history of that terminal; the link is good once."""
     return f"curl -fsSL {installed.script_address(__version__)} | sh -s -- {shlex.quote(link.page)}"
+
+
+def _by_hand(link: joining.JoinLink) -> PairingByHand:
+    files = [PairingFile(name=installed.SCRIPT, address=installed.script_address(__version__))]
+    for architecture in installed.ARCHITECTURES:
+        files.append(
+            PairingFile(
+                architecture=architecture,
+                name=installed.program_name(__version__, architecture),
+                address=installed.program_address(__version__, architecture),
+            )
+        )
+    command = f"THINGPRISM_FROM=. sh {installed.SCRIPT} {shlex.quote(link.page)}"
+    return PairingByHand(files=files, command=command)
 
 
 def _only_here(link: joining.JoinLink) -> bool:

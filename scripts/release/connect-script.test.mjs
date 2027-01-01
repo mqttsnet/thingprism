@@ -26,7 +26,7 @@ function programs(says = VERSION) {
 }
 
 /** Runs the script as a user of a Linux computer does, with stand-ins for what asks the system and fetches. */
-function run(dir, script, args, { arch = 'x86_64', libc = 'glibc 2.36', env = {}, shell = 'sh', home = mkdtempSync(join(tmpdir(), 'tp-home-')) } = {}) {
+function run(dir, script, args, { arch = 'x86_64', libc = 'glibc 2.36', env = {}, shell = 'sh', cwd, home = mkdtempSync(join(tmpdir(), 'tp-home-')) } = {}) {
   const bin = join(home, 'bin')
   mkdirSync(bin, { recursive: true })
   const tools = {
@@ -46,6 +46,7 @@ cp "${dir}/$(basename "$address")" "$file"`,
     input: script,
     encoding: 'utf8',
     env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, LANG: 'en_US.UTF-8', ...env },
+    cwd,
     detached: true, // no terminal to ask at
   })
   const fetched = existsSync(join(home, 'fetched')) ? readFileSync(join(home, 'fetched'), 'utf8').trim() : ''
@@ -105,7 +106,7 @@ test('a program of the same name that is not ours stays', () => {
   assert.equal(readFileSync(named, 'utf8'), 'mine')
   assert.match(done.stderr, /was left alone\. This one is .*app\/current\/thingprism/)
   assert.match(done.stdout, /called: connect x --yes/)
-  assert.doesNotMatch(done.stderr, /add ~\/\.local\/bin to PATH/)
+  assert.doesNotMatch(done.stderr, /export PATH/)
 })
 
 test('again is no harm, and ours is renewed', () => {
@@ -114,6 +115,52 @@ test('again is no harm, and ours is renewed', () => {
   const again = run(dir, build(dir, VERSION), ['x', '--yes'], { home: first.home })
   assert.equal(again.status, 0, again.stderr)
   assert.doesNotMatch(again.stderr, /left alone/)
+})
+
+test('it says how the program is found by its name', () => {
+  const dir = programs()
+  const script = build(dir, VERSION)
+  const first = run(dir, script, ['x', '--yes'])
+  assert.match(first.stderr, /add it to ~\/\.profile to keep it:\n {2}export PATH="\$HOME\/\.local\/bin:\$PATH"/)
+  const home = mkdtempSync(join(tmpdir(), 'tp-home-'))
+  writeFileSync(join(home, '.profile'), 'if [ -d "$HOME/.local/bin" ] ; then PATH="$HOME/.local/bin:$PATH"; fi\n')
+  assert.match(run(dir, script, ['x', '--yes'], { home }).stderr, /after you have signed in again/)
+  const there = mkdtempSync(join(tmpdir(), 'tp-home-'))
+  const done = run(dir, script, ['x', '--yes'], { home: there, env: { PATH: `${there}/bin:${there}/.local/bin:/usr/bin:/bin` } })
+  assert.doesNotMatch(done.stderr, /export PATH/)
+})
+
+test('where GitHub cannot be opened it says how to use a mirror', () => {
+  const dir = programs()
+  const script = build(dir, VERSION)
+  const done = run(mkdtempSync(join(tmpdir(), 'tp-none-')), script, ['x', '--yes'])
+  assert.equal(done.status, 1)
+  assert.match(done.stderr, new RegExp(`THINGPRISM_MIRROR=.* sh .*${programName(VERSION, 'x64')}`))
+  assert.deepEqual(done.apps, [])
+})
+
+test('the file may have been copied there by hand, and is checked all the same', () => {
+  const dir = programs()
+  const script = build(dir, VERSION)
+  for (const from of [dir, '.']) {
+    const done = run(dir, script, ['x', '--yes'], { env: { THINGPRISM_FROM: from }, cwd: dir })
+    assert.equal(done.status, 0, done.stderr)
+    assert.equal(done.fetched, '', 'nothing is fetched')
+    assert.match(done.stdout, /called: connect x --yes/)
+  }
+  assert.match(run(dir, script, ['--update'], { env: { THINGPRISM_FROM: dir } }).stdout, /called: update --done/)
+
+  const empty = mkdtempSync(join(tmpdir(), 'tp-none-'))
+  const missing = run(dir, script, ['x', '--yes'], { arch: 'aarch64', env: { THINGPRISM_FROM: empty } })
+  assert.equal(missing.status, 1)
+  assert.match(missing.stderr, new RegExp(`no ${programName(VERSION, 'arm64')} in the folder`), 'it names the one for its processor')
+  writeFileSync(join(empty, programName(VERSION, 'x64')), 'something else')
+  const other = run(dir, script, ['x', '--yes'], { env: { THINGPRISM_FROM: empty } })
+  assert.match(other.stderr, /not what was published/)
+  for (const done of [missing, other]) {
+    assert.equal(done.fetched, '')
+    assert.equal(existsSync(join(done.home, '.thingprism')), false, 'nothing is left behind')
+  }
 })
 
 test('an update puts the version in place and hands over to it', () => {

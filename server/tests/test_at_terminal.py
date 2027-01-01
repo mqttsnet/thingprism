@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from thingprism import cli
 from thingprism.core.db import utcnow
 from thingprism.core.schemas import Reason
 from thingprism.core.security import token_digest
@@ -316,6 +317,81 @@ def test_windows_of_one_name_are_told_apart(
     assert at_terminal._choose(there, "没有") is None
     told = capsys.readouterr().err
     assert "没有" in told and told.count("公司") == 2
+
+
+def test_without_a_name_the_windows_are_shown(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def found(name: str, state: str) -> at_terminal.Found:
+        shown = WindowHere(id=uuid.uuid4(), name=name, tool="Codex", state=state)
+        return at_terminal.Found(SimpleNamespace(workspace="家", id="a1"), shown)  # type: ignore[arg-type]
+
+    there = [found("公司", "stopped"), found("家里", "running")]
+    answers = iter(["2", "", "1"])
+    monkeypatch.setattr("builtins.input", lambda _question: next(answers))
+    assert at_terminal._choose(there, None) is there[1]
+    first, second = capsys.readouterr().out.splitlines()[1:]
+    assert "公司" in first and "开着" not in first and second.endswith("开着")
+    assert at_terminal._choose(there, None) is None
+    assert at_terminal._choose(there[:1], None) is there[0], "nothing starts before somebody has chosen it"
+
+
+def test_a_window_that_is_open_needs_no_server(
+    hub: Hub, server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The connection is down. What runs here can be shown all the same, and what does not is not said to be
+    missing."""
+    connect(hub, server, tmp_path)
+    root = tmp_path
+    [connection] = Connections(root).all()
+
+    def nobody(*_: Any, **_more: Any) -> Any:
+        raise LinkError("x", answered=False)
+
+    monkeypatch.setattr(HttpLink, "windows", nobody)
+    monkeypatch.setattr(attach, "problem_here", lambda: None)
+    assert at_terminal.open_window(root, "公司") == 1
+    told = capsys.readouterr().err
+    assert "连不上" in told and "还没有窗口" not in told
+
+    spec = SimpleNamespace(name="公司")
+    record = SimpleNamespace(
+        spec=spec, instance_id=uuid.uuid4(), run_id=uuid.uuid4(), provider=TOOL, screen=True
+    )
+    screen = object()
+    monkeypatch.setattr(at_terminal.Records, "all", lambda _self: [record])
+    monkeypatch.setattr(known, "find", lambda _folder, run: screen if run == record.run_id else None)
+    shown: list[Any] = []
+    monkeypatch.setattr(attach, "show", lambda *what: shown.append(what) or 0)
+    assert at_terminal.open_window(root, "公司") == 0 and shown == [("公司", screen)]
+    assert at_terminal.open_window(root, "家里") == 1
+    told = capsys.readouterr().err
+    assert "「家里」没有开着" in told and "找不到" not in told, "it may well be there"
+    assert "公司" in told, "those that are open are named"
+    assert connection.workspace
+
+
+def test_the_help_has_what_can_be_done_there(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def says(*argv: str) -> tuple[Any, str]:
+        with pytest.raises(SystemExit) as ended:
+            cli.main(list(argv))
+        told = capsys.readouterr()
+        return ended.value.code, told.out + told.err
+
+    assert "migrate" in says("--help")[1], "a server's program has all of it"
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setitem(os.environ, "LC_ALL", "zh_CN.UTF-8")
+    for argv in ((), ("--help",), ("help",), ("open", "--help")):
+        code, told = says(*argv)
+        assert code == 0 and "列出这台电脑上的窗口" in told and "migrate" not in told
+    code, told = says("opne", "公司")
+    assert code == 2 and "没有「opne」这个命令" in told and "thingprism open" in told
+    monkeypatch.setitem(os.environ, "LC_ALL", "en_US.UTF-8")
+    assert "list the windows of this computer" in says("--help")[1]
+    (tmp_path / "web").mkdir()
+    assert "migrate" in says("--help")[1], "the desktop app's own program is no such thing"
 
 
 @pytest.mark.parametrize(

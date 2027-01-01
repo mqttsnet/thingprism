@@ -33,12 +33,13 @@ def means(wanted: str, number: uuid.UUID) -> bool:
     return len(wanted) >= SHORTEST and (text.startswith(wanted) or text.endswith(wanted))
 
 
-def find(run_folders: Sequence[Path], wanted: str) -> tuple[Record, ScreenId] | list[Record]:
-    """By name, or by a part of the number. Several or none: the ones there are, to choose from.
+def find(run_folders: Sequence[Path], wanted: str | None) -> tuple[Record, ScreenId] | list[Record]:
+    """By name, or by a part of the number; ``None``: the only one there is. Several or none: the ones there
+    are, to choose from.
     ``run_folders``: the app's own windows, and those of every server this computer works for."""
     there = [(folder, r) for folder in run_folders for r in Records(folder).all() if r.screen]
-    named = [(f, r) for f, r in there if r.spec.name == wanted]
-    named = named or [(f, r) for f, r in there if means(wanted, r.instance_id)]
+    named = [(f, r) for f, r in there if wanted is None or r.spec.name == wanted]
+    named = named or [(f, r) for f, r in there if wanted is not None and means(wanted, r.instance_id)]
     if len(named) == 1:
         folder, record = named[0]
         if (screen := known.find(folder, record.run_id)) is not None:
@@ -53,13 +54,16 @@ def problem_here() -> str | None:
     return None if sys.stdin.isatty() and sys.stdout.isatty() else say("only_in_terminal")
 
 
-def run(run_folders: Sequence[Path], wanted: str) -> int:
+def run(run_folders: Sequence[Path], wanted: str | None) -> int:
     if (problem := problem_here()) is not None:
         print(problem, file=sys.stderr)
         return 2
     found = find(run_folders, wanted)
     if isinstance(found, list):
-        print(say("window_unknown", name=wanted) if found else say("screens_none"), file=sys.stderr)
+        words = say("screens_none") if not found else say("say_which", command="attach")
+        if found and wanted is not None:
+            words = say("window_unknown", name=wanted)
+        print(words, file=sys.stderr)
         for record in found:
             print(plain(f"  {str(record.instance_id)[-8:]}  {record.spec.name}"), file=sys.stderr)
         return 1

@@ -190,12 +190,13 @@ A Linux computer without a screen (a server or a NAS, x64 or arm64) needs no des
 
 | Command | What it does |
 |---------|--------------|
+| `thingprism open` | Lists the windows of this computer, to choose one |
 | `thingprism open <window>` | Opens a window in this terminal, with the checks of the button on the page: not without its proxy. Ctrl+] leaves, and the window goes on |
 | `thingprism attach <window>` | Shows a window that is open already |
 | `thingprism update` | Changes to the newest version. Open windows are not touched |
 | `thingprism uninstall` | Disconnects every server and removes the program and what starts it. Sign-ins stay, unless you add `--forget` |
 
-It needs glibc 2.28 or later: Debian 10, Ubuntu 20.04, RHEL 8 and up. Alpine is not supported yet. Where GitHub cannot be reached, `THINGPRISM_MIRROR` says where else to fetch the program from. Always take the script itself from the official address: the checksums are in it.
+It needs glibc 2.28 or later: Debian 10, Ubuntu 20.04, RHEL 8 and up. Alpine is not supported yet. Where GitHub cannot be reached, `THINGPRISM_MIRROR` says where else to fetch the program from. Always take the script itself from the official address: the checksums are in it. For a computer that cannot open GitHub at all, follow the three steps under “GitHub cannot be opened?” on the page: download `connect.sh` and the program on another computer, copy them over, and run the line it gives in that folder. To update, do the same with the files of the new version and run `THINGPRISM_FROM=. sh connect.sh --update`.
 
 The computer belongs to you. Sign-ins stay on it, kept apart from your own accounts in the app. The computer calls the server, so nothing has to be opened on your router. A server outside your own network needs HTTPS. You can disconnect at any time, on either side.
 

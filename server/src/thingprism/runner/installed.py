@@ -28,9 +28,25 @@ SCRIPT = "connect.sh"
 LONGEST_SCRIPT = 256 * 1024
 
 
+ARCHITECTURES = ("x64", "arm64")
+
+
 def script_address(version: str) -> str:
     """Always from the project itself. Only the file it downloads may come from somewhere else."""
-    return f"https://github.com/{REPOSITORY}/releases/download/v{version}/{SCRIPT}"
+    return _address(version, SCRIPT)
+
+
+def program_name(version: str, architecture: str) -> str:
+    """As the release calls it (``scripts/release/connect-script.mjs``)."""
+    return f"ThingPrism_{version}_linux-{architecture}.tar.gz"
+
+
+def program_address(version: str, architecture: str) -> str:
+    return _address(version, program_name(version, architecture))
+
+
+def _address(version: str, file: str) -> str:
+    return f"https://github.com/{REPOSITORY}/releases/download/v{version}/{file}"
 
 
 def app_folder(root: Path) -> Path:
@@ -45,6 +61,13 @@ def program(root: Path) -> Path | None:
         if getattr(sys, "frozen", False) and current.is_file() and _is_in(sys.executable, root)
         else None
     )
+
+
+def without_page() -> bool:
+    """This is the program for a computer without a screen. It can do what the server does, but has no page,
+    so nobody uses it for that (``deploy/headless/Dockerfile``)."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    return bundle is not None and not (Path(bundle) / "web").is_dir()
 
 
 def _is_in(path: str, root: Path) -> bool:

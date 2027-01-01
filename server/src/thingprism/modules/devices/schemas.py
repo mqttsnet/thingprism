@@ -154,6 +154,22 @@ class ToolRevertAccountOut(BaseModel):
     config_path: str | None = None
 
 
+class PairingFile(BaseModel):
+    architecture: str | None = None
+    """Of the processor it is for: ``x64``, ``arm64``. ``None``: for all."""
+    name: str
+    address: str
+
+
+class PairingByHand(BaseModel):
+    """For a computer that cannot open GitHub: what to fetch on another one, and what to run where it was
+    copied to. This server does not pass the files on: whoever had it in their hands could then run anything
+    on every computer that is connected."""
+
+    files: list[PairingFile]
+    command: str
+
+
 class PairingOut(BaseModel):
     """Shown once. ``link`` holds everything; the rest are other ways to hand it over."""
 
@@ -165,6 +181,8 @@ class PairingOut(BaseModel):
     command: str | None
     """For a computer without a screen: fetches the program and connects. ``None``: this version was never
     published, so there is nothing to fetch."""
+    by_hand: PairingByHand | None = None
+    """The same in steps, as there is a ``command``."""
     problem: Reason | None = None
     """The link leads nowhere from another computer: this page was opened as ``localhost``."""
     expires_at: datetime

@@ -8331,12 +8331,34 @@ export interface components {
             to_address: string;
         };
         /**
+         * PairingByHand
+         * @description For a computer that cannot open GitHub: what to fetch on another one, and what to run where it was
+         *     copied to. This server does not pass the files on: whoever had it in their hands could then run anything
+         *     on every computer that is connected.
+         */
+        PairingByHand: {
+            /** Command */
+            command: string;
+            /** Files */
+            files: components["schemas"]["PairingFile"][];
+        };
+        /** PairingFile */
+        PairingFile: {
+            /** Address */
+            address: string;
+            /** Architecture */
+            architecture?: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
          * PairingOut
          * @description Shown once. ``link`` holds everything; the rest are other ways to hand it over.
          */
         PairingOut: {
             /** App Link */
             app_link: string;
+            by_hand?: components["schemas"]["PairingByHand"] | null;
             /** Code */
             code: string;
             /** Command */

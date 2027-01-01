@@ -28,6 +28,8 @@ const client = useQueryClient()
 const screen = ref<'with' | 'without'>('with')
 /** The computer that has connected. */
 const arrived = ref<string | null>(null)
+/** That computer cannot open GitHub. Stays open when the link was made anew: copying files takes its time. */
+const byHand = ref(false)
 const done = ref(false)
 const { pairing, over, busy, start, stop } = usePairing((deviceId) => {
   arrived.value = deviceId
@@ -41,6 +43,7 @@ watch(open, (is) => {
   done.value = false
   arrived.value = null
   screen.value = 'with'
+  byHand.value = false
   void start()
 })
 const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.value)?.name : undefined) ?? t('devices.connect.newOne'))
@@ -87,6 +90,24 @@ const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.valu
           <li>{{ t('devices.connect.about.asks') }}</li>
           <li>{{ t('devices.connect.about.once') }}</li>
         </ul>
+        <template v-if="pairing.by_hand">
+          <UiButton kind="link" :icon="byHand ? 'down' : 'next'" :aria-expanded="byHand" class="fold" @click="byHand = !byHand">{{ t('devices.connect.byHand.title') }}</UiButton>
+          <ol v-if="byHand" class="hand">
+            <li>
+              <p>{{ t('devices.connect.byHand.fetch') }}</p>
+              <UiButton v-for="file in pairing.by_hand.files" :key="file.name" kind="link" icon="down2" @click="openExternal(file.address)">{{ file.name }}</UiButton>
+              <p class="tp-sub">{{ t('devices.connect.byHand.which') }}</p>
+            </li>
+            <li>
+              <p>{{ t('devices.connect.byHand.copy') }}</p>
+            </li>
+            <li>
+              <p>{{ t('devices.connect.byHand.run') }}</p>
+              <CopyRow :name="t('devices.connect.command')" :value="pairing.by_hand.command" multiline data-testid="pairing-by-hand" />
+              <p class="tp-sub">{{ t('devices.connect.byHand.late') }}</p>
+            </li>
+          </ol>
+        </template>
       </div>
       <p v-else class="without">{{ t('devices.connect.notPublished') }}</p>
       <p v-if="screen === 'with' || pairing.command" class="tp-sub waiting"><Icon name="refresh" :size="15" />{{ t('devices.connect.waiting', { time: clockText(pairing.expires_at) }) }}</p>
@@ -155,6 +176,14 @@ li > :deep(.copy) {
   gap: 5px;
   padding-left: 18px;
   list-style: disc;
+}
+
+.fold {
+  justify-self: start;
+}
+
+.hand {
+  margin-top: 4px;
 }
 
 .waiting {
