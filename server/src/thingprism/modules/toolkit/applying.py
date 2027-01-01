@@ -38,11 +38,13 @@ def apply(
     changes: Sequence[dict[str, Any]],
     *,
     label: str = "",
-) -> None:
-    """Raises the first thing that went wrong."""
-    for why in apply_each(session, ctx, device_id, changes, label=label):
+) -> list[dict[str, Any]]:
+    """What the computer says of each. Raises the first thing that went wrong."""
+    answers = _answers(session, ctx, device_id, changes, label=label)
+    for why, _ in answers:
         if why is not None:
             raise Conflict.because(why)
+    return [result for _, result in answers]
 
 
 def apply_each(
@@ -53,13 +55,24 @@ def apply_each(
     *,
     label: str = "",
 ) -> list[Reason | None]:
+    return [why for why, _ in _answers(session, ctx, device_id, changes, label=label)]
+
+
+def _answers(
+    session: Session,
+    ctx: WorkspaceContext,
+    device_id: uuid.UUID,
+    changes: Sequence[dict[str, Any]],
+    *,
+    label: str,
+) -> list[tuple[Reason | None, dict[str, Any]]]:
     refs = {"device_id": device_id}
     ws = ctx.workspace_id
     one = trace("toolkit.apply", f"修改「{label}」", workspace_id=ws, refs=refs, params={"name": label})
     several = trace("toolkit.apply_several", "修改技能、MCP 和指令", workspace_id=ws, refs=refs)
     with one if label else several:
         answer = asking.ask(session, ctx, device_id, "toolkit_apply", {"changes": list(changes)})
-        out: list[Reason | None] = []
+        out: list[tuple[Reason | None, dict[str, Any]]] = []
         for change, result in zip(changes, answer.get("results") or [], strict=True):
             why = Reason.model_validate(result["reason"]) if result.get("reason") else None
             if why is not None:
@@ -73,7 +86,7 @@ def apply_each(
                     params=why.params,
                     reason=why,
                 )
-            out.append(why)
+            out.append((why, result))
         return out
 
 
@@ -124,6 +137,8 @@ def on_this_computer(
     )
     for name in ("title", "description", "origin", "version", "content", "spec", "digest", "tools", "tokens"):
         setattr(copy, name, getattr(item, name))
+    if copy.origin is not None:
+        copy.origin = {name: value for name, value in copy.origin.items() if name != "last"}
     if item.kind == "skill" and item.package:
         copy.digest = None
         return install(session, ctx, copy, files_change(item.name, packages.load(item.package)))

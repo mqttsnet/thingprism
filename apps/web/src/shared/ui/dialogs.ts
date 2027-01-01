@@ -40,6 +40,8 @@ export interface ChoiceQuestion extends Base {
 export interface ConfirmQuestion extends Base {
   kind: 'confirm'
   action: string
+  /** Instead of 「取消」, where the other answer is one as well. */
+  cancel?: string
 }
 
 export type Question = TextQuestion | ChoiceQuestion | ConfirmQuestion

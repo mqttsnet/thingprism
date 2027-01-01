@@ -15648,6 +15648,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "last_update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managed_by": {
             "anyOf": [
               {
@@ -15802,7 +15812,8 @@
           "secret_label",
           "content",
           "files",
-          "script_files"
+          "script_files",
+          "last_update"
         ],
         "title": "ToolkitItemDetail",
         "type": "object"
@@ -16201,6 +16212,196 @@
         "title": "ToolkitPreview",
         "type": "object"
       },
+      "ToolkitRenewIn": {
+        "properties": {
+          "replace": {
+            "default": false,
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "title": "ToolkitRenewIn",
+        "type": "object"
+      },
+      "ToolkitRenewed": {
+        "properties": {
+          "builtin": {
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "differs_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Differs In"
+          },
+          "enabled_for": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Enabled For",
+            "type": "array"
+          },
+          "fixed_for": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fixed For",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "mcp",
+              "rule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "managed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolkitOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_device": {
+            "title": "On Device",
+            "type": "boolean"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          },
+          "scripts": {
+            "title": "Scripts",
+            "type": "integer"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolkitOrigin"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_login",
+              "failed",
+              "differs"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolkitTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "update_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update To"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "description",
+          "source",
+          "managed_by",
+          "version",
+          "update_to",
+          "enabled_for",
+          "fixed_for",
+          "status",
+          "status_reason",
+          "differs_in",
+          "tools",
+          "tokens",
+          "scripts",
+          "public",
+          "builtin",
+          "signed_in",
+          "on_device",
+          "last_update"
+        ],
+        "title": "ToolkitRenewed",
+        "type": "object"
+      },
       "ToolkitSignInOut": {
         "properties": {
           "url": {
@@ -16365,6 +16566,89 @@
           }
         },
         "title": "ToolkitUnify",
+        "type": "object"
+      },
+      "ToolkitUpdate": {
+        "description": "What an update has changed in a skill, by the names of its files.",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "scripts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scripts",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "version_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Before"
+          }
+        },
+        "required": [
+          "version_before",
+          "version",
+          "at",
+          "added",
+          "changed",
+          "removed",
+          "scripts",
+          "backup"
+        ],
+        "title": "ToolkitUpdate",
         "type": "object"
       },
       "TotpSetupOut": {
@@ -58820,7 +59104,7 @@
     },
     "/api/workspaces/{workspace_id}/toolkit/{item_id}/update": {
       "post": {
-        "description": "The newest version of a skill from GitHub.",
+        "description": "The newest version of a skill from GitHub. Refused with ``toolkit_changed_here`` and the files in\n``details`` when somebody has changed it since, unless these may be replaced.",
         "operationId": "renewToolkitItem",
         "parameters": [
           {
@@ -58844,12 +59128,29 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ToolkitRenewIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ToolkitItemOut"
+                  "$ref": "#/components/schemas/ToolkitRenewed"
                 }
               }
             },

@@ -4473,6 +4473,12 @@
     "params": [],
     "text": "名字里只能用字母、数字、点、横线和下划线"
   },
+  "toolkit_changed_here": {
+    "params": [
+      "count"
+    ],
+    "text": "你改过其中 {count} 个文件，更新会换掉它们"
+  },
   "toolkit_edit_wrong": {
     "params": [],
     "text": "改动后的配置和预期不一样，已放弃，原文件没有变"
@@ -4510,6 +4516,10 @@
       "count"
     ],
     "text": "这里有 {count} 个，请选一个"
+  },
+  "toolkit_maybe_changed": {
+    "params": [],
+    "text": "看不出你有没有改过它，更新会换掉现在的文件"
   },
   "toolkit_name_taken": {
     "params": [],
