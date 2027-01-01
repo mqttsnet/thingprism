@@ -101,6 +101,7 @@ describe('local CLI tool matching and partitioning', () => {
             path: '/usr/local/bin/one',
             active_base_url: 'https://thingroute.com',
             active_model: 'claude-opus-4-6',
+            active_small_model: 'small-1',
             active_managed: true,
             active_config_path: '/Users/me/.claude/settings.json',
           },

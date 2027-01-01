@@ -4,7 +4,7 @@ A switch of a tool to an API key replaces a few entries of the user's own settin
 model, sometimes a key of theirs. The backup of the whole file is for people; this is for the way back.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +25,23 @@ class Before:
         values = self._kept.get("values")
         return values if isinstance(values, dict) else {}
 
+    def covers(self, name: str, *, at_first: tuple[str, ...]) -> bool:
+        """Whether an earlier switch has looked after this entry. One from before we changed it has not:
+        what stands there is still the user's own. ``at_first``: what every switch has looked after."""
+        names = self._kept.get("names")
+        return name in (names if isinstance(names, list) else at_first)
+
     def ours(self, address: object) -> bool:
         """Whether this address stands there because of us, for tools whose settings cannot tell."""
         return isinstance(address, str) and address in (self._kept.get("ours") or [])
 
-    def keep(self, values: Mapping[str, Any]) -> None:
-        self._kept = {"values": dict(values)}
+    def keep(self, values: Mapping[str, Any], names: Iterable[str] | None = None) -> None:
+        """``names``: all entries that are changed, where later versions may change more of them."""
+        self._kept = {"values": dict(values)} | ({"names": list(names)} if names is not None else {})
+
+    def keep_on(self, values: Mapping[str, Any], names: Iterable[str]) -> None:
+        """Switched again: what stood there first stays, and what is looked after only now comes to it."""
+        self._kept |= {"values": dict(values), "names": list(names)}
 
     def point_to(self, address: str) -> None:
         """Written before the settings are, with the address they still have: whichever of the two is
