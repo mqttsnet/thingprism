@@ -80,8 +80,8 @@ function act(toast: Toast) {
   box-shadow: var(--tp-pop-shadow);
   font-size: 13.5px;
   opacity: 0;
-  translate: -50% 0;
-  transform: translateY(20px) scale(0.96);
+  /* In one property: next to transform, the build leaves translate out. */
+  transform: translate(-50%, 20px) scale(0.96);
   transition:
     transform var(--tp-fling-time) var(--tp-fling),
     opacity 0.18s;
@@ -89,7 +89,7 @@ function act(toast: Toast) {
 
 .shown {
   opacity: 1;
-  transform: none;
+  transform: translate(-50%, 0);
 }
 
 button {

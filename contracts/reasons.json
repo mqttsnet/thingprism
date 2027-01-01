@@ -203,6 +203,12 @@
     ],
     "text": "「{argument}」会接着打开这台电脑上以前的对话，只有电脑的主人能用"
   },
+  "args_settings_unreadable": {
+    "params": [
+      "argument"
+    ],
+    "text": "启动参数里 {argument} 的内容读不懂。照这样打开，密钥可能会发到别的地址，所以没有打开"
+  },
   "args_unreadable": {
     "params": [],
     "text": "启动参数里的引号没有成对"
@@ -483,6 +489,10 @@
       "name"
     ],
     "text": "「{name}」已经断开，对话没有搬过去"
+  },
+  "conversation_damaged": {
+    "params": [],
+    "text": "这个对话的文件坏了，传不过去。它还在原来的地方，没有动"
   },
   "conversation_gone": {
     "params": [],
@@ -1151,6 +1161,10 @@
   "hint/api_key_refused": {
     "params": [],
     "text": "重新复制 API Key"
+  },
+  "hint/args_settings_unreadable": {
+    "params": [],
+    "text": "在窗口设置里改一下启动参数"
   },
   "hint/args_unreadable": {
     "params": [],
@@ -4438,6 +4452,23 @@
       "tool"
     ],
     "text": "升级 {tool} 失败（退出码 {exit_code}）"
+  },
+  "tool_upgrade_not_there": {
+    "params": [
+      "command",
+      "newest",
+      "tool",
+      "version"
+    ],
+    "text": "{tool} 没有升到 {newest}：{command} 这次装上的是 {version}，软件源里可能还没有新版本，过一阵再试"
+  },
+  "tool_upgrade_nothing_newer": {
+    "params": [
+      "command",
+      "tool",
+      "version"
+    ],
+    "text": "{command} 没有更新的版本，{tool} 现在是 {version}"
   },
   "tool_upgrade_unsupported": {
     "params": [

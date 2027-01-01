@@ -30,9 +30,10 @@ class CodexLaunch:
 
 
 def _at(service: Service | None) -> tuple[str, ...]:
-    """Settings of this start, which win over every file. They name the variable and not the key: arguments
-    can be read by others. That this service asks for an OpenAI sign-in is never said, and nobody is signed
-    in there either."""
+    """Settings of this start, which win over every file (https://developers.openai.com/codex/config-basic),
+    and a project may not name a provider or its address at all (``config-advanced``). They name the variable
+    and not the key: arguments can be read by others. That this service asks for an OpenAI sign-in is never
+    said, and nobody is signed in there either."""
     if service is None:
         return ()
     entry = f"model_providers.{OURS}"

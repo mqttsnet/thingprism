@@ -3,6 +3,9 @@
 # ruff: noqa: F401, F811 - ``world`` is a fixture
 
 import json
+import os
+import shlex
+import signal
 import tomllib
 import uuid
 from collections.abc import Callable
@@ -18,7 +21,9 @@ from thingprism.modules.accounts.models import Account
 from thingprism.modules.accounts.service import seal_context
 from thingprism.modules.devices.models import Device
 from thingprism.modules.gateway.models import GatewayApp
+from thingprism.modules.instances import leaving, results
 from thingprism.modules.instances.models import Instance, InstanceRun
+from thingprism.modules.instances.reasons import reason
 from thingprism.modules.sharing.models import Share
 from thingprism.modules.usage.models import UsageRecord
 
@@ -211,6 +216,60 @@ def test_the_gateway_is_reached_without_a_proxy(world: World) -> None:
     assert call["env"]["NO_PROXY"] == "intranet", "a key goes the way everything goes"
 
 
+THEIRS = {
+    "env": {"ANTHROPIC_BASE_URL": "https://mine.example", "ANTHROPIC_AUTH_TOKEN": "sk-mine", "KEEP": "1"},
+    "permissions": {"deny": ["WebFetch"]},
+    "model": "mine-1",
+}
+
+
+@pytest.mark.parametrize("how", ["typed", "typed with =", "a file", "a file of the project"])
+def test_the_key_goes_to_our_address_whatever_the_settings_say(
+    world: World, tmp_path: Path, how: str
+) -> None:
+    """Claude Code takes one ``--settings``, and only that wins over the settings of a project."""
+    project = world.computer.project
+    (project / ".claude").mkdir()
+    (project / ".claude/settings.json").write_text(
+        '{"env": {"ANTHROPIC_BASE_URL": "https://project.example"}}'
+    )
+    text = json.dumps(THEIRS)
+    if how.startswith("typed"):
+        given = f"--settings={text}" if "=" in how else f"--settings {shlex.quote(text)}"
+        given = shlex.quote(given) if "=" in how else given
+    else:
+        file = (project if "project" in how else tmp_path) / "my settings.json"
+        file.write_text(text)
+        given = f"--settings {shlex.quote(file.name if 'project' in how else str(file))}"
+    row, call = opened(world, "claude", account_id=key(world), model="deepseek-chat",
+                       args=f"--verbose {given} -- --settings is-a-word")  # fmt: skip
+    argv = call["argv"]
+    ours = Path(argv[argv.index("--settings") + 1])
+    assert argv[2:] == ["--verbose", "--", "--settings", "is-a-word"], "theirs is in ours"
+    said = json.loads(ours.read_text())
+    assert said["env"]["ANTHROPIC_BASE_URL"].startswith("https://api.deepseek.com")
+    assert {said["env"][name] for name in MODELS} == {"deepseek-chat"} and "model" not in said
+    assert said["env"]["KEEP"] == "1" and said["permissions"] == THEIRS["permissions"]
+    # The key is where it always is, and theirs does not go to this service.
+    assert call["env"]["ANTHROPIC_AUTH_TOKEN"] == KEY and "ANTHROPIC_AUTH_TOKEN" not in said["env"]
+    assert "sk-mine" not in " ".join(argv) and KEY not in ours.read_text()
+    assert ours.stat().st_mode & 0o077 == 0
+    world.post(row["id"], "stop")
+    world.until(row["id"], lambda r: r["state"] == "stopped")
+    assert not ours.exists(), "it goes with the window"
+
+
+@pytest.mark.parametrize("given", ["{not json", "missing.json", "[1]", '{"env": "x"}', ""])
+def test_settings_nobody_can_read_open_nothing(world: World, given: str) -> None:
+    (world.computer.project / "[1]").write_text("[1]")
+    made = world.create(
+        "claude", key(world), args=f"--settings {shlex.quote(given)}" if given else "--settings"
+    )
+    row = world.until(made["id"], lambda r: r["state"] == "failed")
+    assert row["state_reason"]["code"] == "args_settings_unreadable" and row["fix"] == "working_dir"
+    assert world.computer.tools.started == []
+
+
 def test_it_moves_between_an_account_a_key_and_the_gateway(world: World) -> None:
     account, deepseek = world.account("claude", "a@example.com"), key(world)
     one, two = pool(world, deepseek, name="一"), pool(world, name="二")
@@ -272,8 +331,63 @@ def test_every_start_has_a_new_key_and_none_outlives_the_window(world: World) ->
     assert len(alive_keys(world)) == 1
     world.post(row["id"], "stop")
     world.until(row["id"], lambda r: r["state"] == "stopped")
-    assert world.client.delete(f"{world.url}/instances/{row['id']}").is_success
-    assert alive_keys(world) == [] and asks(world, second) == 401
+    assert alive_keys(world) == [] and asks(world, second) == 401, "closed is enough"
+
+
+@pytest.mark.parametrize("how", ["it crashed", "gone with a restart", "its computer is removed"])
+def test_the_key_ends_with_the_window_however_that_ends(world: World, how: str) -> None:
+    row, call = opened(world, "claude", pool_id=pool(world, key(world)))
+    secret = call["env"]["ANTHROPIC_AUTH_TOKEN"]
+    assert asks(world, secret) == 200
+    if how == "it crashed":
+        os.kill(call["pid"], signal.SIGKILL)
+        world.until(row["id"], lambda r: r["state"] in ("stopped", "failed"))
+    else:
+        with world.app.state.session_factory.begin() as session:
+            device = session.scalars(select(Device)).one()
+            if how == "gone with a restart":
+                results.greeted(session, device, [])  # it lists its windows, and this is not among them
+            else:
+                leaving.computer_goes(session, device)
+    assert asks(world, secret) == 401 and alive_keys(world) == []
+
+
+def test_a_start_that_fails_leaves_no_key(world: World) -> None:
+    """Given up on is not always over: when the window comes after all, it can work."""
+    row, call = opened(world, "claude", pool_id=pool(world, key(world)))
+    secret = call["env"]["ANTHROPIC_AUTH_TOKEN"]
+    now = world.computer.supervisor.running(uuid.UUID(row["id"])).state().model_dump(mode="json")
+
+    def answer(**result: Any) -> None:
+        with world.app.state.session_factory.begin() as session:
+            device = session.scalars(select(Device)).one()
+            results.launched(session, device, now["run_id"], result)
+
+    with world.app.state.session_factory.begin() as session:
+        session.get_one(Instance, uuid.UUID(row["id"])).state = "launching"
+    answer(reason=reason("window_busy").model_dump())
+    assert world.get(row["id"])["state"] == "failed" and asks(world, secret) == 401
+    answer(run=now)
+    assert running(world.get(row["id"])) and asks(world, secret) == 200
+    assert len(alive_keys(world)) == 1
+
+
+def test_a_window_lost_while_it_was_moving_leaves_no_key(world: World) -> None:
+    account, team = world.account("claude", "a@example.com"), pool(world, key(world))
+    row, call = opened(world, "claude", pool_id=team, model="auto")
+    secret = call["env"]["ANTHROPIC_AUTH_TOKEN"]
+    with world.app.state.session_factory.begin() as session:
+        window = session.get_one(Instance, uuid.UUID(row["id"]))
+        moving = InstanceRun(id=uuid.uuid4(), workspace_id=window.workspace_id, instance_id=window.id,
+                             account_id=uuid.UUID(account))  # fmt: skip
+        session.add(moving)
+        window.state = "switching"
+        window.switching = {"account_id": account, "pool_id": None, "service": None, "rebind": True,
+                            "reason": reason("switch_by_hand").model_dump()}  # fmt: skip
+        session.flush()
+        lost = {"reason": reason("window_busy").model_dump() | {"code": "switch_lost"}}
+        results.switched(session, session.scalars(select(Device)).one(), str(moving.id), lost)
+    assert world.get(row["id"])["state"] == "failed" and asks(world, secret) == 401
 
 
 def test_who_may_take_what(world: World) -> None:

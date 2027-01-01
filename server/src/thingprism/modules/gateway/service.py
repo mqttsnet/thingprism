@@ -24,7 +24,7 @@ from thingprism.modules.workspace.schemas import Feature
 from thingprism.modules.workspace.service import WorkspaceContext
 
 from . import apps, catalog
-from .apps import key_of, only_pool_of_window, scope_of, seen_by, window_key_again
+from .apps import key_of, only_pool_of_window, scope_of, seen_by, window_is_there, window_key_again
 from .callers import Caller, Refused
 from .listener import GatewayListener, lan_address
 from .models import GatewayApp, GatewayModel, GatewaySettings
@@ -49,6 +49,7 @@ __all__ = [
     "read_settings",
     "require_connect",
     "save_settings",
+    "window_is_there",
     "window_key_again",
 ]
 

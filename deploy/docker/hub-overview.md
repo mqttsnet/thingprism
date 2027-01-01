@@ -20,8 +20,8 @@ Signing in is always done by the official programs and websites. ThingPrism does
 
 | Tag | What it is |
 | --- | --- |
-| `0.1.0` | Version 0.1.0; a published version is never rebuilt |
-| `0.1` | The newest 0.1.x |
+| `0.2.0` | Version 0.2.0; a published version is never rebuilt |
+| `0.2` | The newest 0.2.x |
 | `latest` | The newest release |
 
 Every tag is built for `linux/amd64` and `linux/arm64`. To keep exactly one build, pin a version or its digest (`mqttsnet/thingprism@sha256:…`). `docker inspect` shows the source commit in `THINGPRISM_COMMIT`.
@@ -97,7 +97,7 @@ ThingPrism 是可自托管的 AI 账号中枢：在一个地方看清所有 AI �
 
 登录始终在官方程序和官方网站里完成，不在电脑之间复制登录信息，也不记录对话内容。
 
-**标签**：`0.1.0`（发布后不再重新构建）、`0.1`（最新的 0.1.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`。
+**标签**：`0.2.0`（发布后不再重新构建）、`0.2`（最新的 0.2.x）、`latest`，都支持 `linux/amd64` 和 `linux/arm64`。
 
 **个人模式（SQLite）**：
 
