@@ -1,8 +1,11 @@
-"""Command line: ``thingprism api | all | runner | migrate | users | backup | restore | openapi``.
+"""Command line: ``thingprism api | all | runner | connect | open | attach | update | uninstall | migrate |
+users | backup | restore | openapi``.
 
 ``api`` and ``all`` serve the API; with ``THINGPRISM_EMBEDDED_RUNNER`` (default on) the same
 process also runs a runner for this machine. ``runner --join <link>`` connects a computer to a server
-somewhere else, ``runner`` alone works for all it was connected to.
+somewhere else, ``runner`` alone works for all it was connected to. ``connect`` does both for a computer
+without a screen and stays in the background; ``open`` and ``attach`` show its windows in a terminal there,
+``update`` and ``uninstall`` look after the program that ``connect.sh`` has put there.
 ``users`` lists users and gets an administrator back in (a new password, a platform role, two-step
 sign-in turned off) from the server's own shell, e.g.
 ``docker exec -it thingprism thingprism users reset-password me@example.com``. ``backup`` writes
@@ -21,7 +24,6 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import uvicorn
 
@@ -30,8 +32,7 @@ from thingprism.core import datalock, memory, migrate, requestlog
 from thingprism.core.config import Settings
 from thingprism.core.db import create_db_engine
 
-if TYPE_CHECKING:
-    from thingprism.runner.connections import Connection, Connections
+KEPT_IN = "where the runner keeps its things (default: ~/.thingprism)"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -74,11 +75,28 @@ def main(argv: list[str] | None = None) -> None:
     relay.add_argument("--config", type=Path, required=True)
     screen = commands.add_parser("screen", help="hold the terminal of one window (internal)")
     screen.add_argument("--config", type=Path, required=True)
-    attach = commands.add_parser("attach", help="show a window that runs in ThingPrism in this terminal")
-    attach.add_argument("window", help="its name, or the beginning of its number")
-    attach.add_argument(
-        "--folder", type=Path, help="where the runner keeps its things (default: ~/.thingprism)"
+    for name, help_text in (
+        ("attach", "show a window that is open in ThingPrism in this terminal"),
+        ("open", "open a window of this computer in this terminal, or show it when it is open"),
+    ):
+        window = commands.add_parser(name, help=help_text)
+        window.add_argument("window", help="its name, or a part of its number")
+        window.add_argument("--folder", type=Path, help=KEPT_IN)
+    connect = commands.add_parser(
+        "connect", help="connect this computer to the server of a link, and work for it in the background"
     )
+    connect.add_argument(
+        "link", nargs="?", help="from Computers on the server. Without it: only the background"
+    )
+    connect.add_argument("--yes", action="store_true", help="do not ask")
+    connect.add_argument("--folder", type=Path, help=KEPT_IN)
+    update = commands.add_parser("update", help="update the program on a computer without a screen")
+    update.add_argument("--folder", type=Path, help=KEPT_IN)
+    update.add_argument("--done", action="store_true", help="(internal) the new version is there")
+    uninstall = commands.add_parser("uninstall", help="remove what connect.sh has installed")
+    uninstall.add_argument("--yes", action="store_true", help="do not ask")
+    uninstall.add_argument("--forget", action="store_true", help="also delete the sign-ins of the accounts")
+    uninstall.add_argument("--folder", type=Path, help=KEPT_IN)
 
     commands.add_parser("migrate", help="apply database migrations")
 
@@ -168,10 +186,11 @@ def _run(args: argparse.Namespace) -> None:
         from thingprism.runner.screens import process as screen_process
 
         screen_process.main(["--config", str(args.config)])
-    elif args.command == "attach":
-        from thingprism.runner.screens import attach as attaching
+    elif args.command in ("attach", "open", "connect", "update", "uninstall"):
+        from thingprism.runner import command_line
 
-        sys.exit(attaching.run((args.folder or Path.home() / ".thingprism") / "run", args.window))
+        logging.getLogger().setLevel(logging.WARNING)  # somebody reads this, and not a log
+        sys.exit(command_line.run(args, args.folder or Path.home() / ".thingprism"))
     elif args.command == "migrate":
         from thingprism import backup
 
@@ -245,19 +264,22 @@ def _serve(args: argparse.Namespace) -> None:
 def _runner(args: argparse.Namespace) -> None:
     from thingprism.runner import remote
     from thingprism.runner.joining import JoinRefused
+    from thingprism.runner.words import said
 
     if args.server and args.token:
         sys.exit(remote.run(args.server, args.token, args.dir))
     try:
         sys.exit(_connected(args))
     except JoinRefused as exc:
-        raise SystemExit(exc.reason.text) from None
+        raise SystemExit(said(exc.reason)) from None
 
 
 def _connected(args: argparse.Namespace) -> int:
     """This computer and the servers it was connected to with a link."""
-    from thingprism.runner import remote
+    from thingprism.runner import background, command_line, remote
     from thingprism.runner.connections import Connections
+    from thingprism.runner.instances.locks import Busy, held
+    from thingprism.runner.words import say
     from thingprism.runner.workers import Workers
 
     connections = Connections(args.dir or Path.home() / ".thingprism")
@@ -267,46 +289,36 @@ def _connected(args: argparse.Namespace) -> int:
     wanted = args.connection or args.leave
     chosen = connections.get(wanted) if wanted else None
     if wanted and chosen is None:
-        raise SystemExit("没有这个连接，用 --list 看看有哪些")
+        raise SystemExit(say("no_connection"))
     if args.connection and chosen is not None:
         return remote.run_connection(connections, chosen, stop)
     if args.leave and chosen is not None:
-        left = connections.leave(chosen, forget=args.forget)
-        print(f"已经断开 {chosen.server}（{chosen.workspace}）。")
-        if left.kept:
-            print(f"{left.accounts} 个账号的登录还在这台电脑上：{left.folder}")
-        if not left.server_told:
-            print("没有联系上服务器，请在它的「电脑」里也断开这台。")
+        command_line.leave(connections, chosen, forget=args.forget)
         return 0
     if args.list:
         for one in connections.all():
             print(f"{one.id}  {connections.state(one.id).state:12}  {one.server}  {one.workspace}")
         return 0
     if args.join:
-        chosen = _join(connections, args.join, ask=not args.yes)
-        return remote.run_connection(connections, chosen, stop) if chosen is not None else 1
+        chosen = command_line.join(connections, args.join, ask=not args.yes)
+        if chosen is None:
+            return 1
+        print(say("connected"), say("keep_open"))
+        return remote.run_connection(connections, chosen, stop)
     if not connections.all():
-        raise SystemExit("还没有连接服务器：在服务器的「电脑 → 连接电脑」里复制那一行命令")
+        print(say("not_connected"), file=sys.stderr)
+        return background.NOT_CONNECTED
     for name in ("SIGTERM", "SIGINT"):
         signal.signal(getattr(signal, name), lambda *_: stop.set())
-    workers = Workers(connections)
-    workers.start()
-    stop.wait()
-    workers.stop()
+    try:
+        with held(background.run_folder(connections.root), background.LOCK, wait=background.STOP_SECONDS):
+            workers = Workers(connections)
+            workers.start()
+            stop.wait()
+            workers.stop()
+    except Busy:
+        print(say("runs_already"), file=sys.stderr)
     return 0
-
-
-def _join(connections: "Connections", link: str, *, ask: bool) -> "Connection | None":
-    found, about = connections.look(link)
-    print(f"服务器：{found.server}\n工作区：{about.workspace}\n这台电脑会属于：{about.person}\n")
-    print("它可以在这台电脑上启动和停止官方工具、登录账号。")
-    print("它会看到：装了哪些工具、工具里登录着哪个邮箱、这些工具里已有会话的标题和用量（不含会话内容）。")
-    print("登录信息只留在这台电脑上。以后可以用 --leave 断开。")
-    if ask and input("连接吗？[y/N] ").strip().lower() not in ("y", "yes", "是"):
-        return None
-    made = connections.join(link)
-    print("已经连接。让这个窗口开着，或者以后运行 thingprism runner。")
-    return made
 
 
 def _when_stdin_closes(stop: threading.Event) -> None:

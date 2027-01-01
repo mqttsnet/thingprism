@@ -130,7 +130,7 @@ def refused(work: Callable[[], Any]) -> str:
 
 def test_a_link_connects_one_computer_to_the_person_who_made_it(hub: Hub, server: str) -> None:
     made = begin(hub, server)
-    assert made["command"] == f"thingprism runner --join '{made['link']}'"
+    assert made["command"] is None, "nothing was published that could be fetched"
     assert made["code"].replace("-", "") == made["real"].code and "#" in made["link"]
     where = f"/devices/pairing/{made['id']}"
     assert hub.call("GET", where) == {"state": "waiting", "device_id": None}
@@ -153,6 +153,15 @@ def test_a_link_connects_one_computer_to_the_person_who_made_it(hub: Hub, server
     with hub.session() as session:
         kept = session.scalars(select(DevicePairing)).one()
         assert kept.key_sealed == "" and made["real"].code not in kept.code_digest
+
+
+def test_a_published_version_has_a_command_for_a_computer_without_a_screen(
+    hub: Hub, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app.state.settings, "released", True)
+    made = hub.call("POST", "/devices/pairing", status=201)
+    script = f"https://github.com/mqttsnet/thingprism/releases/download/v{__version__}/connect.sh"
+    assert made["command"] == f"curl -fsSL {script} | sh -s -- '{made['link']}'"
 
 
 def test_a_code_ends(hub: Hub, server: str, app: FastAPI) -> None:

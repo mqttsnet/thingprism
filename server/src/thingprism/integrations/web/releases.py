@@ -156,6 +156,28 @@ def list_releases(
     return [release for row in rows if (release := _release(row)) is not None]
 
 
+def read_asset(url: str, longest: int, *, transport: httpx2.BaseTransport | None = None) -> bytes:
+    """A small file of a release, whole or not at all. GitHub leads on to where it keeps them, always with
+    HTTPS."""
+    data = bytearray()
+    try:
+        with (
+            httpx2.Client(timeout=TIMEOUT, transport=transport, follow_redirects=True) as client,
+            client.stream("GET", url) as response,
+        ):
+            if response.status_code != 200 or any(
+                r.url.scheme != "https" for r in (*response.history, response)
+            ):
+                raise ReleaseError("unavailable", f"GitHub 返回了错误（{response.status_code}），请稍后重试")
+            for part in response.iter_bytes():
+                data += part
+                if len(data) > longest:
+                    raise ReleaseError("bad_response", "GitHub 返回的数据无法识别")
+    except httpx2.HTTPError as exc:
+        raise ReleaseError("unreachable", "无法连接 GitHub", str(exc)) from None
+    return bytes(data)
+
+
 def _release(row: object) -> Release | None:
     if not isinstance(row, dict) or row.get("draft"):
         return None

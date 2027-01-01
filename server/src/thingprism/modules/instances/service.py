@@ -16,6 +16,7 @@ from thingprism.modules.pools.service import ActiveUse
 from . import counting, history, moving, results, telling, temporary, windows
 from . import leaving as leaving  # hears when a member goes
 from .actions import OPEN, configure, focus, start, stop, stop_all, stop_row, switch, switch_row, verify
+from .here import Here
 from .models import Instance, InstanceRun
 from .schemas import Switching
 
@@ -97,6 +98,7 @@ class _Windows:
 
 
 pools.connect_users(_Windows())
+devices.connect_windows(Here())
 
 
 def touch_accounts(session: Session, now: datetime) -> list[uuid.UUID]:

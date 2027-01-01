@@ -259,6 +259,30 @@ class Work(BaseModel):
         return {**data, "commands": known, "not_understood": [c.get("id") for c in new]} if new else data
 
 
+class WindowHere(BaseModel):
+    """A window of this computer, as its owner may see it from a terminal there (``at_terminal.py``)."""
+
+    id: uuid.UUID
+    name: str
+    tool: str
+    state: str
+    """``InstanceState`` of the server: ``stopped``, ``launching``, ``running``, ``failed`` …"""
+    screen: bool = False
+    """It is open in a terminal of ours, which can be looked at from anywhere."""
+    run_id: uuid.UUID | None = None
+    reason: Reason | None = None
+    """Why it is in this state, when that has to be said."""
+
+
+class WindowsHere(BaseModel):
+    workspace: str
+    windows: list[WindowHere] = Field(default_factory=list)
+
+
+class OpenHere(BaseModel):
+    window_id: uuid.UUID
+
+
 class Happened(BaseModel):
     """Things nobody asked about, in the order they happened."""
 

@@ -206,7 +206,7 @@ class Connections:
         return True
 
 
-def open_link(connection: Connection) -> link.HttpLink:
+def open_link(connection: Connection, *, patience: float = 45.0) -> link.HttpLink:
     """Without HTTPS nothing is said openly, see ``link.HttpLink``."""
     device_id = None if joining.encrypted(connection.server) else connection.device_id
-    return link.HttpLink(connection.server, connection.token, device_id=device_id)
+    return link.HttpLink(connection.server, connection.token, device_id=device_id, patience=patience)

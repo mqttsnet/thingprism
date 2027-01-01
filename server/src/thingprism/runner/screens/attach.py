@@ -9,9 +9,12 @@ import os
 import shutil
 import signal
 import sys
+import uuid
+from collections.abc import Sequence
 from pathlib import Path
 
 from ..instances.records import Record, Records
+from ..words import say
 from . import known, wire
 from .known import Connection, ScreenId
 from .wire import Size
@@ -20,36 +23,57 @@ LEAVE = b"\x1d"
 """Ctrl+]. Not used by the official tools, and known from telnet for the same."""
 
 
-def find(run_folder: Path, wanted: str) -> tuple[Record, ScreenId] | list[Record]:
-    """By name, or by the beginning of the number. Several or none: the ones there are, to choose from."""
-    there = [record for record in Records(run_folder).all() if record.screen]
-    named = [r for r in there if r.spec.name == wanted] or [
-        r for r in there if len(wanted) >= 4 and str(r.instance_id).startswith(wanted)
-    ]
-    if len(named) == 1 and (screen := known.find(run_folder, named[0].run_id)) is not None:
-        return named[0], screen
-    return named or there
+SHORTEST = 4
+"""Of a part of a window's number."""
 
 
-def run(run_folder: Path, wanted: str) -> int:
+def means(wanted: str, number: uuid.UUID) -> bool:
+    """The beginning of a number is the time it was made, so windows made together differ only at the end."""
+    text = str(number)
+    return len(wanted) >= SHORTEST and (text.startswith(wanted) or text.endswith(wanted))
+
+
+def find(run_folders: Sequence[Path], wanted: str) -> tuple[Record, ScreenId] | list[Record]:
+    """By name, or by a part of the number. Several or none: the ones there are, to choose from.
+    ``run_folders``: the app's own windows, and those of every server this computer works for."""
+    there = [(folder, r) for folder in run_folders for r in Records(folder).all() if r.screen]
+    named = [(f, r) for f, r in there if r.spec.name == wanted]
+    named = named or [(f, r) for f, r in there if means(wanted, r.instance_id)]
+    if len(named) == 1:
+        folder, record = named[0]
+        if (screen := known.find(folder, record.run_id)) is not None:
+            return record, screen
+    return [record for _, record in named or there]
+
+
+def problem_here() -> str | None:
+    """Why a window cannot be shown where this was typed."""
     if sys.platform == "win32":
-        print("attach 还不支持 Windows", file=sys.stderr)
+        return say("not_on_windows")
+    return None if sys.stdin.isatty() and sys.stdout.isatty() else say("only_in_terminal")
+
+
+def run(run_folders: Sequence[Path], wanted: str) -> int:
+    if (problem := problem_here()) is not None:
+        print(problem, file=sys.stderr)
         return 2
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("请在终端里运行 attach", file=sys.stderr)
-        return 2
-    found = find(run_folder, wanted)
+    found = find(run_folders, wanted)
     if isinstance(found, list):
-        print(f"找不到窗口「{wanted}」" if found else "没有开在 ThingPrism 里的窗口", file=sys.stderr)
+        print(say("window_unknown", name=wanted) if found else say("screens_none"), file=sys.stderr)
         for record in found:
-            print(f"  {str(record.instance_id)[:8]}  {record.spec.name}", file=sys.stderr)
+            print(f"  {str(record.instance_id)[-8:]}  {record.spec.name}", file=sys.stderr)
         return 1
     record, screen = found
-    print(f"「{record.spec.name}」 按 Ctrl+] 离开，窗口会继续运行")
+    return show(record.spec.name, screen)
+
+
+def show(name: str, screen: ScreenId) -> int:
+    """Until the user leaves or the window ends."""
+    print(say("attached", name=name))
     try:
         asyncio.run(_attach(screen))
     except OSError:
-        print("这个窗口的画面已经关了", file=sys.stderr)
+        print(say("screen_gone"), file=sys.stderr)
         return 1
     return 0
 

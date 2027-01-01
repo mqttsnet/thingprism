@@ -6,6 +6,7 @@ kept, the key sealed and only until it was used (``runner/joining.py`` says how 
 """
 
 import base64
+import shlex
 import uuid
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -23,7 +24,7 @@ from thingprism.core.security import new_token, token_digest
 from thingprism.modules.audit import service as audit
 from thingprism.modules.workspace import service as workspace
 from thingprism.modules.workspace.service import WorkspaceContext
-from thingprism.runner import joining
+from thingprism.runner import installed, joining
 from thingprism.runner.protocol import Kind
 
 from . import service
@@ -40,8 +41,11 @@ CHANNEL = "runner"
 # ------------------------------------------------------------------ the page
 
 
-def begin(session: Session, ctx: WorkspaceContext, box: SecretBox, address: str) -> PairingOut:
-    """A new link. The one this person made before it is over: there is one dialog at a time."""
+def begin(
+    session: Session, ctx: WorkspaceContext, box: SecretBox, address: str, *, released: bool = False
+) -> PairingOut:
+    """A new link. The one this person made before it is over: there is one dialog at a time. ``released``:
+    there is something to download for this version."""
     session.execute(
         delete(DevicePairing).where(
             DevicePairing.workspace_id == ctx.workspace_id,
@@ -65,10 +69,16 @@ def begin(session: Session, ctx: WorkspaceContext, box: SecretBox, address: str)
         code=joining.written(link.code),
         link=link.page,
         app_link=link.app,
-        command=f"thingprism runner --join '{link.page}'",
+        command=_command(link) if released else None,
         expires_at=row.expires_at,
         problem=reason("pairing_only_here", host=link.host) if _only_here(link) else None,
     )
+
+
+def _command(link: joining.JoinLink) -> str:
+    """For a computer without a screen: fetch the program of this very version, so that both sides understand
+    each other, and connect. It stays in the history of that terminal; the link is good once."""
+    return f"curl -fsSL {installed.script_address(__version__)} | sh -s -- {shlex.quote(link.page)}"
 
 
 def _only_here(link: joining.JoinLink) -> bool:

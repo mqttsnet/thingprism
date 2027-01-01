@@ -186,6 +186,17 @@ OpenAI and Claude accounts live on the computers of the people, not in the conta
 1. On the server, open 设置 → 电脑 → 连接电脑 (Settings → Computers → Connect a computer) and copy the link. It works once, for ten minutes.
 2. On your computer, install the [desktop app](#desktop-app-macos-windows-linux), open 设置 → 电脑 → 连接到服务器 (Settings → Computers → Connect to a server) and paste it.
 
+A Linux computer without a screen (a server or a NAS, x64 or arm64) needs no desktop app: in the same dialog choose 没有屏幕 (Without one), copy the line and run it in a terminal there. The program comes from this project's GitHub release, is checked against its checksum and goes into your own folder (`~/.thingprism`, `~/.local/bin`), without root. It works in the background. With systemd it connects again by itself after a restart; without, it tells you which line to run at boot. On that computer:
+
+| Command | What it does |
+|---------|--------------|
+| `thingprism open <window>` | Opens a window in this terminal, with the checks of the button on the page: not without its proxy. Ctrl+] leaves, and the window goes on |
+| `thingprism attach <window>` | Shows a window that is open already |
+| `thingprism update` | Changes to the newest version. Open windows are not touched |
+| `thingprism uninstall` | Disconnects every server and removes the program and what starts it. Sign-ins stay, unless you add `--forget` |
+
+It needs glibc 2.28 or later: Debian 10, Ubuntu 20.04, RHEL 8 and up. Alpine is not supported yet. Where GitHub cannot be reached, `THINGPRISM_MIRROR` says where else to fetch the program from. Always take the script itself from the official address: the checksums are in it.
+
 The computer belongs to you. Sign-ins stay on it, kept apart from your own accounts in the app. The computer calls the server, so nothing has to be opened on your router. A server outside your own network needs HTTPS. You can disconnect at any time, on either side.
 
 ### Upgrading
@@ -280,7 +291,7 @@ The documents are written in Chinese. Contributor conventions are in [AGENTS.md]
 |---------|-------|--------|
 | 0.1 | Accounts, pools, proxies, Work, Chat, gateway, skills and MCP, usage, logs, teams, connected computers; desktop apps for macOS, Windows and Linux, and Docker | Released |
 | 0.2 | Sync between computers, a glance at the menu bar, the floating board, widgets for the Mac, quota resets and workspaces of Codex, keys from CC Switch | Current |
-| Later | More official tools, connecting computers without a screen, operating your computers from a phone | In development |
+| Later | Connecting computers without a screen, more official tools, operating your computers from a phone | In development |
 
 ## Use and Licensing
 

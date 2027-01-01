@@ -19,6 +19,9 @@ class ViaKind(enum.StrEnum):
     """An outside client over MCP; ``ref_id`` is the application at the gateway."""
     SYNC = "sync"
     """The change was made on another computer (``modules/sync``)."""
+    TERMINAL = "terminal"
+    """By the owner of a connected computer, in a terminal there (``thingprism open``); ``ref_id`` is the
+    computer."""
 
 
 @dataclass(frozen=True, slots=True)

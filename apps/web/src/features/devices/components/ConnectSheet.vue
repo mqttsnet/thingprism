@@ -9,6 +9,7 @@ import { clockText } from '@/shared/lib/time'
 import CopyRow from '@/shared/ui/CopyRow.vue'
 import Halo from '@/shared/ui/Halo.vue'
 import Icon from '@/shared/ui/Icon.vue'
+import Segmented from '@/shared/ui/Segmented.vue'
 import Sheet from '@/shared/ui/Sheet.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
@@ -17,12 +18,13 @@ import { useConnectFlow } from '../connectFlow'
 import { openApp } from '../links'
 import { usePairing } from '../usePairing'
 
-/** 连接电脑: a link for one computer of one's own, which the desktop app there takes. */
+/** 连接电脑: a link for one computer of one's own. The desktop app there takes it, or a command where there is no screen. */
 const flow = useConnectFlow()
 const devices = useDevices()
 const client = useQueryClient()
 
-const asked = ref(false)
+/** Where nobody can open an app: one line for the terminal there. */
+const screen = ref<'with' | 'without'>('with')
 /** The computer that has connected. */
 const arrived = ref<string | null>(null)
 const done = ref(false)
@@ -37,7 +39,7 @@ watch(open, (is) => {
   if (!is) return stop()
   done.value = false
   arrived.value = null
-  asked.value = false
+  screen.value = 'with'
   void start()
 })
 const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.value)?.name : undefined) ?? t('devices.connect.newOne'))
@@ -54,7 +56,16 @@ const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.valu
     <Halo v-if="done" icon="pc" state="good" :title="t('devices.connect.done', { name })" :description="t('devices.connect.doneHint')" />
     <Halo v-else-if="over" icon="clock" state="bad" :title="t('devices.connect.over')" :description="t('devices.connect.overHint')" />
     <template v-else-if="pairing">
-      <ol>
+      <Segmented
+        v-model="screen"
+        :label="t('devices.connect.kind')"
+        :options="[
+          { value: 'with', label: t('devices.connect.withScreen') },
+          { value: 'without', label: t('devices.connect.withoutScreen') },
+        ]"
+        class="kind"
+      />
+      <ol v-if="screen === 'with'">
         <li>
           <p>{{ t('devices.connect.step.install') }}</p>
           <UiButton kind="link" icon="down2" @click="openExternal(LINKS.releases)">{{ t('devices.connect.download') }}</UiButton>
@@ -65,9 +76,18 @@ const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.valu
           <UiButton kind="link" icon="open" @click="openApp(pairing.app_link)">{{ t('devices.connect.openHere') }}</UiButton>
         </li>
       </ol>
-      <p class="tp-sub waiting"><Icon name="refresh" :size="15" />{{ t('devices.connect.waiting', { time: clockText(pairing.expires_at) }) }}</p>
-      <p v-if="asked" class="tp-sub">{{ t('devices.connect.noScreen') }}</p>
-      <UiButton v-else kind="link" @click="asked = true">{{ t('devices.connect.noScreenAsk') }}</UiButton>
+      <div v-else-if="pairing.command" class="without">
+        <p>{{ t('devices.connect.runThere') }}</p>
+        <CopyRow :name="t('devices.connect.command')" :value="pairing.command" data-testid="pairing-command" />
+        <ul class="tp-sub">
+          <li>{{ t('devices.connect.about.system') }}</li>
+          <li>{{ t('devices.connect.about.does') }}</li>
+          <li>{{ t('devices.connect.about.asks') }}</li>
+          <li>{{ t('devices.connect.about.once') }}</li>
+        </ul>
+      </div>
+      <p v-else class="without">{{ t('devices.connect.notPublished') }}</p>
+      <p v-if="screen === 'with' || pairing.command" class="tp-sub waiting"><Icon name="refresh" :size="15" />{{ t('devices.connect.waiting', { time: clockText(pairing.expires_at) }) }}</p>
     </template>
     <Icon v-else-if="busy" name="refresh" class="loading" />
     <template v-if="done || over || (!pairing && !busy)" #footer>
@@ -111,6 +131,23 @@ li::before {
 
 li > :deep(.copy) {
   width: 100%;
+}
+
+.kind {
+  margin-top: 14px;
+}
+
+.without {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.without ul {
+  display: grid;
+  gap: 5px;
+  padding-left: 18px;
+  list-style: disc;
 }
 
 .waiting {

@@ -48,6 +48,9 @@ class Settings(BaseSettings):
 
     commit: str = "unknown"
     """Git commit baked into the image at build time."""
+    released: bool = False
+    """This build is the one that was published as its version, set by the release workflow. Only then is
+    there anything to download for a computer without a screen (``runner/installed.py``)."""
 
     embedded_runner: bool = True
     """Run a runner inside the server process, so this computer needs no extra setup."""

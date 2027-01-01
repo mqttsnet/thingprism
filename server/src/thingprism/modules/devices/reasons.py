@@ -18,6 +18,10 @@ register_reasons(
         "device_is_server": "这台就是服务器自己，不能断开",
         "device_offline": "「{name}」连不上，请看看它是否开着、有没有打开 ThingPrism",
         "device_silent": "「{name}」一直没有回应",
+        "too_often_from_here": (
+            "这台电脑问得太频繁，请 {seconds} 秒后再试",
+            "This computer asks too often. Try again in {seconds} seconds",
+        ),
         "device_restarted": "「{name}」上的 ThingPrism 重启了，这个操作没有做完",
         "device_private": "「{name}」是别人的电脑，只有它的主人能用",
         "device_not_allowed": "「{name}」不允许从这里做这件事",

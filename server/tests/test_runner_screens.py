@@ -248,8 +248,8 @@ def test_the_users_own_terminal_can_attach_and_leave(tmp_path: Path) -> None:
 
         asyncio.run(use())
         assert processes.state(record.process) is processes.Known.RUNNING, "leaving ends nothing"
-        assert isinstance(attach.find(computer.profiles.run, str(record.instance_id)[:8]), tuple)
-        there = attach.find(computer.profiles.run, "gibt es nicht")
+        assert isinstance(attach.find([computer.profiles.run], str(record.instance_id)[-8:]), tuple)
+        there = attach.find([tmp_path / "none", computer.profiles.run], "gibt es nicht")
         assert isinstance(there, list) and [r.instance_id for r in there] == [record.instance_id]
     finally:
         known.stop(outer, number)
