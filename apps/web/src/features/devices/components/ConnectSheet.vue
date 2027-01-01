@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 
 import { LINKS } from '@/app/about'
+import { reasonText } from '@/shared/i18n/reasons'
 import { t } from '@/shared/i18n/text'
 import { openExternal } from '@/shared/lib/openExternal'
 import { clockText } from '@/shared/lib/time'
@@ -65,6 +66,7 @@ const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.valu
         ]"
         class="kind"
       />
+      <p v-if="pairing.problem" class="tp-sub tp-warn problem" role="alert">{{ reasonText(pairing.problem) }}</p>
       <ol v-if="screen === 'with'">
         <li>
           <p>{{ t('devices.connect.step.install') }}</p>
@@ -78,7 +80,7 @@ const name = computed(() => (arrived.value ? devices.byId.value.get(arrived.valu
       </ol>
       <div v-else-if="pairing.command" class="without">
         <p>{{ t('devices.connect.runThere') }}</p>
-        <CopyRow :name="t('devices.connect.command')" :value="pairing.command" data-testid="pairing-command" />
+        <CopyRow :name="t('devices.connect.command')" :value="pairing.command" multiline data-testid="pairing-command" />
         <ul class="tp-sub">
           <li>{{ t('devices.connect.about.system') }}</li>
           <li>{{ t('devices.connect.about.does') }}</li>
@@ -105,7 +107,7 @@ ol {
   counter-reset: step;
 }
 
-li {
+ol > li {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -115,7 +117,7 @@ li {
   counter-increment: step;
 }
 
-li::before {
+ol > li::before {
   content: counter(step);
   position: absolute;
   left: 0;
@@ -137,8 +139,13 @@ li > :deep(.copy) {
   margin-top: 14px;
 }
 
+.problem {
+  margin-top: 12px;
+}
+
 .without {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 16px;
 }
