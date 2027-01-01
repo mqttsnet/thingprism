@@ -516,7 +516,8 @@ def test_earlier_conversations_and_going_on_with_one(world: World) -> None:
     world.post(made["id"], "stop")
     world.until(made["id"], lambda r: r["state"] == "stopped")
     world.keeper.tick(utcnow())
-    wait_until(lambda: world.client.get(f"{world.url}/conversations").json())
+    # It may have been listed already before the window told which one it has; the next list puts that right.
+    wait_until(lambda: [c for c in world.client.get(f"{world.url}/conversations").json() if c["instance_id"]])
     (item,) = world.client.get(f"{world.url}/conversations").json()
     assert (item["title"], item["project"]) == ("fix the totals", str(world.computer.project))
     assert (item["instance_id"], item["account_id"]) == (made["id"], account)

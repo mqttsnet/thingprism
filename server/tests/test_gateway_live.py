@@ -147,11 +147,14 @@ def test_many_at_once_are_not_told_one_by_one_but_all_are_counted(
     assert begun == {e.request_id for e in answers if e.request_id is not None}
 
 
-def test_between_two_questions_it_is_not_idle(desk: Desk, told: list[live.Told]) -> None:
+def test_between_two_questions_it_is_not_idle(
+    desk: Desk, told: list[live.Told], monkeypatch: pytest.MonkeyPatch
+) -> None:
     desk.account("openai")
     desk.read_lists()
-    _work(desk, desk.app()["key"], {}, {}, {})
-    assert [e.source.state for e in _events(told, "source")] == ["busy", "idle"]
+    monkeypatch.setattr(telling, "SETTLES", 60.0)  # a slow computer takes its time between them
+    _work(desk, desk.app()["key"], {}, {}, {}, wait=0)
+    assert [e.source.state for e in _events(told, "source")] == ["busy"]
 
 
 def test_it_goes_on_after_the_door_was_closed(

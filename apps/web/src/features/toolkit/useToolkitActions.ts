@@ -1,13 +1,24 @@
-import { attempt } from '@/shared/api/attempt'
+import { attempt, reportError } from '@/shared/api/attempt'
+import { ApiError, errorText } from '@/shared/api/client'
 import { reasonText } from '@/shared/i18n/reasons'
-import { t } from '@/shared/i18n/text'
+import { listText, t } from '@/shared/i18n/text'
 import { copyText } from '@/shared/lib/clipboard'
 import { openExternal } from '@/shared/lib/openExternal'
-import { askText } from '@/shared/ui/dialogs'
+import { askText, confirm } from '@/shared/ui/dialogs'
 import { toastDone, toastError, toastInfo, toastUndo } from '@/shared/ui/toast'
 
-import { useToolkitApi, type Kind, type ToolkitDetail, type ToolkitItem } from './api'
+import { useToolkitApi, type Kind, type ToolkitDetail, type ToolkitItem, type ToolkitRenewed } from './api'
 import { originText } from './kinds'
+
+/** As many files are named in the question. */
+const NAMED = 5
+
+/** The files somebody has changed, when an update was refused because of them; empty: it cannot be told. */
+export function changedFiles(error: unknown): string[] | null {
+  if (!(error instanceof ApiError) || !['toolkit_changed_here', 'toolkit_maybe_changed'].includes(error.code)) return null
+  const files = (error.details as { files?: string[] } | null | undefined)?.files
+  return files ?? []
+}
 
 /** What can be done with skills, servers and rules. */
 export function useToolkitActions() {
@@ -30,11 +41,52 @@ export function useToolkitActions() {
     }
   }
 
+  /** One that somebody has changed is asked about; among several it is left alone, and that is said. */
   async function upgrade(items: readonly ToolkitItem[]) {
-    let done = 0
-    for (const item of items) if (await attempt(api.upgrade(item.id), t('common.failed'))) done += 1
     const [only] = items
-    if (done) toastDone(items.length === 1 && only ? t('toolkit.updated', { name: only.name, version: only.update_to ?? '' }) : t('toolkit.updatedAll', { count: done }))
+    if (!only) return
+    if (items.length === 1) {
+      const answer = await upgradeOne(only)
+      if (!answer) return
+      const scripts = answer.last_update?.scripts ?? []
+      const params = { name: only.name, version: answer.version ?? '', count: scripts.length }
+      toastDone(t(scripts.length ? 'toolkit.updatedScripts' : 'toolkit.updated', params))
+      return
+    }
+    const done: ToolkitRenewed[] = []
+    let kept = 0
+    for (const item of items) {
+      try {
+        done.push(await api.upgrade(item.id))
+      } catch (error) {
+        if (changedFiles(error)) kept += 1
+        else reportError(error, t('common.failed'))
+      }
+    }
+    const scripts = done.filter((item) => item.last_update?.scripts.length).length
+    const counts = { count: done.length, kept, scripts }
+    if (kept) toastInfo(t(scripts ? 'toolkit.updatedKeptScripts' : 'toolkit.updatedKept', counts))
+    else if (done.length) toastDone(t(scripts ? 'toolkit.updatedAllScripts' : 'toolkit.updatedAll', counts))
+  }
+
+  async function upgradeOne(item: ToolkitItem): Promise<ToolkitRenewed | undefined> {
+    try {
+      return await api.upgrade(item.id)
+    } catch (error) {
+      const files = changedFiles(error)
+      if (!files) {
+        reportError(error, t('common.failed'))
+        return undefined
+      }
+      const names = files.slice(0, NAMED)
+      const replace = await confirm({
+        title: errorText(error, t('common.failed')),
+        description: names.length ? t('toolkit.changedHint', { files: listText(names) }) : t('toolkit.changedHintUnknown'),
+        action: t('toolkit.useNew'),
+        cancel: t('toolkit.notYet'),
+      })
+      return replace ? (await attempt(api.upgrade(item.id, true), t('common.failed')))?.value : undefined
+    }
   }
 
   /** The other tools' form wins; the odd one out keeps a copy of what it had. */

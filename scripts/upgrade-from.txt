@@ -7,3 +7,4 @@
 # digest                                                                   what it was
 sha256:97dd16c10ad6d320215537fc9444105cefe63aed00d28c78c2e923f71ea3438c  0.1.0, commit 3c4c8f56, schema 0052
 sha256:9686a35d39fc5cef7c7b2b4dd86a952608ffa3567616101830edf3403bad1304  0.1.1, commit a46368a2, schema 0063
+sha256:385ad85dd11359332cf41c436a023d65adf9f6490b6b9d5f2d28dcd55540af35  0.2.0, commit e04be7f1, schema 0069

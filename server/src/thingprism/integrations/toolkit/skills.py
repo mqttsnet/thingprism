@@ -50,6 +50,8 @@ SCRIPTS = frozenset(
         ".rs",
     ]
 )
+LEFT_OUT = frozenset([".git", "node_modules", "__pycache__"])
+"""Folders that are no part of a skill: programs make them."""
 NAME = re.compile(r"[\w.-]{1,100}")
 
 
@@ -148,11 +150,15 @@ def switch_on(places: Places, files: ToolFiles, name: str) -> None:
         raise EditFailed("toolkit_file_not_written") from None
 
 
-def renew_copy(places: Places, files: ToolFiles, name: str) -> None:
-    """Bring a tool's copy of one of our skills up to date."""
+def renew_copy(places: Places, files: ToolFiles, name: str, before: str) -> None:
+    """Bring a tool's copy of one of our skills up to date. ``before``: the fingerprint of ours until now. A
+    copy that somebody has changed is kept as a backup."""
     try:
         target = _target(places, files, name)
-        shutil.rmtree(target)
+        if digest(target) == before:
+            shutil.rmtree(target)
+        else:
+            _back_up(places, target)
         _copy(places.skills / name, target)
     except OSError:
         raise EditFailed("toolkit_file_not_written") from None
@@ -174,8 +180,8 @@ def switch_off(places: Places, files: ToolFiles, name: str) -> None:
     _keep(places, target)
 
 
-def install(places: Places, name: str, content: Mapping[str, bytes]) -> None:
-    """Put a skill's files into our folder, replacing an older version, which is kept as a backup."""
+def install(places: Places, name: str, content: Mapping[str, bytes]) -> Path | None:
+    """Put a skill's files into our folder, replacing an older version, which is kept as a backup: where."""
     if not NAME.fullmatch(name) or name.startswith("."):
         raise EditFailed("toolkit_bad_name")
     if MANIFEST not in content:
@@ -193,9 +199,9 @@ def install(places: Places, name: str, content: Mapping[str, bytes]) -> None:
             place.parent.mkdir(parents=True, exist_ok=True)
             place.write_bytes(data)
         final = places.skills / name
-        if final.exists():
-            _back_up(places, final)
+        kept = _back_up(places, final) if final.exists() else None
         os.replace(fresh, final)
+        return kept
     except OSError:
         raise EditFailed("toolkit_file_not_written") from None
     finally:
@@ -322,7 +328,7 @@ def _files(folder: Path) -> Iterator[tuple[str, Path]]:
     """Every file with its path in the skill. Links inside a skill are not followed."""
     count = 0
     for base, folders, names in os.walk(folder.resolve()):
-        folders[:] = sorted(f for f in folders if f not in (".git", "node_modules", "__pycache__"))
+        folders[:] = sorted(f for f in folders if f not in LEFT_OUT)
         for name in sorted(names):
             path = Path(base) / name
             count += 1
@@ -345,6 +351,47 @@ def digest(folder: Path) -> str:
         out.update(f"{name}\0{len(data)}\0".encode())
         out.update(data)
     return out.hexdigest()
+
+
+def fingerprints(content: Mapping[str, bytes]) -> dict[str, str]:
+    """One for each file of a skill, to see later what somebody has changed."""
+    return {name: _fingerprint(data) for name, data in content.items() if _counts(name)}
+
+
+def changed(
+    places: Places, all_files: Iterable[ToolFiles], name: str, installed: Mapping[str, str]
+) -> list[str]:
+    """The files of one of our skills that are not as they were installed: changed, added or deleted. Also in
+    the copies that some tools have instead of a link."""
+    if not NAME.fullmatch(name) or name.startswith("."):
+        raise EditFailed("toolkit_bad_name")
+    wanted = {path: mark for path, mark in installed.items() if _counts(path)}
+
+    def mark(path: str, file: Path) -> str:
+        """Only what can be as it was installed is read: a skill may have got a model of some gigabytes."""
+        same = path in wanted and file.stat().st_size <= MAX_BYTES
+        return _fingerprint(file.read_bytes()) if same else ""
+
+    copies = [
+        places.home / files.skills / name for files in all_files if files.skills and files.copies_skills
+    ]
+    found: set[str] = set()
+    for folder in (places.skills / name, *copies):
+        if is_link(folder) or not folder.is_dir():
+            continue
+        now = {path: mark(path, file) for path, file in _files(folder) if _counts(path)}
+        found |= {path for path in now.keys() | wanted.keys() if now.get(path) != wanted.get(path)}
+    return sorted(found)
+
+
+def _fingerprint(data: bytes) -> str:
+    """Line ends of Windows make no other text: editors and Git write them without being asked."""
+    text = data if b"\0" in data else data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(text).hexdigest()[:32]
+
+
+def _counts(name: str) -> bool:
+    return not LEFT_OUT.intersection(PurePosixPath(name).parts) and PurePosixPath(name).name != ".DS_Store"
 
 
 def read_files(folder: Path) -> dict[str, bytes]:
@@ -421,10 +468,11 @@ def _keep(places: Places, folder: Path) -> None:
         raise EditFailed("toolkit_file_not_written") from None
 
 
-def _back_up(places: Places, folder: Path) -> None:
+def _back_up(places: Places, folder: Path) -> Path:
     backups = places.backups / "skills"
     backups.mkdir(parents=True, exist_ok=True, mode=0o700)
     number = 1
     while (place := backups / f"{folder.name}.{number}").exists():
         number += 1
     shutil.move(folder, place)
+    return place

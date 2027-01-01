@@ -192,10 +192,14 @@ def _check(
 ) -> dict[str, Any]:
     """``{"text"}`` (pasted), ``{"server"}`` (complete) or ``{"name", "provider"?}`` (installed). Answers
     each server with what it can do.
-    ``{"folder"}`` describes the skill in a folder of the computer, ``{"skill": name}`` an installed one."""
+    ``{"folder"}`` describes the skill in a folder of the computer, ``{"skill": name}`` an installed one. With
+    ``{"installed": fingerprints}`` as well it answers which of its files somebody has changed since."""
     try:
         if check.get("folder"):
             return {"reason": None, "skill": skills.about(skills.local_folder(places, check["folder"]))}
+        if check.get("skill") and check.get("installed"):
+            wrong = skills.changed(places, tools.values(), check["skill"], check["installed"])
+            return {"reason": None, "changed": wrong}
         if check.get("skill"):
             return {"reason": None, "skill": skills.about(_skill_folder(places, tools, check["skill"]))}
         if check.get("text"):
@@ -271,15 +275,17 @@ def apply(
     results = []
     for change in payload.get("changes") or []:
         try:
-            _one(places, tools, change)
-            results.append({"ok": True, "reason": None})
+            backup = _one(places, tools, change)
+            kept = {"backup": str(backup)} if backup else {}
+            results.append({"ok": True, "reason": None, **kept})
         except EditFailed as exc:
             results.append({"ok": False, "reason": reason(exc.code).model_dump()})
     state = _state(places, tools, with_secrets=bool(payload.get("with_secrets")))
     return {"results": results, "state": state}
 
 
-def _one(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, Any]) -> None:
+def _one(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, Any]) -> Path | None:
+    """Where the earlier files are now, for what was replaced as a whole."""
     match change.get("op"), change.get("kind"):
         case "switch", "mcp":
             _switch_server(places, tools, change)
@@ -296,7 +302,7 @@ def _one(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, An
             for provider, files in tools.items():
                 mcp.switch_tools(places, provider, files, change["name"], change["off"])
         case "install", _:
-            _install(places, tools, change)
+            return _install(places, tools, change)
         case "rule", _:
             files = _files(tools, change["provider"])
             if change["enabled"]:
@@ -313,6 +319,7 @@ def _one(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, An
                 rules.remove(places, files, change["id"])
         case _:
             raise EditFailed("toolkit_not_supported")
+    return None
 
 
 def _switch_server(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, Any]) -> None:
@@ -335,16 +342,18 @@ def _unify(places: Places, tools: Mapping[str, ToolFiles], name: str, model: str
             mcp.switch_on(places, provider, files, name, server)
 
 
-def _install(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, Any]) -> None:
+def _install(places: Places, tools: Mapping[str, ToolFiles], change: Mapping[str, Any]) -> Path | None:
     name = change["name"]
     if change.get("folder"):
         content = skills.read_files(skills.local_folder(places, change["folder"]))
     else:
         content = {path: base64.b64decode(data) for path, data in change["files"].items()}
-    skills.install(places, name, content)
+    before = skills.digest(places.skills / name)
+    backup = skills.install(places, name, content)
     for files in tools.values():
         if files.skills and files.copies_skills and (places.home / files.skills / name).is_dir():
-            skills.renew_copy(places, files, name)
+            skills.renew_copy(places, files, name, before)
+    return backup
 
 
 def _files(tools: Mapping[str, ToolFiles], provider: str) -> ToolFiles:

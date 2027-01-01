@@ -16,6 +16,8 @@ register_reasons(
         "toolkit_exists": "已经有叫「{name}」的内容",
         "toolkit_many_found": "这里有 {count} 个，请选一个",
         "toolkit_no_update": "已经是最新的了",
+        "toolkit_changed_here": "你改过其中 {count} 个文件，更新会换掉它们",
+        "toolkit_maybe_changed": "看不出你有没有改过它，更新会换掉现在的文件",
         "toolkit_not_from_github": "它不是从 GitHub 安装的，没法检查新版本",
         "toolkit_no_text": "还没有写内容",
         "toolkit_public_unknown": "只有在这里添加的 MCP 才能提供给其他应用，请重新添加一次",

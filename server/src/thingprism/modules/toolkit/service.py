@@ -20,7 +20,7 @@ from thingprism.core.db import get_or_add, hold_row, utcnow
 from thingprism.core.errors import AppError, Conflict, NotFound
 from thingprism.core.live_rows import follow
 from thingprism.core.schemas import Reason
-from thingprism.integrations.toolkit import github
+from thingprism.integrations.toolkit import github, skills
 from thingprism.integrations.toolkit.editing import EditFailed
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.integrations.web import AddressRule
@@ -40,6 +40,7 @@ from .schemas import (
     ToolkitItemDetail,
     ToolkitItemOut,
     ToolkitItemUpdate,
+    ToolkitRenewed,
     ToolkitSignInOut,
     ToolkitSourceIn,
     ToolkitSourceOut,
@@ -53,6 +54,8 @@ __all__ = ["PublicServer", "add", "check", "configure", "public_servers"]
 log = logging.getLogger("thingprism.toolkit")
 
 ANSWERS_AT_ONCE = 15.0
+NAMED = 50
+"""So many files are named of what has changed."""
 
 
 follow(
@@ -371,18 +374,24 @@ def _look_at(factory: sessionmaker[Session], item_id: uuid.UUID, user_id: uuid.U
         log.exception("an MCP server could not be tried after its sign-in")
 
 
-def renew(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, transport: Any) -> ToolkitItemOut:
-    """Bring a skill from GitHub to its newest version. The old one stays in the backups."""
+def renew(
+    session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, transport: Any, *, replace: bool = False
+) -> ToolkitRenewed:
+    """Bring a skill from GitHub to its newest version. The old one stays in the backups. What somebody has
+    changed in it is only replaced when they say so."""
     row = _to_change(session, ctx, item_id)
     if row.kind != "skill" or not row.origin:
         raise Conflict.because(reason("toolkit_not_from_github"))
     origin = dict(row.origin)
-    name, device_id = row.name, row.device_id
+    name, device_id, version = row.name, row.device_id, row.version
     session.commit()
     place = github.Place(origin["repo"], origin["path"], origin["ref"])
     try:
         if github.latest(place, transport=transport) == origin["commit"]:
             raise Conflict.because(reason("toolkit_no_update"))
+        installed = origin.get("installed") or _as_installed(place, origin["commit"], transport)
+        if device_id is not None and not replace:
+            _require_untouched(session, ctx, device_id, name, installed)
         repository = github.take(place, transport=transport)
         found = next((skill for skill in repository.skills() if skill.path == place.path), None)
         if found is None:
@@ -390,16 +399,62 @@ def renew(session: Session, ctx: WorkspaceContext, item_id: uuid.UUID, transport
         files = repository.files(found.path)
     except EditFailed as exc:
         raise AppError.because(reason(exc.code)) from None
+    backup = None
     if device_id is not None:
-        applying.apply(session, ctx, device_id, [applying.files_change(name, files)], label=name)
+        (done,) = applying.apply(session, ctx, device_id, [applying.files_change(name, files)], label=name)
+        backup = done.get("backup")
     row = session.get_one(ToolkitItem, item_id)
     if device_id is None:
         row.package, row.files, row.description = packages.save(files), sorted(files), found.description
-    row.origin = {**origin, "commit": repository.commit}
-    row.version, row.update_to = found.version or repository.commit[:7], None
+    fresh, row.version = skills.fingerprints(files), found.version or repository.commit[:7]
+    last = _difference(installed or {}, fresh) | {
+        "version_before": version,
+        "version": row.version,
+        "at": utcnow().isoformat(),
+        "backup": backup,
+    }
+    row.origin = {**origin, "commit": repository.commit, "installed": fresh, "last": last}
+    row.update_to = None
     applying.audit_change(session, ctx, "toolkit.updated", row, version=row.version)
     session.flush()
-    return applying.shown(session, row)
+    shown = applying.shown(session, row)
+    return ToolkitRenewed(**shown.model_dump(), last_update=showing.last_update(row))
+
+
+def _as_installed(place: github.Place, commit: str, transport: Any) -> dict[str, str] | None:
+    """For a skill installed before its fingerprints were kept: the same version is asked for once more.
+    ``None``: it is not there any more."""
+    try:
+        then = github.take(github.Place(place.repo, place.path, commit), transport=transport)
+        return skills.fingerprints(then.files(place.path)) or None
+    except EditFailed:
+        return None
+
+
+def _require_untouched(
+    session: Session, ctx: WorkspaceContext, device_id: uuid.UUID, name: str, installed: dict[str, str] | None
+) -> None:
+    if installed is None:
+        raise Conflict.because(reason("toolkit_maybe_changed"))
+    check = {"skill": name, "installed": installed}
+    answer = asking.ask(session, ctx, device_id, "toolkit_scan", {"check": check})
+    changed = answer.get("changed") or []  # a computer with an earlier version does not say
+    if changed:
+        raise Conflict.because(
+            reason("toolkit_changed_here", count=len(changed)), details={"files": changed[:NAMED]}
+        )
+
+
+def _difference(before: dict[str, str], after: dict[str, str]) -> dict[str, list[str]]:
+    added = sorted(after.keys() - before.keys()) if before else []
+    return {
+        "added": added[:NAMED],
+        "changed": sorted(name for name in after.keys() & before.keys() if after[name] != before[name])[
+            :NAMED
+        ],
+        "removed": sorted(before.keys() - after.keys())[:NAMED],
+        "scripts": [name for name in added if skills.is_script(name)][:NAMED],
+    }
 
 
 # ------------------------------------------------------------------ sources
