@@ -326,7 +326,10 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 - **页面只说有什么**：每个功能把自己的数据翻译成一个 `CardModel`（`types.ts`）：logo、名字、标签、光环、开关、内容块、状态、操作。例如 `accounts/useAccountCard.ts`。页面里只有一行 `<CardGrid :items :card>`，不写卡片的样式。
 - **样子只有一处**：`card.css`。圆角、间距、logo 大小、额度条粗细、光的强弱是最上面的变量，改了所有页面一起变，浅色、深色、紧凑和圆角设置也在这里接上。
-- **内容块**（`blocks/`）：额度条、大数字加走势、一行事实、一排 logo、分段条、提醒、两行文字。加一种就是在 `types.ts` 加类型、写一个组件、登记到 `blocks/index.ts`。只有一个页面要的东西用插槽：`face`、`corner`、`state`、`actions`、`block-<名字>`。
+- **内容块**（`blocks/`）：额度条、大数字加走势、一行事实、一排 logo、分段条、提醒、两行文字。
+- **页面自己的东西**：放自己的组件（`custom`），或者写进插槽（`face`、`badges`、`sub`、`corner`、`state`、`actions`、`block-<名字>`）。不是卡片的地方要用内容块，用 `CardBlocks`。
+- **给别的功能的卡片加东西**：写一个 `features/<名字>/cards.ts`，会被自动找到，两边的代码都不用改。例如「今天用了多少」是 `usage` 加到账号卡片上的。加的部分出错时只少它，卡片照常。
+- **一直保持只有一张卡片**：`only.test.ts` 检查没有页面自己画卡片、改卡片样式。例外写在测试里：登录页的外框、悬浮看板、电脑详情里的工具列表。
 - **颜色**：跟着 logo 走，写在 `assets/icons/tints.ts`，和图标文件放在一起；两种主题下看不清的会自动调到看得清。快用完是橙色、用完是红色，不分厂商（`levels.ts`）。
 - 悬浮看板和系统小组件有自己的尺寸规则，不用这张卡片。
 
@@ -336,7 +339,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、vue-i18n 11、Naive UI 2.45 | 新页面用 `shared/ui/` 里自己的控件；颜色、圆角和字体只在 `app/theme.ts` 和 `app/styles/` 定义 |
+| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、vue-i18n 11、自己的控件 | 控件在 `shared/ui/`；颜色、圆角和字体只在 `app/theme.ts` 和 `app/styles/` 定义 |
 | 前端工程 | TypeScript **5.9**、vue-tsc 3、Vite 8、Vitest、ESLint 10、pnpm、Node 22/24 | vue-tsc 3.4 不能在 TypeScript 7 上运行，typescript-eslint 8 只支持 TS < 6.1 |
 | 契约 | openapi-typescript、openapi-fetch | `make openapi` 生成 `contracts/openapi.json`、`contracts/reasons.json` 和前端类型，CI 检查差异 |
 | 后端 | Python 3.13、uv、FastAPI、Pydantic 2、Uvicorn、httpx2 | |

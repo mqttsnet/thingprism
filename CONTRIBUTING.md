@@ -5,7 +5,7 @@ Thanks for helping. ThingPrism is developed in the open under the MqttsNet commu
 ## Before you start
 
 - For anything beyond a small fix, open an issue first so the change can be discussed before work starts.
-- Read [AGENTS.md](AGENTS.md) for the repository layout and the rules that tests enforce.
+- Read [AGENTS.md](AGENTS.md) for the repository layout and the rules that tests enforce. [.agents/](.agents/README.md) has the rules for each part, how common changes are made, and what went wrong before. It is written for AI coding tools and just as useful for people.
 
 ## Workflow
 
