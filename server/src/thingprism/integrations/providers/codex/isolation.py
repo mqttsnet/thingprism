@@ -9,9 +9,12 @@ path it opens, so a linked database would get a second write-ahead log and break
 open them where they are instead (``CODEX_SQLITE_HOME``).
 """
 
+import contextlib
 from pathlib import Path
+from typing import Any
 
-from ..base import Homes, Identity, Machine, Shared, ToolCall
+from ..base import Homes, Identity, Machine, Shared, ToolCall, ToolFailed
+from ..common import who
 from ..common.files import fingerprint, masked
 from . import settings
 from .app_server import AppServer, RpcError
@@ -20,6 +23,7 @@ from .errors import failed
 HOME = "CODEX_HOME"
 SQLITE_HOME = "CODEX_SQLITE_HOME"
 INSTALLATION_ID = "installation_id"
+NAMES_SECONDS = 8.0
 
 
 class CodexIsolation:
@@ -77,8 +81,9 @@ class CodexIsolation:
             return read_identity(server, call.homes.used)
 
 
-def read_identity(server: AppServer, home: Path) -> Identity | None:
-    """Who is signed in, asked of Codex itself, without renewing the sign-in."""
+def read_identity(server: AppServer, home: Path, *, names: bool = False) -> Identity | None:
+    """Who is signed in, asked of Codex itself, without renewing the sign-in. ``names``: ask OpenAI what the
+    workspace is called as well, which takes a request; else only this computer is asked."""
     try:
         answer = server.request("account/read", {"refreshToken": False})
     except RpcError as exc:
@@ -90,14 +95,38 @@ def read_identity(server: AppServer, home: Path) -> Identity | None:
     if account.get("type") != "chatgpt":
         return Identity(plan="API Key", hint=hint)
     email = account.get("email") or None
+    workspace, called = read_workspace(server, names=names)
+    # By address and not by user id: older versions do not report the id, and the comparison
+    # must not change its mind when Codex is updated.
+    person = fingerprint(email.strip().lower() if email else answer.get("userId"))
     return Identity(
         email=email,
         plan=_plan(account.get("planType")),
-        # By address and not by user id: older versions do not report the id, and the comparison
-        # must not change its mind when Codex is updated.
-        key=fingerprint(email.strip().lower() if email else answer.get("userId")),
+        key=who.with_workspace(person, workspace),
+        workspace=called,
         hint=hint,
     )
+
+
+def read_workspace(server: AppServer, *, names: bool = False) -> tuple[str | None, str | None]:
+    """Which workspace the sign-in is for, as the second part of a key, and its name. One person may have a
+    plan of their own and a seat in a company, with a quota each. Codex tells it since 0.168; an older one, or
+    one that has given this up again, leaves it unknown, which is no mistake."""
+    answer: dict[str, Any] = {}
+    for params in ({"refreshWorkspaceMetadata": True}, {}) if names else ({},):
+        with contextlib.suppress(RpcError, ToolFailed):
+            answer = server.request("accountSession/list", params, timeout=NAMES_SECONDS)
+            break
+    sessions = [s for s in answer.get("sessions") or [] if isinstance(s, dict)]
+    active = next((s for s in sessions if s.get("isActive")), {})
+    chosen = active.get("selectedWorkspaceAccountId")
+    if not isinstance(chosen, str) or not chosen:
+        return None, None
+    known = [
+        w for w in active.get("workspaces") or [] if isinstance(w, dict) and w.get("accountId") == chosen
+    ]
+    called = next((w.get("name") for w in known if w.get("kind") != "personal"), None)
+    return who.workspace_of(chosen), called.strip()[:120] or None if isinstance(called, str) else None
 
 
 def _plan(value: object) -> str | None:

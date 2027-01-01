@@ -52,6 +52,14 @@ export function resetText(window: QuotaWindow | undefined, now: Date): string {
   return window?.resets_at ? t('quota.resets', { when: untilText(window.resets_at, now) }) : ''
 }
 
+/** 「可以重置 2 次 · 最早 3 天后过期」: what the vendor has given to fill the quota up at once. Empty when there is none. */
+export function resetsText({ quota }: WithQuota, now: Date): string {
+  const resets = quota?.resets
+  if (!resets) return ''
+  const count = t('quota.canReset', { count: resets.count })
+  return resets.until ? `${count} · ${t(resets.count > 1 ? 'quota.firstLapses' : 'quota.lapses', { when: untilText(resets.until, now) })}` : count
+}
+
 /** Extra credit a vendor gives beside its window: 「额外 10 亿」. */
 export function extraText(account: WithQuota): string {
   const lead = leadWindow(account)

@@ -34,6 +34,7 @@ from thingprism.integrations.providers.base import (
     ShareGroup,
     Use,
 )
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
@@ -136,11 +137,12 @@ SHARED = ("name", "color", "tags", "note", "proxy_id", "cli_timezone", "otp_seal
 NOTE_FOR = timedelta(days=7)
 """How long a change of what the vendor sees is pointed out."""
 LOW_AGAIN = timedelta(hours=12)
-SIGNED_OUT = frozenset({"sign_in_needed", "sign_in_not_found", "api_key_refused"})
-"""Reasons of a failed reading that mean the sign-in is gone, not that reading went wrong."""
+SIGNED_OUT = frozenset({"sign_in_needed", "sign_in_not_found", "api_key_refused", "other_workspace"})
+"""Reasons of a failed reading that mean the sign-in is gone, or another one, not that reading went wrong."""
 
 register_reasons(
     {
+        "other_workspace": "这个邮箱现在登录的是另一个工作区，额度是分开的。重新登录时选原来的那个",
         "env_exit_changed": "{date} 换过出口",
         "env_proxy_changed": "{date} 换过代理",
         "env_region_changed": "{date} 改过时区或语言",
@@ -392,6 +394,7 @@ def _outs(session: Session, workspace_id: uuid.UUID, rows: Sequence[Account]) ->
                 base_url=first.base_url,
                 has_otp=first.otp_sealed is not None,
                 identity_hint=first.identity_hint,
+                vendor_workspace=first.vendor_workspace,
                 environment_note=_environment(first, now),
                 last_used_at=max((r.last_used_at for r in group if r.last_used_at), default=None),
                 created_at=first.created_at,
@@ -507,6 +510,7 @@ def tool_spec(session: Session, box: SecretBox, account_id: uuid.UUID) -> ToolSp
             id=row.id,
             provider=row.provider,
             email=row.email,
+            identity=row.identity_key,
             existing=row.login_method == LoginMethod.EXISTING,
             share=[name for name, on in share.items() if on],
             timezone=timezone,
@@ -534,6 +538,7 @@ def record_quota(
         return
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
+    reading = _of_this_workspace(row, reading)
     before = quota.known(session, [row.id]).get(row.id, quota.NOTHING)
     taken = quota.record(session, row.workspace_id, row.id, reading, now)
     if reading.error is not None and reading.error.code in SIGNED_OUT:
@@ -556,6 +561,21 @@ def record_quota(
         _tell_low(session, row, chosen.low_quota_percent)
         if before.used_up():
             _tell_back(session, row)
+
+
+def _of_this_workspace(row: Account, reading: QuotaReading) -> QuotaReading:
+    """The first reading that tells the workspace completes what was noted before tools told it. Later ones
+    have to be of the same: the numbers of another workspace are another quota, and are not taken over."""
+    person, here = who.parts(row.identity_key)
+    if not reading.workspace or not person:
+        return reading
+    if not here:
+        row.identity_key = who.with_workspace(person, reading.workspace)
+    elif here != reading.workspace:
+        return QuotaReading(
+            source=reading.source, observed_at=reading.observed_at, error=reason("other_workspace")
+        )
+    return reading
 
 
 def _filled_up(before: quota.Known, after: quota.Known) -> bool:

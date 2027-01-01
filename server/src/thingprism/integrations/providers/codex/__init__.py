@@ -44,14 +44,20 @@ PROVIDER = Provider(
         api_switch=API_SWITCH,
     ),
     desktop=DesktopProgram(
-        macos=("Codex.app",),
+        # OpenAI renamed the app in 2026. The older app for chats only is called ChatGPT as well.
+        name="ChatGPT",
+        macos=("ChatGPT.app", "Codex.app"),
+        macos_ids={"ChatGPT.app": "com.openai.codex"},
         windows=("Codex\\Codex.exe",),
         windows_store="OpenAI.Codex",
         default_data={
             "macos": "~/Library/Application Support/Codex",
             "windows": "%APPDATA%\\Codex",
         },
-        bundled_cli={"macos": "Contents/Resources/codex", "windows": "resources\\codex.exe"},
+        bundled_cli={
+            "macos": ("Contents/Resources/codex-cli/bin/codex", "Contents/Resources/codex"),
+            "windows": "resources\\codex.exe",
+        },
         # Its settings are in the shared directory; of the window data only what is known to hold
         # neither cookies nor ids is taken along.
         copyable=("window-state.json", "Dictionaries"),

@@ -9,6 +9,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from thingprism.core.ids import uuid7
+from thingprism.integrations.providers.common import who
 from thingprism.integrations.sync import book as books
 from thingprism.integrations.sync.book import GONE, OTHER, TAG, TWIN, WEIGHTY, Record, is_empty
 
@@ -77,7 +78,7 @@ def recognise(round: Round, things: Iterable[Thing], *, pools: bool = False) -> 
         if thing.kind == "proxy" and "endpoint" in thing.fields:
             found = proxies.pop(books.proxy_name(thing.fields["endpoint"]), None)
         elif thing.kind == "account":
-            found = _same_account(round, _logins_of(thing, logins), taken)
+            found = _same_account(round, _logins_of(thing, logins), taken, things)
         elif thing.kind == "pool" and pools:
             found = _same_pool(round, thing, taken)
         if found is not None:
@@ -104,14 +105,18 @@ def _logins_of(account: Thing, things: Iterable[Thing]) -> list[Thing]:
     return [t for t in things if t.kind == "login" and t.fields["account"] == account.ref]
 
 
-def _same_account(round: Round, own: Sequence[Thing], taken: Collection[uuid.UUID]) -> uuid.UUID | None:
+def _same_account(
+    round: Round, own: Sequence[Thing], taken: Collection[uuid.UUID], things: Iterable[Thing]
+) -> uuid.UUID | None:
     mine = [Record(kind="login", by=round.computer) for _ in own]
     for record, login in zip(mine, own, strict=True):
         for name in ("provider", "digest", "identity", "email"):
             record.put(name, login.fields.get(name), "")
+    crowded = books.crowded_in(round.book, (t.fields.get("identity") for t in things if t.kind == "login"))
     for _, record in round.book.living("login"):
         account = books.account_of(round.book, record)
-        if account is not None and account not in taken and any(books.is_same(record, m) for m in mine):
+        known = account is not None and account not in taken
+        if known and any(books.is_same(record, m, crowded) for m in mine):
             return account
     return None
 
@@ -134,7 +139,7 @@ def _new(round: Round, thing: Thing, things: Iterable[Thing]) -> uuid.UUID:
     round.book.records[id] = record
     round.kept.here[id] = thing.ref.local
     # One that was known to be there already was added a second time on purpose.
-    if thing.kind == "account" and _same_account(round, _logins_of(thing, things), ()) is not None:
+    if thing.kind == "account" and _same_account(round, _logins_of(thing, things), (), things) is not None:
         round.put(id, record, TWIN, True)
     return id
 
@@ -149,7 +154,7 @@ def _compare(round: Round, id: uuid.UUID, thing: Thing, now: dict[str, Any]) -> 
     for name, value in now.items():
         there = record.fields.get(name)
         if name in once:
-            if not is_empty(value) and is_empty(record.get(name)):
+            if not is_empty(value) and (is_empty(record.get(name)) or _completes(round, name, value, record)):
                 round.put(id, record, name, value)
         elif name in before:
             if value != before[name]:
@@ -166,6 +171,19 @@ def _compare(round: Round, id: uuid.UUID, thing: Thing, now: dict[str, Any]) -> 
         if name.startswith(TAG) and name not in now:
             _change(round, id, record, name, False)
     round.kept.seen[id] = now
+
+
+def _completes(round: Round, name: str, value: Any, record: Record) -> bool:
+    """The one thing that is added to what was written down once: the workspace at the vendor, by a computer
+    whose tool tells it. Not where that workspace is in the book already: then there are two entries of it,
+    and which one goes is for a person to say."""
+    before = record.get(name)
+    if name != "identity" or not who.same(value, before) or who.fuller(before, value) == before:
+        return False
+    there = (
+        login for _, login in round.book.living("login") if login.get("provider") == record.get("provider")
+    )
+    return all(login.get(name) != value for login in there)
 
 
 def _change(round: Round, id: uuid.UUID, record: Record, name: str, value: Any) -> None:

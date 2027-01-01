@@ -2,8 +2,8 @@
 
 Who it is about stands above the line (``Card``), so no line repeats it. It says what happened and what comes
 next, in words people use, without a full stop. Nothing is claimed that nobody knows: where a number or a
-moment may be missing there is a line without it. ``at`` is a moment something comes back, which the page
-says as people do (「2 小时 14 分后」, 「周四」); it stands right before 「恢复」.
+moment may be missing there is a line without it. ``at`` is a moment something comes back or lapses, which the
+page says as people do (「2 小时 14 分后」, 「周四」); it stands right before 「恢复」 or 「过期」.
 
 These are for the screen only. Mail, forwarding and the log have whole sentences (``note_…``), with the name
 in them. The English words are in the web app, like those of every other reason.
@@ -26,6 +26,7 @@ register_reasons(
         "line_used_up": "额度用完了",
         "line_used_up_until": "额度用完了，{at}恢复",
         "line_quota_back": "额度恢复了，现在就能接着用",
+        "line_reset_lapses": "送的那次额度重置{at}过期，要用就去官网用",
         # Its sign-in, and the end of what is paid by the month (accounts and proxies).
         "line_sign_in": "登录过期了，重新登录后接着用",
         "line_key": "API Key 不能用了，换一个后接着用",

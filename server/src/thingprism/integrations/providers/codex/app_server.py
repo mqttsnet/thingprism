@@ -59,7 +59,11 @@ class AppServer:
         try:
             self.request(
                 "initialize",
-                {"clientInfo": {"name": "thingprism", "title": "ThingPrism", "version": __version__}},
+                {
+                    "clientInfo": {"name": "thingprism", "title": "ThingPrism", "version": __version__},
+                    # For the list of workspaces. An older one does not know the word and passes over it.
+                    "capabilities": {"experimentalApi": True},
+                },
             )
         except RpcError as exc:
             self.close()
@@ -86,13 +90,15 @@ class AppServer:
         """What it printed that was not part of the conversation."""
         return [line for line in self._output.lines if not line.startswith("{")] if self._output else []
 
-    def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    def request(
+        self, method: str, params: dict[str, Any] | None = None, *, timeout: float | None = None
+    ) -> dict[str, Any]:
         """Ask and wait for the answer. Raises ``RpcError`` when refused."""
         with self._arrived:
             self._next += 1
             number = self._next
         self._send({"id": number, "method": method, "params": params or {}})
-        answer = self._wait(lambda: self._answers.pop(number, None), self._call.timeout)
+        answer = self._wait(lambda: self._answers.pop(number, None), timeout or self._call.timeout)
         if answer is None:
             raise ToolFailed(reason("tool_timeout", tool="Codex"))
         if "error" in answer:

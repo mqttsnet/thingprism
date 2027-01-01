@@ -108,6 +108,8 @@ class ProviderOut(BaseModel):
     """System -> displayable official upgrade command for this CLI."""
     homepage: str = ""
     """Official docs or download page for installing this CLI."""
+    desktop_name: str = ""
+    """What its desktop app is called, where that is not the name of the tool."""
     cli_switch_protocols: list[str] = Field(default_factory=list)
     cli_switch_needs_model: bool = False
     """Gateway protocols this CLI accepts directly via one-click account switch."""
@@ -203,8 +205,12 @@ class CliProgram:
 class DesktopProgram:
     """An official desktop app on each system. An empty field: not available there."""
 
+    name: str = ""
+    """What the app is called, where that is not the name of the tool."""
     macos: tuple[str, ...] = ()
-    """Bundle names in the applications folders, e.g. ``Example.app``."""
+    """Bundle names in the applications folders, e.g. ``Example.app``. Of several the first is preferred."""
+    macos_ids: Mapping[str, str] = field(default_factory=dict)
+    """Bundle name -> the bundle identifier it must have, where another app has the same name."""
     windows: tuple[str, ...] = ()
     """Executables relative to an applications folder, e.g. ``Example\\Example.exe``."""
     windows_store: str = ""
@@ -218,9 +224,9 @@ class DesktopProgram:
     layout. Everything else stays behind, so a sign-in or a cookie can never be copied by accident."""
     default_data: Mapping[str, str] = field(default_factory=dict)
     """System -> folder of the window data the app uses by itself (``~``, ``%APPDATA%``)."""
-    bundled_cli: Mapping[str, str] = field(default_factory=dict)
-    """System -> the command line tool inside the app, relative to it. Used to ask who is signed in
-    when the user has only the app."""
+    bundled_cli: Mapping[str, str | tuple[str, ...]] = field(default_factory=dict)
+    """System -> the command line tool inside the app, relative to it; several places where versions of the
+    app differ. Used to ask who is signed in when the user has only the app."""
     sign_in_in_window_data: bool = False
     """The sign-in lives in the window data and not in the account's directory: a new space has to be
     signed in once, and the original space uses whoever is signed in there."""
@@ -277,7 +283,11 @@ class Identity(BaseModel):
     plan: str | None = None
     """As the vendor calls it, e.g. ``Pro``."""
     key: str | None = Field(default=None, max_length=64)
-    """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible."""
+    """A fingerprint of the vendor's account id, to tell two accounts apart. Not reversible. Compared only
+    with ``common/who.py``: it may have a second part, for the workspace at the vendor."""
+    workspace: str | None = Field(default=None, max_length=120)
+    """What the vendor calls the workspace or organisation this sign-in is for, where one person may be in
+    several. ``None``: not told, or the person's own."""
     hint: str | None = Field(default=None, max_length=32)
     """The masked installation id the official program made for itself, to show it is its own."""
 
@@ -447,6 +457,9 @@ class LaunchRequest:
     options: BaseModel | None = None
     api_key: str | None = field(default=None, repr=False)
     base_url: str | None = None
+    version: Callable[[], tuple[int, ...]] = tuple
+    """Asks the program for its version, e.g. ``(1, 20, 3)``: for an argument that older ones refuse. Empty
+    when it does not say. It takes a moment, so only whoever needs it asks."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -538,8 +551,22 @@ class QuotaWindow(BaseModel):
     resets_at: datetime | None = None
 
 
+class Resets(BaseModel):
+    """How often the quota can be filled up at once: something vendors give now and then, and that lapses.
+    It is told and nothing else. Using one cannot be undone, so that is done at the vendor, never here."""
+
+    count: int = Field(ge=0)
+    until: list[datetime] = Field(default_factory=list)
+    """When they lapse, as far as the vendor says: there may be fewer moments than resets."""
+
+
 class QuotaReading(BaseModel):
     windows: list[QuotaWindow] = Field(default_factory=list)
+    resets: Resets | None = None
+    """``None``: the vendor does not say. Never a part of what is left."""
+    workspace: str | None = Field(default=None, max_length=32)
+    """Whose numbers they are, where one person may be in several workspaces: the second part of
+    ``Identity.key``."""
     source: str = Field(max_length=48)
     observed_at: datetime
     plan: str | None = None
@@ -761,6 +788,7 @@ class Provider:
             cli_install={sys: " ".join(argv) for sys, argv in self.cli.install.items()} if self.cli else {},
             cli_upgrade={sys: " ".join(argv) for sys, argv in self.cli.upgrade.items()} if self.cli else {},
             homepage=self.cli.homepage if self.cli else "",
+            desktop_name=self.desktop.name if self.desktop else "",
             cli_switch_protocols=list(self.cli.api_switch.protocols)
             if self.cli and self.cli.api_switch
             else [],

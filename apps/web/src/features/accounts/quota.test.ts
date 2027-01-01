@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { burnProjection, expectedRemaining, isStaleQuota, paceOf } from './quota'
+import { untilText } from '@/shared/lib/time'
+
+import { burnProjection, expectedRemaining, isStaleQuota, paceOf, resetsText } from './quota'
 
 const NOW = new Date('2026-12-30T12:00:00Z')
 
@@ -41,5 +43,19 @@ describe('quota pace and staleness', () => {
     expect(isStaleQuota({ stale: false, error: { code: 'vendor_busy', text: '', params: {} } } as never)).toBe(true)
     expect(isStaleQuota({ stale: false, error: { code: 'quota_when_asked', text: '', params: {} } } as never)).toBe(false)
     expect(isStaleQuota(null)).toBe(false)
+  })
+})
+
+describe('what a vendor has given to fill the quota up at once', () => {
+  const now = new Date('2027-01-05T12:00:00Z')
+  const said = (resets: object | null | undefined) => resetsText({ quota: { windows: [], resets } as never }, now)
+
+  it('says how often and when the first one lapses, and nothing where there is none', () => {
+    expect(said({ count: 2, until: '2027-01-08T12:00:00Z' })).toBe(`可以重置 2 次 · 最早${untilText('2027-01-08T12:00:00Z', now)}过期`)
+    expect(said({ count: 1, until: '2027-01-08T12:00:00Z' })).toBe(`可以重置 1 次 · ${untilText('2027-01-08T12:00:00Z', now)}过期`)
+    expect(said({ count: 1, until: null })).toBe('可以重置 1 次')
+    expect(said(null)).toBe('')
+    expect(said(undefined)).toBe('')
+    expect(resetsText({ quota: null }, now)).toBe('')
   })
 })

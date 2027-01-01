@@ -1,6 +1,7 @@
 """The edges of the computer: shells, terminals, scripts, programs. For all three systems."""
 
 import json
+import plistlib
 import shlex
 import subprocess
 from pathlib import Path
@@ -162,6 +163,62 @@ def test_a_desktop_app_brings_its_own_command(tmp_path: Path) -> None:
     assert tools.locate(codex, OpenMode.DESKTOP, computer) == app
     assert tools.asker(codex, computer, app, OpenMode.DESKTOP) == inside
     assert tools.locate(codex, OpenMode.CLI, computer) == inside
+
+
+def bundle(path: Path, identifier: str, inside: str | None = None) -> Path:
+    """An app as macOS has it: a folder that says what it is."""
+    (path / "Contents").mkdir(parents=True)
+    about = {"CFBundleIdentifier": identifier, "CFBundleShortVersionString": "26.1218.102019"}
+    (path / "Contents/Info.plist").write_bytes(plistlib.dumps(about))
+    if inside:
+        program(path / inside)
+    return path
+
+
+CHATS_ONLY = "com.openai.chat"
+"""The older app that is called ChatGPT as well and knows nothing of Codex."""
+NEW, OLD = "Contents/Resources/codex-cli/bin/codex", "Contents/Resources/codex"
+
+
+@pytest.mark.parametrize(
+    ("there", "expected"),
+    [
+        ({"ChatGPT.app": "com.openai.codex"}, "ChatGPT.app"),
+        ({"Codex.app": "com.openai.codex"}, "Codex.app"),
+        ({"Codex.app": "com.openai.codex", "ChatGPT.app": "com.openai.codex"}, "ChatGPT.app"),
+        ({"Codex.app": "com.openai.codex", "ChatGPT.app": CHATS_ONLY}, "Codex.app"),
+        ({"ChatGPT.app": CHATS_ONLY}, None),
+    ],
+)
+def test_the_renamed_app_is_found_and_not_taken_for_another(
+    tmp_path: Path, there: dict[str, str], expected: str | None
+) -> None:
+    codex = registry.get("codex")
+    assert codex is not None
+    folder = tmp_path / "Applications"
+    for name, identifier in there.items():
+        bundle(folder / name, identifier, NEW if name == "ChatGPT.app" else OLD)
+    computer = machine("macos", tmp_path, app_dirs=(folder,))
+    if expected is None:
+        with pytest.raises(ToolFailed) as caught:
+            tools.locate(codex, OpenMode.DESKTOP, computer)
+        why = caught.value.reason
+        assert (why.code, why.params) == ("tool_not_found", {"tool": "ChatGPT"})
+        assert tools.check(codex, OpenMode.DESKTOP, folder / "ChatGPT.app", computer) is not None
+        assert tools.scan([codex], computer, {}) == []
+        return
+    found = {t.mode: t for t in tools.scan([codex], computer, {})}
+    app = folder / expected
+    assert (found[OpenMode.DESKTOP].path, found[OpenMode.DESKTOP].version) == (str(app), "26.1218.102019")
+    inside = found[OpenMode.CLI]
+    assert Path(inside.path) == app / (NEW if expected == "ChatGPT.app" else OLD)
+    assert (inside.version, inside.installed_by) == ("1.2.3", "app")
+
+
+def test_the_name_an_app_has_by_itself_is_told() -> None:
+    codex, claude = registry.get("codex"), registry.get("claude")
+    assert codex is not None and claude is not None
+    assert (codex.describe().desktop_name, claude.describe().desktop_name) == ("ChatGPT", "")
 
 
 # ------------------------------------------------------------------ scripts

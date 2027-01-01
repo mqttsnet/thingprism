@@ -6,7 +6,7 @@ import { activeClientEntry, clientEntriesFor, type ClientAuthEntry } from '@/fea
 import ClientAuthSwitchSheet from '@/features/accounts/components/ClientAuthSwitchSheet.vue'
 import { useSignInFlow } from '@/features/accounts/signInFlow'
 import { useAccountRights } from '@/features/accounts/useAccountRights'
-import { useVendors, type Provider } from '@/features/accounts/vendors'
+import { modeText, useVendors, type Provider } from '@/features/accounts/vendors'
 import { useInstances } from '@/features/instances/api'
 import { isLive } from '@/features/instances/state'
 import { attempt, traceLog } from '@/shared/api/attempt'
@@ -221,6 +221,9 @@ async function revert(row: InstalledCliRow) {
             <code class="path" :title="row.path ?? ''">{{ row.path || t('devices.notFound') }}</code>
             <IconButton v-if="row.path" icon="copy" :label="t('common.copy')" @click="copy(row.path)" />
           </div>
+          <p v-if="row.desktop?.path && row.desktop.path !== row.path" class="tp-sub tp-ellipsis app" :title="row.desktop.path">
+            {{ modeText(row.provider, 'desktop') }}<template v-if="row.desktop.version"> {{ row.desktop.version }}</template> · {{ row.desktop.path }}
+          </p>
           <PackageFailure v-if="failure(row.provider.id, 'upgrade')" :failed="failure(row.provider.id, 'upgrade')!" />
           <div v-if="ready || authOf(row.provider.id).entries.length || rights.uses.value" class="actions">
             <UiButton
@@ -434,6 +437,10 @@ async function revert(row: InstalledCliRow) {
   padding: 5px 8px;
   border-radius: 6px;
   background: var(--tp-soft);
+}
+
+.app {
+  margin: 0;
 }
 
 .tool-card.muted .path-row {

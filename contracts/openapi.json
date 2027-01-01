@@ -690,6 +690,17 @@
           "vendor_id": {
             "title": "Vendor Id",
             "type": "string"
+          },
+          "vendor_workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Workspace"
           }
         },
         "required": [
@@ -10106,6 +10117,11 @@
             "title": "Cli Upgrade",
             "type": "object"
           },
+          "desktop_name": {
+            "default": "",
+            "title": "Desktop Name",
+            "type": "string"
+          },
           "gateway_protocols": {
             "items": {
               "type": "string"
@@ -11363,6 +11379,16 @@
             ],
             "title": "Observed At"
           },
+          "resets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -11795,6 +11821,33 @@
           "at"
         ],
         "title": "ReroutedEvent",
+        "type": "object"
+      },
+      "ResetsOut": {
+        "description": "What the vendor has given to fill up the quota at once. It is used on the vendor's page, never here.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "count",
+          "until"
+        ],
+        "title": "ResetsOut",
         "type": "object"
       },
       "RestingModel": {
@@ -18260,7 +18313,7 @@
   },
   "info": {
     "title": "ThingPrism",
-    "version": "0.1.1"
+    "version": "0.0.9"
   },
   "openapi": "3.1.0",
   "paths": {

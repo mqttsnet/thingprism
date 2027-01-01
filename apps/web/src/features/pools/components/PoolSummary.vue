@@ -12,7 +12,7 @@ import StackMeter from '@/shared/ui/StackMeter.vue'
 import UiButton from '@/shared/ui/UiButton.vue'
 
 import type { Pool } from '../api'
-import { meteredPool, poolShares } from '../members'
+import { meteredPool, poolShares, resettable } from '../members'
 
 /** What the pool has left, whom it will use next and why. */
 const props = defineProps<{ pool: Pool; now: Date; editable: boolean }>()
@@ -24,6 +24,7 @@ const byUse = computed(() => meteredPool(props.pool, accounts.byId.value))
 const today = useTokensToday(byUse)
 const used = computed(() => props.pool.members.reduce((sum, m) => sum + (today(accounts.byId.value.get(m.account_id)!) ?? 0), 0))
 const shares = computed(() => poolShares(props.pool, accounts.byId.value, hex))
+const canReset = computed(() => resettable(props.pool, accounts.byId.value))
 const nameOf = (id: string | null) => (id ? (accounts.byId.value.get(id)?.name ?? '…') : '')
 const why = computed(() => (byUse.value && props.pool.next_reason?.code === 'quota_unknown_used' ? '' : reasonText(props.pool.next_reason)))
 const next = computed(() => nameOf(props.pool.next_account_id))
@@ -52,6 +53,7 @@ const back = computed(() => {
       </p>
       <UiButton v-if="pool.pinned_account_id && editable" kind="link" @click="emit('unpin')">{{ t('pools.unpin') }}</UiButton>
     </div>
+    <p v-for="one in canReset" :key="one.name" class="tp-sub other">{{ t('pools.canReset', one) }}</p>
     <p v-for="other in pool.for_models" :key="other.model" class="tp-sub other" :title="reasonText(other.reason) || undefined">
       {{ other.account_id ? t('pools.modelUses', { model: other.model, name: nameOf(other.account_id) }) : t('pools.modelNobody', { model: other.model }) }}
     </p>

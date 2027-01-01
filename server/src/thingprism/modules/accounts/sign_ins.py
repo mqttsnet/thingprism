@@ -34,7 +34,7 @@ from thingprism.integrations.providers.base import (
     SignInProgress,
     SignInState,
 )
-from thingprism.integrations.providers.common import custom_tool
+from thingprism.integrations.providers.common import custom_tool, who
 from thingprism.integrations.web import Outbound
 from thingprism.modules.audit import service as audit
 from thingprism.modules.devices import service as devices
@@ -71,6 +71,7 @@ register_reasons(
     {
         "sign_in_replaced": "已经开始了新的一次登录",
         "sign_in_other_account": "这次登录的是另一个账号，已经更新邮箱",
+        "sign_in_other_workspace": "这次登录的是同一个邮箱的另一个工作区，已经换成它",
         "sign_in_already_added": "这个账号已经在列表里了",
         "not_in_pool": "已经登录，但没有放进选的号池：号池改动过，请到号池里再加一次",
         "page_signed_out": ("官方网页上已经退出登录了", "Signed out on the official page"),
@@ -577,9 +578,14 @@ def _done(
         if first and _same_person(session, row, identity) is not None:
             _finish(sign_in, SignInState.FAILED, reason("sign_in_already_added"))
             return
-        if row.identity_key and identity.key and row.identity_key != identity.key:
+        if who.elsewhere(row.identity_key, identity.key):
+            message = reason("sign_in_other_workspace")
+        elif row.identity_key and identity.key and not who.same(row.identity_key, identity.key):
             message = reason("sign_in_other_account")
-        row.identity_key = identity.key or row.identity_key
+        if identity.key:
+            kept = who.same(row.identity_key, identity.key)
+            row.vendor_workspace = identity.workspace or (row.vendor_workspace if kept else None)
+        row.identity_key = who.fuller(identity.key, row.identity_key)
         row.identity_hint = identity.hint or row.identity_hint
         row.email = identity.email or row.email
         row.plan = identity.plan or row.plan
@@ -613,17 +619,19 @@ def _same_person(session: Session, row: Account, identity: Identity) -> Account 
     """The same account of the vendor, signed in on the same computer under another entry."""
     if not identity.key:
         return None
-    return session.scalar(
+    others = session.scalars(
         select(Account).where(
             Account.workspace_id == row.workspace_id,
             Account.provider == row.provider,
-            Account.identity_key == identity.key,
+            Account.identity_key.is_not(None),
             Account.owner_id.is_not_distinct_from(row.owner_id),
             Account.device_id == row.device_id,
             Account.id != row.id,
             Account.draft.is_(False),
         )
-    )
+    ).all()
+    crowded = who.crowded([identity.key, *(o.identity_key for o in others)])
+    return next((o for o in others if who.same(o.identity_key, identity.key, crowded)), None)
 
 
 def _finish(row: SignIn, state: SignInState, message: Reason | None) -> None:

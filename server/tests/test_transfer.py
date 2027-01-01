@@ -234,6 +234,22 @@ def test_the_same_account_is_recognised(hub: Hub, by: str) -> None:
     assert (one["here"], one["here_name"]) == (str(account), "工作")
 
 
+def test_two_workspaces_of_one_address_stay_two(hub: Hub) -> None:
+    mine = hub.account("个人", email="me@example.com", identity_key="p1.w1")
+    company = hub.account("公司", email="me@example.com", identity_key="p1.w2")
+    file = export(hub, mine, company)
+
+    def here() -> dict[str, str | None]:
+        found = hub.call("POST", "/transfer/preview", json={"file": file, "password": PASSWORD})
+        return {a["name"]: a["here_name"] for a in found["accounts"]}
+
+    assert here() == {"个人": "个人", "公司": "公司"}
+    with hub.session() as session:
+        session.get_one(Account, mine).identity_key = "p1"
+        session.delete(session.get_one(Account, company))
+    assert here() == {"个人": None, "公司": None}, "which of the two it is cannot be told"
+
+
 def test_skip_replace_or_keep_both(hub: Hub) -> None:
     computer = hub.computer()
     account = hub.account("海外", computer=computer, identity_key="person-1", note="来自文件")

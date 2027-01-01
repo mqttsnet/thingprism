@@ -71,7 +71,10 @@ class Account(Timestamped, Base):
     """The last change of what the provider sees (exit, time zone, device), so a member can tell."""
 
     identity_key: Mapped[str | None] = mapped_column(String(64))
-    """A fingerprint of the provider's account ID: the same account signed in twice is noticed."""
+    """A fingerprint of the provider's account ID: the same account signed in twice is noticed. Compared with
+    ``providers/common/who.py`` and never with ``==``: it may lack the workspace at the vendor."""
+    vendor_workspace: Mapped[str | None] = mapped_column(String(120))
+    """What the vendor calls the workspace or organisation this sign-in is for, where it has told one."""
     identity_hint: Mapped[str | None] = mapped_column(String(80))
     """The installation ID the official program made for this account, masked. Shown, never compared."""
     base_url: Mapped[str | None] = mapped_column(String(2048))
@@ -110,6 +113,8 @@ class QuotaState(Base):
     asked_at: Mapped[datetime | None]
     next_at: Mapped[datetime | None] = mapped_column(index=True)
     """When to read again; ``None`` means now."""
+    resets: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    """The vendor's ``Resets`` of the latest reading. ``None``: it told none, or there are none."""
     confirm: Mapped[bool] = mapped_column(default=False)
     """A number jumped back up before its reset: read once more before believing it."""
 

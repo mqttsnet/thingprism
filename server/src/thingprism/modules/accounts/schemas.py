@@ -24,8 +24,18 @@ class AccountStatus(enum.StrEnum):
     """Nobody has looked yet: an imported key, for example."""
 
 
+class ResetsOut(BaseModel):
+    """What the vendor has given to fill up the quota at once. It is used on the vendor's page, never here."""
+
+    count: int
+    until: datetime | None
+    """When the first of them lapses; ``None``: not told, or never."""
+
+
 class QuotaOut(BaseModel):
     windows: list[QuotaWindow]
+    resets: ResetsOut | None = None
+    """``None``: there are none, or the vendor does not say."""
     source: str
     observed_at: datetime | None
     """When the numbers were read; ``None``: never."""
@@ -105,6 +115,8 @@ class AccountOut(BaseModel):
     base_url: str | None
     has_otp: bool
     identity_hint: str | None
+    vendor_workspace: str | None = None
+    """What the vendor calls the workspace the sign-in is for. One address may be in several."""
     environment_note: Reason | None
     last_used_at: datetime | None
     created_at: datetime

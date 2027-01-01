@@ -21,6 +21,7 @@ from thingprism.core.errors import AppError, Conflict, Forbidden
 from thingprism.core.live_rows import follow
 from thingprism.core.trace import register_hints
 from thingprism.integrations.providers.base import ProviderKind, Use
+from thingprism.integrations.providers.common import who
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.schemas import RestingModel
 from thingprism.modules.audit import service as audit
@@ -345,8 +346,10 @@ def _check_fits(
         raise Forbidden.because(why)
     if account.identity_key is None:
         return
-    for other in accounts.rows_of(session, pool.workspace_id, others):
-        if other.identity_key == account.identity_key:
+    rows = accounts.rows_of(session, pool.workspace_id, others)
+    crowded = who.crowded([account.identity_key, *(other.identity_key for other in rows)])
+    for other in rows:
+        if who.same(other.identity_key, account.identity_key, crowded):
             raise Conflict(
                 f"它和「{other.name}」是同一个账号，额度只有一份",
                 code="pool_same_account",

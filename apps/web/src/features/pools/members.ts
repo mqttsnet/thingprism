@@ -27,6 +27,16 @@ export function poolShares(
     }))
 }
 
+/** Accounts of the pool whose vendor lets them fill up the quota at once: worth knowing when nothing is left. */
+export function resettable(pool: Pick<Pool, 'members' | 'next_account_id'>, accounts: ReadonlyMap<string, Account>): { name: string; count: number }[] {
+  if (pool.next_account_id) return []
+  return pool.members.flatMap((m) => {
+    const account = accounts.get(m.account_id)
+    const count = account?.logins.find((l) => l.account_id === m.account_id)?.quota?.resets?.count ?? 0
+    return account && count && !m.paused ? [{ name: account.name, count }] : []
+  })
+}
+
 export interface LoadShareItem {
   id: string
   name: string

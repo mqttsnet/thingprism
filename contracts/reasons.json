@@ -1770,6 +1770,10 @@
     "params": [],
     "text": "用这个窗口的账号重新登录"
   },
+  "hint/wrong_workspace": {
+    "params": [],
+    "text": "重新登录，登录时选原来的工作区"
+  },
   "identity_not_found": {
     "params": [],
     "text": "没有绑定这个登录方式"
@@ -2178,6 +2182,12 @@
   "line_quota_back": {
     "params": [],
     "text": "额度恢复了，现在就能接着用"
+  },
+  "line_reset_lapses": {
+    "params": [
+      "at"
+    ],
+    "text": "送的那次额度重置{at}过期，要用就去官网用"
   },
   "line_role": {
     "params": [
@@ -2858,6 +2868,18 @@
     ],
     "text": "「{name}」只剩 {left}%"
   },
+  "note_reset_lapses": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」有一次额度重置快过期了"
+  },
+  "note_reset_last_day": {
+    "params": [
+      "name"
+    ],
+    "text": "账号「{name}」的额度重置一天内过期"
+  },
   "note_role_admin": {
     "params": [],
     "text": "角色：管理员"
@@ -2972,6 +2994,10 @@
   "other_pinned": {
     "params": [],
     "text": "已固定用别的账号"
+  },
+  "other_workspace": {
+    "params": [],
+    "text": "这个邮箱现在登录的是另一个工作区，额度是分开的。重新登录时选原来的那个"
   },
   "others_not_closed": {
     "params": [
@@ -3630,6 +3656,10 @@
   "sign_in_other_vendor": {
     "params": [],
     "text": "这个账号是另一家的，不能加这种登录"
+  },
+  "sign_in_other_workspace": {
+    "params": [],
+    "text": "这次登录的是同一个邮箱的另一个工作区，已经换成它"
   },
   "sign_in_queued": {
     "params": [],
@@ -4870,5 +4900,11 @@
   "wrong_password": {
     "params": [],
     "text": "当前密码不正确"
+  },
+  "wrong_workspace": {
+    "params": [
+      "found"
+    ],
+    "text": "{found} 现在登录的是另一个工作区，不是这个账号原来的那个，额度是分开的"
   }
 }

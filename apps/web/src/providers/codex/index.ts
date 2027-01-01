@@ -3,6 +3,7 @@ import { defineVendor } from '../vendor'
 export default defineVendor({
   id: 'codex',
   installGuide: 'https://developers.openai.com/codex/cli',
+  resetPage: 'https://chatgpt.com/codex/settings/usage',
   signInHints: { device_code: 'codex.deviceCode' },
   gateway: {
     name: 'Codex',

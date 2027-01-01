@@ -4,10 +4,11 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from ..base import QuotaReading, QuotaWindow, ToolCall, ToolFailed
+from ..base import QuotaReading, QuotaWindow, Resets, ToolCall, ToolFailed
 from ..reasons import reason
 from .app_server import AppServer, RpcError
 from .errors import explain
+from .isolation import read_workspace
 
 SOURCE = "codex_app_server"
 Kind = Literal["five_hour", "day", "week", "month"]
@@ -17,7 +18,8 @@ class CodexQuota:
     def read(self, call: ToolCall, now: datetime) -> QuotaReading:
         try:
             with AppServer(call) as server:
-                return parse(server.request("account/rateLimits/read"), now)
+                reading = parse(server.request("account/rateLimits/read"), now)
+                return reading.model_copy(update={"workspace": read_workspace(server)[0]})
         except RpcError as exc:
             return QuotaReading(source=SOURCE, observed_at=now, error=explain(exc))
         except ToolFailed as exc:
@@ -40,7 +42,22 @@ def parse(answer: Mapping[str, Any], now: datetime) -> QuotaReading:
         source=SOURCE,
         observed_at=now,
         plan=str(plan).title() if plan and plan != "unknown" else None,
+        resets=_resets(answer.get("rateLimitResetCredits")),
         error=error,
+    )
+
+
+def _resets(said: object) -> Resets | None:
+    """The resets OpenAI has given this account. The rows may be missing, or fewer than the number says; the
+    number counts. Only this is read: ThingPrism never asks Codex to use one."""
+    count = said.get("availableCount") if isinstance(said, Mapping) else None
+    if not isinstance(said, Mapping) or not isinstance(count, int) or count < 0:
+        return None
+    rows = [row for row in said.get("credits") or [] if isinstance(row, Mapping)]
+    ends = [row.get("expiresAt") for row in rows if row.get("status", "available") == "available"]
+    return Resets(
+        count=count,
+        until=sorted(datetime.fromtimestamp(at, UTC) for at in ends if isinstance(at, int | float)),
     )
 
 

@@ -5327,6 +5327,8 @@ export interface components {
             use: components["schemas"]["Use"];
             /** Vendor Id */
             vendor_id: string;
+            /** Vendor Workspace */
+            vendor_workspace?: string | null;
         };
         /**
          * AccountQuota
@@ -8553,6 +8555,11 @@ export interface components {
             cli_upgrade?: {
                 [key: string]: string;
             };
+            /**
+             * Desktop Name
+             * @default
+             */
+            desktop_name: string;
             /** Gateway Protocols */
             gateway_protocols?: string[];
             /**
@@ -8874,6 +8881,7 @@ export interface components {
             error: components["schemas"]["Reason"] | null;
             /** Observed At */
             observed_at: string | null;
+            resets?: components["schemas"]["ResetsOut"] | null;
             /** Source */
             source: string;
             /** Stale */
@@ -9052,6 +9060,16 @@ export interface components {
              * Format: uuid
              */
             to_account_id: string;
+        };
+        /**
+         * ResetsOut
+         * @description What the vendor has given to fill up the quota at once. It is used on the vendor's page, never here.
+         */
+        ResetsOut: {
+            /** Count */
+            count: number;
+            /** Until */
+            until: string | null;
         };
         /** RestingModel */
         RestingModel: {

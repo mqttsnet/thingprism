@@ -193,6 +193,39 @@ def test_the_same_person_is_not_added_twice_on_one_computer(hub: Hub) -> None:
     assert len(hub.call("GET", "/accounts")) == 1
 
 
+def test_one_address_in_two_workspaces_is_two_accounts(hub: Hub) -> None:
+    hub.computer()
+    mine, company = ({"email": "a@example.com", "key": f"p1.{w}"} for w in ("w1", "w2"))
+    report(hub, start(hub), "done", identity=mine | {"plan": "Plus"})
+    second = report(hub, start(hub, name="公司"), "done", identity=company | {"workspace": "某某公司"})
+    assert second["state"] == "done"
+    shown = {a["name"]: a["vendor_workspace"] for a in hub.call("GET", "/accounts")}
+    assert shown == {"工作": None, "公司": "某某公司"}
+    both = [a["id"] for a in hub.call("GET", "/accounts")]
+    body = {"name": "一起", "provider": TOOL, "account_ids": both}
+    assert len(hub.call("POST", "/pools", status=201, json=body)["members"]) == 2
+    for again in (company, {"email": "a@example.com", "key": "p1.w1"}):
+        third = report(hub, start(hub, name="又一次"), "done", identity=again)
+        assert third["message"]["code"] == "sign_in_already_added"
+
+
+def test_signing_in_again_with_another_workspace_is_said(hub: Hub) -> None:
+    hub.computer()
+    begun = start(hub)
+    company = {"email": "a@example.com", "key": "p1.w2", "workspace": "公司"}
+    report(hub, begun, "done", identity=company)
+
+    def again(**identity: str) -> tuple[str | None, str | None, str | None]:
+        done = report(hub, start(hub, account_id=begun["account_id"]), "done", identity=identity)
+        row = hub.row(uuid.UUID(begun["account_id"]))
+        return (done["message"] or {}).get("code"), row.identity_key, row.vendor_workspace
+
+    # An older version of the tool does not tell the workspace: nothing is known to be different.
+    assert again(email="a@example.com", key="p1") == (None, "p1.w2", "公司")
+    assert again(email="a@example.com", key="p1.w1") == ("sign_in_other_workspace", "p1.w1", None)
+    assert again(email="b@example.com", key="p9") == ("sign_in_other_account", "p9", None)
+
+
 def test_the_original_sign_in_of_a_computer_is_used_by_one_account(hub: Hub) -> None:
     computer = hub.computer()
     there = {"provider": TOOL, "email": "a@example.com", "plan": "Pro", "identity_hint": "5b…1c"}
