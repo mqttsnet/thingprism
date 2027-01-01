@@ -50,6 +50,8 @@ export const REASONS_EN: Record<string, string> = {
   api_key_refused: 'This API key does not work. Check that you copied all of it',
   api_key_unclear: '{vendor} gave no clear answer, so this API key could not be confirmed',
   args_open_earlier: '“{argument}” goes on with an earlier conversation on this computer. Only its owner can use it',
+  args_settings_unreadable:
+    'The content of {argument} in the arguments cannot be read. The key could go to another address like this, so nothing was opened',
   args_unreadable: 'The quotes in the arguments do not match up',
   backup_before_the_hub: 'This backup is from an earlier version and cannot be restored here',
   backup_failed: 'The backup did not work: {why}',
@@ -267,6 +269,7 @@ export const REASONS_EN: Record<string, string> = {
   'hint/all_used_up': 'Wait for the first one to come back, or add an account',
   'hint/api_key_missing': 'Paste the API key and save again',
   'hint/api_key_refused': 'Copy the API key again',
+  'hint/args_settings_unreadable': 'Change the arguments in the window settings',
   'hint/args_unreadable': 'Change the arguments in the window settings',
   'hint/backup_no_room': 'Free some space, then back up again',
   'hint/browser_missing': 'Install Chrome or Edge, then try again',

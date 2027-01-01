@@ -41,27 +41,29 @@ class Files:
     inner: Path
     pid: Path
     exit: Path
+    own: Path
+    """Of the tool (``LaunchPlan.own_file``). Most starts have none. It stays as long as the window."""
 
     @classmethod
     def of(cls, folder: Path, run_id: str, system: System) -> "Files":
         if system == "windows":
             return cls(
                 folder / f"{run_id}.ps1", folder / f"{run_id}.env", folder / f"{run_id}.pid",
-                folder / f"{run_id}.exit",
+                folder / f"{run_id}.exit", folder / f"{run_id}.own.json",
             )  # fmt: skip
         # ``.command`` is what Terminal.app runs when it is asked to open a file.
         return cls(
             folder / f"{run_id}.command", folder / f"{run_id}.sh", folder / f"{run_id}.pid",
-            folder / f"{run_id}.exit",
+            folder / f"{run_id}.exit", folder / f"{run_id}.own.json",
         )  # fmt: skip
 
     def remove(self) -> None:
-        for path in (self.script, self.inner, self.pid, self.exit):
+        for path in (self.script, self.inner, self.pid, self.exit, self.own):
             path.unlink(missing_ok=True)
 
 
 LEFT = re.compile(
-    r"\.?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(?:command|sh|ps1|env|pid|exit|screen\.json)(?:\..*)?"
+    r"\.?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(?:command|sh|ps1|env|pid|exit|(?:screen|own)\.json)(?:\..*)?"
 )
 
 
@@ -88,8 +90,11 @@ def write(
     args: Sequence[str],
     env: Mapping[str, str],
     working_dir: Path,
+    own: str | None = None,
 ) -> None:
     text = (_windows if system == "windows" else _posix)(files, title, program, args, env, working_dir)
+    if own is not None:
+        text[files.own] = own, 0o600
     for path, (content, mode) in text.items():
         write_atomic(path, content.encode("utf-8-sig" if path.suffix == ".ps1" else "utf-8"), mode=mode)
 

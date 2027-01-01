@@ -111,6 +111,8 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
         # Also when it was given up on: slow is not failed, and the window is there.
         if row.run_id != run.id or row.state not in ("launching", "failed"):
             return
+        if row.state == "failed":
+            serving.opened_after_all(session, row.id, run)
         run.ended_at = run.end_code = None
         _opened(session, row, run, RunState.model_validate(result["run"]))
         _tell(row, reason("instance.opened", name=owning.name_for_all(session, row)))
@@ -119,6 +121,7 @@ def launched(session: Session, _device: Device, ref: str | None, result: dict[st
     _end(run, why)
     if current:
         row.state, row.state_reason = "failed", why.model_dump()
+        serving.ended(session, row.id)
         _tell(row, why, failed=True)
         _signed_out(session, run.account_id, why)
 
@@ -136,9 +139,11 @@ def switched(session: Session, _device: Device, ref: str | None, result: dict[st
     if not result.get("run"):
         _end(run, why)
         _signed_out(session, run.account_id, why)
-        if before is not None:
-            serving.opened(session, row.id, before)
         _left(row, before, why or reason("computer_error"))
+        if row.state == "failed":
+            serving.ended(session, row.id)
+        elif before is not None:
+            serving.opened(session, row.id, before)
         return
     now = RunState.model_validate(result["run"])
     if before is not None:
@@ -215,6 +220,7 @@ def stopped(session: Session, _device: Device, ref: str | None, result: dict[str
     if ended or (why is not None and why.code == "window_not_found"):
         _end(run, reason("window_closed"))
         row.state, row.state_reason, row.verified = "stopped", None, False
+        serving.ended(session, row.id)
         _tell(row, reason("instance.closed", name=owning.name_for_all(session, row)))
         return
     row.state = "running"
@@ -277,6 +283,7 @@ def greeted(session: Session, device: Device, runs: list[RunState]) -> None:
             _end(run, reason("window_closed"))
         was = telling.before(row)
         row.state, row.state_reason, row.verified = "stopped", None, False
+        serving.ended(session, row.id)
         telling.changed(session, row, was)
 
 
@@ -293,6 +300,7 @@ def _update(session: Session, row: Instance, run: InstanceRun, now: RunState) ->
         failed = now.reason is not None and now.reason.code in FAILED
         row.state, row.verified = "failed" if failed else "stopped", False
         row.state_reason = told if failed else None
+        serving.ended(session, row.id)
         if row.trace_id:
             why = now.reason if failed else None
             closed = reason("instance.closed", name=owning.name_for_all(session, row))

@@ -15,7 +15,7 @@ from thingprism.modules.identity import service as identity
 from thingprism.modules.workspace import service as workspace
 from thingprism.runner.protocol import Kind
 
-from . import actions, owning, windows
+from . import actions, owning, serving, windows
 from .models import Conversation, Instance
 
 
@@ -54,6 +54,13 @@ def member_left(session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID) -
         )
     )
     session.flush()
+
+
+@devices.leaving.on_let_go
+def computer_goes(session: Session, device: Device) -> None:
+    """Nobody here can close what is open there any more."""
+    for window_id in session.scalars(select(Instance.id).where(Instance.device_id == device.id)).all():
+        serving.ended(session, window_id)
 
 
 @workspace.on_only_watching

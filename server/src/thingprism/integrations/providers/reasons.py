@@ -11,6 +11,8 @@ __all__ = ["reason"]
 
 register_reasons(
     {
+        "args_settings_unreadable": "启动参数里 {argument} 的内容读不懂。照这样打开，"
+        "密钥可能会发到别的地址，所以没有打开",
         "conversation_there": "那台电脑上已经有这个对话了",
         "conversation_not_opened": "对话传过去后打不开，原来的还在，请再试一次",
         "conversation_not_written": "对话没有写到那台电脑上，可能是空间不够；原来的还在",
@@ -60,6 +62,7 @@ register_reasons(
 )
 register_hints(
     {
+        "args_settings_unreadable": ("在窗口设置里改一下启动参数", "edit_window"),
         "tool_not_found": ("安装它，或者告诉我装在哪里", "locate_tool"),
         "tool_not_started": ("重新安装它，或者指定另一个位置", "locate_tool"),
         "tool_timeout": ("再试一次；一直这样就更新这个工具", None),

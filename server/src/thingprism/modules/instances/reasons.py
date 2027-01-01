@@ -76,6 +76,7 @@ FIXES: dict[str, Fix] = {
     "vendor_unreachable": "proxy",
     "working_dir_missing": "working_dir",
     "args_unreadable": "working_dir",
+    "args_settings_unreadable": "working_dir",
     "original_in_use": "space_busy",
     "original_open": "close_original",
     "conversation_open": "new_conversation",
