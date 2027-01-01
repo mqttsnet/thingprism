@@ -116,9 +116,9 @@ class AccountOut(BaseModel):
     share: Share
     options: dict[str, Any]
     quota: QuotaOut | None
-    """Of the team's API keys only for who looks after them."""
+    """``None``: the provider reports none, or it is of an API key of the team, whose balance is only for who
+    looks after its keys."""
     balance_alert: float | None
-    """``None``: the provider reports none."""
     reset_use: ResetUseOut | None = None
     cooldown_until: datetime | None
     cooldown_reason: Reason | None

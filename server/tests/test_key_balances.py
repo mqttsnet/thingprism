@@ -107,6 +107,11 @@ def test_the_services_that_say_it(
     assert all("authorization" not in r.headers for r in asked if r.url.path == "/api/status")
 
 
+def test_two_currencies_are_low_when_both_are() -> None:
+    reading, _ = ask("deepseek", {DS: deepseek(("CNY", "1.999"), ("USD", "5"))})
+    assert reading.balance == 5
+
+
 def test_a_plan_has_limits_and_no_amount() -> None:
     path = "/backend/account/token_plan/remains_percent"
     reading, asked = ask("minimax", {path: PLAN})
@@ -292,6 +297,29 @@ def test_another_key_has_another_balance(hub: Hub, service: Service) -> None:
     assert amount(hub, account) == "¥18.20"
     hub.call("PATCH", f"/accounts/{account}", json={"api_key": "sk-another-key"})
     assert amount(hub, account) is None
+
+
+def test_a_service_is_left_alone_also_near_the_limit_of_a_plan(hub: Hub) -> None:
+    """A program on one's own computer is asked every minute then."""
+    now, asked = utcnow(), 0
+    soon = int((now + timedelta(minutes=5)).timestamp() * 1000)
+    plan = GENERAL | {"current_interval_used_percent": "95%", "end_time": soon}
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        nonlocal asked
+        asked += request.url.path.endswith("/remains_percent")
+        return httpx2.Response(200, json=PLAN | {"model_remains": [plan], "data": [{"id": "m"}]})
+
+    hub.app.state.outbound = type(hub.app.state.outbound)(transport=httpx2.MockTransport(handle))
+    add(hub, provider="minimax", last_used_at=now)
+    keeper = AccountKeeper(
+        hub.app.state.session_factory, box=hub.app.state.secret_box, outbound=hub.app.state.outbound
+    )
+    for minutes in (0, 2, 7, 29):
+        keeper.tick(now + timedelta(minutes=minutes))
+    assert asked == 1
+    keeper.tick(now + timedelta(minutes=31))
+    assert asked == 2
 
 
 def test_a_plan_at_its_limit_does_not_stop_the_gateway(hub: Hub) -> None:

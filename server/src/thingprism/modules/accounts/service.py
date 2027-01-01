@@ -79,6 +79,7 @@ from .schemas import (
     SignInCreate,
 )
 from .state import (
+    BALANCE_EVERY,
     AccountState,
     cool_down,
     failed,
@@ -566,6 +567,7 @@ def record_quota(
         every=pace(row, chosen.quota_refresh_minutes),
         in_use=in_use(row, now),
         limit=chosen.low_quota_percent,
+        least=BALANCE_EVERY if row.kind == ProviderKind.API else timedelta(0),
     )
     if taken:
         if _filled_up(before, quota.known(session, [row.id]).get(row.id, quota.NOTHING)):

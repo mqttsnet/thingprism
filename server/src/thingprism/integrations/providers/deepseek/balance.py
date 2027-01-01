@@ -20,5 +20,8 @@ class DeepSeekBalance:
             return reading(amount, currency, now)
         text = " · ".join(money(amount, currency) for currency, amount in some)
         return QuotaReading(
-            windows=[QuotaWindow(kind="credits", amount=text)], source=SOURCE, observed_at=now
+            windows=[QuotaWindow(kind="credits", amount=text)],
+            balance=float(max(amount for _, amount in some)),  # low is when each of them is
+            source=SOURCE,
+            observed_at=now,
         )
