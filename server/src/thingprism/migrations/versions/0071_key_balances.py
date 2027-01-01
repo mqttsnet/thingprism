@@ -17,7 +17,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     with op.batch_alter_table("accounts", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("balance_alert", sa.Float(), nullable=True))
+        batch_op.add_column(sa.Column("balance_alert", sa.Double(), nullable=True))
     with op.batch_alter_table("quota_states", schema=None) as batch_op:
         batch_op.add_column(
             sa.Column("balance_told", sa.Boolean(), server_default=sa.false(), nullable=False)
