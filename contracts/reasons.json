@@ -1798,6 +1798,10 @@
     "params": [],
     "text": "过一会儿再测，或者换一个模型"
   },
+  "hint/try_tools_slow": {
+    "params": [],
+    "text": "过一会儿再测，或者换一个模型"
+  },
   "hint/try_unreachable": {
     "params": [],
     "text": "看看网络。所在的地区连不上它的话，给这个账号选一个代理"
@@ -4881,6 +4885,10 @@
   "try_slow": {
     "params": [],
     "text": "等了很久，没有等到回答"
+  },
+  "try_tools_slow": {
+    "params": [],
+    "text": "能聊天，等了很久也没看出会不会用工具"
   },
   "try_unreachable": {
     "params": [],

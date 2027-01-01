@@ -97,6 +97,11 @@ def tried(
     return asyncio.run(run()), asked, told
 
 
+@pytest.fixture(autouse=True)
+def at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trying, "AGAIN_AFTER", 0.0)
+
+
 def says(found: Found) -> tuple[str | None, str | None]:
     return found.problem.code if found.problem else None, found.fix
 
@@ -309,6 +314,102 @@ def test_what_works_is_told_without_waiting_for_the_slowest(monkeypatch: pytest.
     answers: Answers = {"models": LIST, "chat": calls("chat"), "responses": silent, "messages": silent}
     found, _, _ = tried(answers, speaks="auto")
     assert says(found) == (None, None) and time.monotonic() - started < 5, "of the others nothing is known"
+
+
+def test_a_service_that_breaks_for_a_moment_says_nothing_about_the_format(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Seen at a relay: one of two tests blamed a format that worked in six of six requests."""
+    broken: dict[str, int] = {}
+
+    def breaks_once(which: Protocol, at: int) -> Callable[[dict[str, Any]], Script]:
+        def answer(_body: dict[str, Any]) -> Script:
+            broken[which] = broken.get(which, 0) + 1
+            return refuses(502, "broke") if broken[which] == at else calls(which)
+
+        return answer
+
+    for at in (1, 2):  # the question, or what comes after the tool
+        broken.clear()
+        others: Answers = {"responses": breaks_once("responses", at), "messages": calls("messages")}
+        found, asked, _ = tried({"models": LIST, "chat": calls("chat"), **others}, speaks="auto")
+        assert says(found) == (None, None) and asked.count("responses") == 3
+    # It is waited for longer than for one that is only slow, and then nothing is said of it.
+    monkeypatch.setattr(trying, "GRACE", 0.02)
+    monkeypatch.setattr(trying, "AGAIN_AFTER", 0.1)
+    always: Answers = {"models": LIST, "chat": calls("chat"), "responses": refuses(502, "broke")}
+    found, _, _ = tried({**always, "messages": calls("messages")}, speaks="auto")
+    assert says(found) == ("try_format_fails", None)
+    monkeypatch.setattr(trying, "DOUBT", 0.02)
+    found, _, _ = tried({**always, "messages": calls("messages")}, speaks="auto")
+    assert says(found) == (None, None)
+
+
+def test_slow_is_not_wrong(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen at a relay on a slow evening: formats that had not finished were said to have failed."""
+
+    def slow_after(which: Protocol) -> Callable[[dict[str, Any]], Script]:
+        asked: list[int] = []
+
+        def answer(_body: dict[str, Any]) -> Script:
+            asked.append(1)
+            return calls(which) if len(asked) == 1 else Script([30.0])
+
+        return answer
+
+    monkeypatch.setattr(trying, "PATIENCE", 0.1)
+    some: Answers = {"models": LIST, "responses": slow_after("responses"), "messages": Script([30.0])}
+    found, _, _ = tried({**some, "chat": calls("chat")}, speaks="auto")
+    assert says(found) == (None, None)
+    found, _, _ = tried({"models": LIST, "chat": slow_after("chat")})
+    assert says(found) == ("try_tools_slow", None) and found.works
+    # However many questions it takes, it comes to an end.
+    monkeypatch.setattr(trying, "PATIENCE", 30.0)
+    monkeypatch.setattr(trying, "ALTOGETHER", 0.1)
+    started = time.monotonic()
+    silent = Script([30.0])
+    late: Answers = {"models": LIST, "chat": slow_after("chat"), "messages": silent, "responses": silent}
+    found, _, _ = tried(late, speaks="auto")
+    assert says(found) == ("try_tools_slow", None) and found.works
+    assert says(tried({"models": LIST, "chat": Script([30.0])})[0]) == ("try_slow", None)
+    assert time.monotonic() - started < 5
+
+
+def test_a_model_from_the_list_is_asked_without_waiting_for_the_list() -> None:
+    asked: list[str] = []
+
+    def service(answers: Answers, slow: float) -> Callable[[httpx2.Request], Any]:
+        async def handle(request: httpx2.Request) -> httpx2.Response:
+            which = "models" if request.url.path.endswith("/models") else "chat"
+            asked.append(which)
+            if which == "models":
+                await asyncio.sleep(slow)
+            script = answers[which]
+            assert isinstance(script, Script)
+            return FakeService([script]).handle(request)
+
+        return handle
+
+    async def told(_outcome: Outcome, _took: int) -> None: ...
+
+    async def run(answers: Answers, *, slow: float = 0.0, known: tuple[str, ...] = ("gpt-5.5",)) -> Found:
+        asked.clear()
+        target = Target(RELAY, "gpt-5.5", KEY, "https://relay.test/v1")
+        transport = httpx2.MockTransport(service(answers, slow))
+        async with httpx2.AsyncClient(transport=transport) as client:
+            return await try_out(client, target, formats=RELAY.formats({}), known=known, told=told)
+
+    found = asyncio.run(run({"models": LIST, "chat": calls("chat")}, slow=0.05))
+    assert says(found) == (None, None) and len(found.models or []) == 3
+    started = time.monotonic()
+    found = asyncio.run(run({"models": LIST, "chat": calls("chat")}, slow=30.0))
+    assert says(found) == (None, None) and found.models is None and time.monotonic() - started < 5
+    found = asyncio.run(run({"models": refuses(429, "rate limit"), "chat": calls("chat")}))
+    assert says(found) == (None, None), "what works is no worse for a list that cannot be read"
+    found = asyncio.run(run({"models": refuses(402, "Insufficient Balance"), "chat": refuses(402)}))
+    assert says(found) == ("try_no_credit", None)
+    asyncio.run(run({"models": LIST, "chat": calls("chat")}, known=()))
+    assert asked == ["models", "chat", "chat"], "one that is not known is looked for in the list first"
 
 
 def test_one_question_at_a_time_is_no_fault_of_the_key() -> None:
