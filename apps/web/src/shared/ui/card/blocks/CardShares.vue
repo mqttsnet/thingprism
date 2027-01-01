@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { levelOf } from '../levels'
+import { levelOf } from '../../levels'
 import type { CardBlockOf } from '../types'
 
 /** Several of a kind side by side, each as full as it is, and what they have together. */

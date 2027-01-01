@@ -77,7 +77,7 @@ const seatText = (member: TeamMember) =>
                 v-if="used(member) !== null"
                 :value="used(member)"
                 :label="t('team.usedOf', { name: member.display_name })"
-                :color="isFull(member) ? 'var(--tp-warning-fill)' : 'var(--tp-success)'"
+                :color="isFull(member) ? 'var(--tp-warning-fill)' : 'var(--tp-success-fill)'"
                 :height="5"
               />
               <span class="tp-number cell-nowrap" :class="isFull(member) ? 'tp-warn' : 'tp-sub'">

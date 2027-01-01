@@ -22,13 +22,18 @@ defineProps<{ shares: readonly Share[]; label: string; height?: number }>()
 <style scoped>
 .stack {
   display: flex;
-  gap: 2px;
+  gap: 3px;
   overflow: hidden;
-  border-radius: var(--tp-radius-s);
+  border-radius: 999px;
   background: var(--tp-track);
 }
 
 i {
-  transition: width 0.55s var(--tp-spring);
+  border-radius: 2px;
+  transition: width 0.9s var(--tp-spring);
+
+  @starting-style {
+    width: 0 !important;
+  }
 }
 </style>

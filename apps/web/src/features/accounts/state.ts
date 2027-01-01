@@ -3,6 +3,7 @@ import { t } from '@/shared/i18n/text'
 import { maskEmail } from '@/shared/lib/email'
 import { remember } from '@/shared/lib/remember'
 import { daysLeft } from '@/shared/lib/time'
+import { levelColor } from '@/shared/ui/levels'
 import type { Tone } from '@/shared/ui/StatusDot.vue'
 
 import type { Account } from './api'
@@ -81,10 +82,10 @@ export function usable(account: Account, context: StateContext): boolean {
   return code === 'ok' || code === 'inside'
 }
 
-/** Colour of an account's quota bars: grey when it is out of use, amber when little is left. */
+/** Colour of an account's quota bars: grey when it is out of use, orange when little is left, red at nothing. */
 export function meterColor(account: Pick<Account, 'status'>, remaining: number | null, lowPercent: number): string {
   if (account.status === 'paused' || account.status === 'needs_login') return 'var(--tp-text-faint)'
-  return remaining !== null && remaining < lowPercent ? 'var(--tp-warning-fill)' : 'var(--tp-success)'
+  return levelColor(remaining, { low: lowPercent })
 }
 
 type Addressed = Pick<Account, 'id' | 'email' | 'vendor_id'>

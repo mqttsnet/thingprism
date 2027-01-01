@@ -11,7 +11,7 @@ import StatusDot from '../StatusDot.vue'
 import UiButton from '../UiButton.vue'
 import UiSwitch from '../UiSwitch.vue'
 import CardBlocks from './CardBlocks.vue'
-import { levelOf } from './levels'
+import { levelOf } from '../levels'
 import type { CardAction, CardBlock, CardModel } from './types'
 
 /**
@@ -42,7 +42,7 @@ const RADIUS = 19.6
 <template>
   <li
     class="tp-card"
-    :class="[model.tone, { current, opens, live: model.live }]"
+    :class="[model.tone, { current, opens, 'tp-flows': model.live }]"
     :style="{ '--tp-card-tint-light': tint.light, '--tp-card-tint-dark': tint.dark }"
     @click="opens && emit('open')"
   >

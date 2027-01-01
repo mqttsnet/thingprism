@@ -10,6 +10,7 @@ import { operatingSystem } from '@/shared/native/platform'
 import Flag from '@/shared/ui/Flag.vue'
 import Icon from '@/shared/ui/Icon.vue'
 import IconButton from '@/shared/ui/IconButton.vue'
+import { levelColor } from '@/shared/ui/levels'
 import Meter from '@/shared/ui/Meter.vue'
 
 import { initial, type ChatGroup, type ChatRow } from '../list'
@@ -111,7 +112,7 @@ function second({ account, login }: ChatRow): string {
                 class="mini-meter"
                 :value="quotaPercent(row)"
                 :label="row.account.name"
-                :color="quotaPercent(row)! <= 20 ? 'var(--tp-warning-fill)' : colour(row.account.color)"
+                :color="levelColor(quotaPercent(row), { fine: colour(row.account.color) })"
                 :height="3"
               />
             </span>

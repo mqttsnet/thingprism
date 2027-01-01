@@ -1,0 +1,71 @@
+/*
+ * How every bar looks that says how much is left: on cards, in tables, at the foot of the window, in details.
+ * Its colour is `--tp-bar-color`; the part that is gone is the same colour, faint. Change it here for all of them.
+ */
+.tp-bar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: var(--tp-bar-height, 6px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tp-bar-color, var(--tp-text)) 17%, var(--tp-track));
+}
+
+/* A ray of the prism runs into it. */
+.tp-bar.edge {
+  border-radius: 0 999px 999px 0;
+}
+
+/* Not known is neither empty nor full. */
+.tp-bar.unknown {
+  background: repeating-linear-gradient(135deg, var(--tp-track) 0 5px, transparent 5px 9px);
+}
+
+/* An old reading is not mistaken for a fresh one. */
+.tp-bar.stale {
+  opacity: 0.5;
+  filter: saturate(0.3);
+}
+
+/* It grows when it comes, and goes from where it is to where it has to be. */
+.tp-bar > i {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tp-bar-color, var(--tp-text)) 70%, var(--tp-surface)), var(--tp-bar-color, var(--tp-text)));
+  transition: width 0.9s var(--tp-spring);
+
+  @starting-style {
+    width: 0 !important;
+  }
+}
+
+/* Where it would be, were it used evenly. */
+.tp-bar > u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--tp-text);
+  opacity: 0.4;
+  transform: translateX(-1px);
+}
+
+/* Something flows, for as long as somebody works with it. */
+.tp-flows .tp-bar > i::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  content: '';
+  transform: translateX(-100%);
+  animation: tp-bar-flow 2.6s ease-in-out infinite;
+}
+
+@keyframes tp-bar-flow {
+  55%,
+  100% {
+    transform: translateX(100%);
+  }
+}

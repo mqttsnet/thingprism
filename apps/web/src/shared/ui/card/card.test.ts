@@ -8,7 +8,7 @@ import { TINTS } from '@/assets/icons/tints'
 import { contrast, themeSwatches } from '@/app/theme'
 
 import { addTo, CardBlocks, CardGrid, EntityCard, extendCards, facts, meters, type CardModel } from './index'
-import { levelOf } from './levels'
+import { levelOf } from '../levels'
 
 const model = (more: Partial<CardModel> = {}): CardModel => ({ id: 'a', icon: 'key', title: '公司', ...more })
 const card = (more: Partial<CardModel> = {}, props: Record<string, unknown> = {}) => mount(EntityCard, { props: { model: model(more), ...props } })
@@ -44,13 +44,13 @@ describe('a card', () => {
   })
 
   it('draws a limit as a meter with its value, and an unknown one as not known', () => {
-    const known = card({ blocks: [meter(53, { pace: 58 })] }).get('.tp-card-bar')
+    const known = card({ blocks: [meter(53, { pace: 58 })] }).get('.tp-bar')
     expect(known.attributes()).toMatchObject({ role: 'meter', 'aria-valuenow': '53', 'aria-label': '公司 · 本周' })
     expect(known.get('i').attributes('style')).toContain('53%')
     expect(known.get('u').attributes('style')).toContain('58%')
     const unknown = card({ blocks: [meter(null)] })
-    expect(unknown.get('.tp-card-bar').attributes('role')).toBe('img')
-    expect(unknown.find('.tp-card-bar i').exists(), 'neither empty nor full').toBe(false)
+    expect(unknown.get('.tp-bar').attributes('role')).toBe('img')
+    expect(unknown.find('.tp-bar i').exists(), 'neither empty nor full').toBe(false)
   })
 
   it('leads somewhere from everywhere but its buttons', async () => {
@@ -165,7 +165,7 @@ describe('a component of a page’s own', () => {
   it('and blocks without a card have the colours of a logo', () => {
     const page = mount(CardBlocks, { props: { blocks: [meter(53)], name: '公司', icon: 'openai' } })
     expect(page.attributes('style')).toContain(TINTS['openai'])
-    expect(page.get('.tp-card-bar').attributes('aria-label')).toBe('公司 · 本周')
+    expect(page.get('.tp-bar').attributes('aria-label')).toBe('公司 · 本周')
   })
 })
 

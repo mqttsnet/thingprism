@@ -16,7 +16,7 @@ defineProps<{ tone: Tone }>()
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--tp-success);
+  background: var(--tp-success-fill);
 }
 
 .warn {
@@ -24,7 +24,7 @@ defineProps<{ tone: Tone }>()
 }
 
 .error {
-  background: var(--tp-error);
+  background: var(--tp-error-fill);
 }
 
 .off {
