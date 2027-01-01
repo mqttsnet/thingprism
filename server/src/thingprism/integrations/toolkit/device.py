@@ -276,7 +276,8 @@ def apply(
     for change in payload.get("changes") or []:
         try:
             backup = _one(places, tools, change)
-            results.append({"ok": True, "reason": None, "backup": str(backup) if backup else None})
+            kept = {"backup": str(backup)} if backup else {}
+            results.append({"ok": True, "reason": None, **kept})
         except EditFailed as exc:
             results.append({"ok": False, "reason": reason(exc.code).model_dump()})
     state = _state(places, tools, with_secrets=bool(payload.get("with_secrets")))
