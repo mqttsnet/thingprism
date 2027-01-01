@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from thingprism.integrations.providers.registry import registry
 from thingprism.modules.accounts.models import Account, SignIn
 from thingprism.modules.gateway.models import GatewayCatalog
-from thingprism.modules.proxies.models import Proxy
+from thingprism.modules.proxies.models import Proxy, ProxySettings
 from thingprism.modules.usage.models import UsageRecord
 
 from .conftest import add_member, login_as
@@ -105,6 +105,19 @@ def test_it_goes_through_the_proxy_or_not_at_all(hub: Hub, relay: Relay) -> None
     assert (found["listed"], found["fix"]) == (False, "proxy") and "东京" in found["problem"]["text"]
     assert steps(hub, proxy_id=proxy_id)[-1]["result"]["fix"] == "proxy"
     assert relay.asked == [], "never without it"
+
+
+def test_not_told_which_proxy_it_takes_the_one_a_new_account_gets(hub: Hub, relay: Relay) -> None:
+    """A page that does not know the default yet says nothing of it. The key must not go out directly then."""
+    with hub.session() as session:
+        proxy = Proxy(workspace_id=hub.ws, name="东京", kind="socks5", host="203.0.113.9", port=1080)
+        proxy.state = "down"
+        session.add(proxy)
+        session.flush()
+        session.merge(ProxySettings(workspace_id=hub.ws, default_proxy_id=proxy.id))
+    assert read(hub)["fix"] == "proxy" and steps(hub)[-1]["result"]["fix"] == "proxy"
+    assert relay.asked == []
+    assert read(hub, proxy_id=None)["listed"], "direct only where that was said"
 
 
 def test_only_who_may_add_accounts_may_ask(hub: Hub, relay: Relay, client: TestClient) -> None:

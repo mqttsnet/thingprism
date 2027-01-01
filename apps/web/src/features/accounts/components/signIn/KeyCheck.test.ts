@@ -88,4 +88,21 @@ describe('looking at a key before it is added', () => {
     await press('测试')
     expect(testKey.mock.calls[0]![0]).toMatchObject({ model: 'my-model' })
   })
+
+  it('keeps names typed by hand with the service they were typed for', async () => {
+    const none = { ...LISTED, listed: false, models: [], problem: { code: 'try_no_list', text: '没有列表', params: {} } }
+    readKey.mockResolvedValue(none)
+    testKey.mockResolvedValueOnce({ ...WORKS, problem: { code: 'try_other_format', text: '要用 Anthropic', params: { right: 'Anthropic' } }, fix: 'format', format: 'messages' })
+    const { form, wrapper, press } = page()
+    await press('加载模型')
+    await wrapper.get('textarea').setValue('my-model')
+    await press('测试')
+    await press('改成 Anthropic 再测')
+    expect(testKey.mock.calls[1]![0], 'another format is the same service').toMatchObject({ options: { speaks: 'messages' }, model: 'my-model' })
+    expect(form.value.models).toEqual(['my-model'])
+    form.value = { ...form.value, baseUrl: 'https://another.test/v1' }
+    await wrapper.setProps({ modelValue: form.value })
+    await flushPromises()
+    expect(form.value.models, 'nothing goes along that is not seen any more').toEqual([])
+  })
 })

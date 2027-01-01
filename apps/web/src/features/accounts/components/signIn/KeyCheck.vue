@@ -52,7 +52,7 @@ let round = 0
 watch(asked, () => {
   round += 1
   found.value = out.value = busy.value = null
-  model.value = ''
+  model.value = typed.value = ''
 })
 watch(typed, (text) => {
   form.value.models = splitNames(text)
@@ -72,6 +72,7 @@ async function load() {
   if (mine !== round) return
   busy.value = null
   found.value = answer?.value ?? null
+  if (found.value?.listed && typed.value) typed.value = '' // names typed for a service without a list
   const names = talking.value.map((m) => m.name)
   if (!names.includes(model.value)) model.value = cheapest(names)
 }
@@ -96,11 +97,13 @@ const way = computed(() => {
   return null
 })
 async function chooseFormat(format: string) {
-  const kept = { found: found.value, model: model.value }
+  const kept = { found: found.value, model: model.value, typed: typed.value }
   form.value.options = { ...form.value.options, speaks: format }
   await nextTick() // the watcher above: what was found was about the other format
   found.value = kept.found
   model.value = kept.model
+  typed.value = kept.typed
+  await nextTick() // and the one that hands the names on
   await test()
 }
 async function chooseNear(name: string) {

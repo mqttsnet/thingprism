@@ -178,7 +178,8 @@ class UnsavedKeyIn(BaseModel):
     """Empty: the vendor's own address."""
     options: dict[str, Any] = Field(default_factory=dict)
     proxy_id: uuid.UUID | None = None
-    """Empty: none, straight to the service."""
+    """``null``: none, straight to the service. Not named at all: the workspace's default, as an account gets
+    it."""
 
 
 class UnsavedKeyTestIn(UnsavedKeyIn):

@@ -45,11 +45,11 @@ def _way(
     if found.descriptor.needs_base_url and base_url is None:
         raise AppError("请填写服务地址", code="base_url_missing")
     options = accounts.checked_options(found, data.options)
-    proxy = None
-    if data.proxy_id is not None:
-        proxies.visible(session, ctx, data.proxy_id)
+    proxy, proxy_id = None, accounts.chosen_proxy(session, ctx.workspace_id, data)
+    if proxy_id is not None:
+        proxies.visible(session, ctx, proxy_id)
         try:
-            proxy = proxies.endpoint(session, box, data.proxy_id)
+            proxy = proxies.endpoint(session, box, proxy_id)
         except Conflict as exc:
             return Found(Reason(code=exc.code, text=exc.message, params=exc.params), "proxy", model=model)
     target = Target(found.gateway.configured(options), model, data.api_key.strip(), base_url)

@@ -103,6 +103,7 @@ MOVES = {
     r"^/api/updates\.(checked_at|next_check_at)$": "it looks again",
     r"^/devices\[.*\]\.(version|container)$": "the image's own",
     r"^/devices\[.*\]\.(awake|clock|online|problem|routes?)$": "how the computer is at the moment",
+    r"^/accounts.*\.status_reason$": "its models are read again, and nothing can be reached here",
     r"^/proxies.*\.(checked_at|error|history|latency_ms|reach|state)\b": "looked at again",
     r"^/forwards\[.*\]\.(error|last_sent_at|stopped)$": "sent to again",
     r"^/api/backups\.(can_restore|restore_by_command|restore_problem)$": "what the server can do",

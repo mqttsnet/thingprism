@@ -78,18 +78,22 @@ const poolOptions = computed(() => [
   { value: '', label: t('signIn.noPool') },
   ...(pools.data.value ?? []).filter((p) => p.use === 'gateway').map((p) => ({ value: p.id, label: p.name })),
 ])
-const proxyOptions = useProxyOptions()
+const ways = useProxyOptions()
+const UNSETTLED = 'default'
+const proxyOptions = computed(() => (form.value.proxyId === null ? [{ value: UNSETTLED, label: t('signIn.proxyUsual'), icon: 'globe' }, ...ways.value] : ways.value))
 /** 新账号默认出口, as soon as it is known; what somebody has chosen stays. */
 const settings = useProxySettings()
 watch(
-  () => settings.isFetched.value && proxies.isFetched.value,
-  (known) => {
-    const usual = settings.data.value?.default_proxy_id ?? ''
-    if (known && form.value.proxyId === null) form.value.proxyId = proxies.byId.value.has(usual) ? usual : ''
+  () => [settings.data.value, proxies.data.value] as const,
+  ([known, list]) => {
+    if (!known || !list || form.value.proxyId !== null) return
+    const usual = known.default_proxy_id ?? ''
+    // One that is not in the list is left to the server: "direct" is said only where that is so.
+    if (!usual || proxies.byId.value.has(usual)) form.value.proxyId = usual
   },
   { immediate: true },
 )
-const proxyId = computed({ get: () => form.value.proxyId ?? '', set: (id) => (form.value.proxyId = id) })
+const proxyId = computed({ get: () => form.value.proxyId ?? UNSETTLED, set: (id) => (form.value.proxyId = id === UNSETTLED ? null : id) })
 const proxy = computed(() => {
   const id = props.account ? props.account.proxy_id : form.value.proxyId
   return id ? proxies.byId.value.get(id) : undefined

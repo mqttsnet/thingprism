@@ -126,6 +126,7 @@ describe('the request to sign in', () => {
 
   it('leaves the way out to the workspace until it is settled', () => {
     expect(signInBody(emptyForm(), tool)).not.toHaveProperty('proxy_id')
+    expect(unsavedKey(emptyForm(), tool), 'null would send the key out directly').not.toHaveProperty('proxy_id')
     expect(signInBody({ ...emptyForm(), proxyId: '' }, tool).proxy_id).toBeNull()
   })
 
