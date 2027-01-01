@@ -36,8 +36,8 @@ class ToolkitItem(Timestamped, Base):
     """``own``, ``github``, ``team``, ``cc_switch``, ``shared`` or the id of the tool it was found in."""
     origin: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     """Where to look for a new version: ``{"repo", "path", "ref", "commit"}``. ``installed``: a fingerprint
-    of each file as it was installed; items from before 0.2.1 have none. ``last``: what the last update has
-    changed (``ToolkitUpdate``)."""
+    of each file as it was installed; older items have none. ``last``: what the last update has changed
+    (``ToolkitUpdate``)."""
     managed_by: Mapped[str | None] = mapped_column(String(32))
     """Another program that owns it and writes it again; here it is only switched on and off."""
     version: Mapped[str | None] = mapped_column(String(80))

@@ -20,7 +20,7 @@ from sqlalchemy import select
 from thingprism.core.db import utcnow
 from thingprism.core.redact import redact
 from thingprism.integrations.providers.registry import registry
-from thingprism.integrations.toolkit import device
+from thingprism.integrations.toolkit import device, skills
 from thingprism.integrations.toolkit.github import Place, read_address
 from thingprism.integrations.toolkit.servers import Server
 from thingprism.modules.devices import service as devices
@@ -421,6 +421,24 @@ def test_what_somebody_has_changed_in_a_skill_is_not_replaced_unasked(
     github.next("c", run__sh="echo 3")
     last = hub.call("POST", f"{path}/update")["last_update"]
     assert (last["changed"], last["added"], last["scripts"]) == (["run.sh"], [], [])
+
+
+def test_a_big_file_in_a_skill_is_named_and_not_read(
+    hub: Hub, here: Working, github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, skill = _polish(hub), here.home / ".claude/skills/polish"
+    github.next("b", SKILL__md="v2")
+    (skill / "model.bin").write_bytes(b"x")
+    (skill / "go.py").write_bytes(b"x" * 2000)
+    monkeypatch.setattr(skills, "MAX_BYTES", 1000)
+    mark = skills._fingerprint
+
+    def reads(data: bytes) -> str:
+        assert not data.startswith(b"x"), "nobody has to read this"
+        return mark(data)
+
+    monkeypatch.setattr(skills, "_fingerprint", reads)
+    assert hub.refused("POST", f"{path}/update")["details"] == {"files": ["go.py", "model.bin"]}
 
 
 def test_what_is_no_change_of_a_skill(hub: Hub, here: Working, github: GitHub) -> None:

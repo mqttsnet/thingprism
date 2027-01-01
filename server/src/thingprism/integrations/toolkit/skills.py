@@ -363,6 +363,15 @@ def changed(
 ) -> list[str]:
     """The files of one of our skills that are not as they were installed: changed, added or deleted. Also in
     the copies that some tools have instead of a link."""
+    if not NAME.fullmatch(name) or name.startswith("."):
+        raise EditFailed("toolkit_bad_name")
+    wanted = {path: mark for path, mark in installed.items() if _counts(path)}
+
+    def mark(path: str, file: Path) -> str:
+        """Only what can be as it was installed is read: a skill may have got a model of some gigabytes."""
+        same = path in wanted and file.stat().st_size <= MAX_BYTES
+        return _fingerprint(file.read_bytes()) if same else ""
+
     copies = [
         places.home / files.skills / name for files in all_files if files.skills and files.copies_skills
     ]
@@ -370,8 +379,7 @@ def changed(
     for folder in (places.skills / name, *copies):
         if is_link(folder) or not folder.is_dir():
             continue
-        now = fingerprints({path: file.read_bytes() for path, file in _files(folder)})
-        wanted = {path: mark for path, mark in installed.items() if _counts(path)}
+        now = {path: mark(path, file) for path, file in _files(folder) if _counts(path)}
         found |= {path for path in now.keys() | wanted.keys() if now.get(path) != wanted.get(path)}
     return sorted(found)
 
