@@ -12,7 +12,9 @@ from sqlalchemy import select
 
 from thingprism.core.db import utcnow
 from thingprism.integrations.llm.balances import host_of, read
+from thingprism.integrations.providers.base import QuotaReading, QuotaWindow
 from thingprism.integrations.providers.registry import registry
+from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.keeper import AccountKeeper
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.accounts.service import seal_context, usable
@@ -21,6 +23,7 @@ from thingprism.modules.proxies.models import Proxy
 
 from .conftest import add_member, login_as, login_owner
 from .hub import Hub
+from .together import at_once, meeting
 
 KEY = "sk-canary-balance"
 NOW = datetime(2027, 1, 1, 12, tzinfo=UTC)
@@ -289,6 +292,28 @@ def test_it_is_told_once_until_it_is_topped_up(hub: Hub, service: Service) -> No
     assert reads("50") == reads("1")
     for wrong in (0, -1, "x"):
         assert hub.refused("PATCH", f"/accounts/{account}", json={"balance_alert": wrong})["status"] == 422
+
+
+@pytest.mark.parametrize("what", ["balance", "plan"])
+def test_two_readings_at_the_same_moment_tell_it_once(hub: Hub, what: str) -> None:
+    """Somebody sets the amount and presses 刷新: the keeper is asking already."""
+    account, now = add(hub, balance_alert=100.0), utcnow()
+    with hub.session() as session:
+        first = QuotaReading(source="balance", observed_at=now - timedelta(hours=1), balance=200.0)
+        accounts.record_quota(session, account, first)
+    windows = [QuotaWindow(kind="five_hour", remaining=1)] if what == "plan" else []
+    left = 18.2 if what == "balance" else None
+
+    def reads(second: int) -> None:
+        at = now + timedelta(seconds=second)
+        with hub.session() as session:
+            reading = QuotaReading(source="balance", observed_at=at, balance=left, windows=windows)
+            accounts.record_quota(session, account, reading, at)
+
+    with meeting(hub.app, at="quota_states"):
+        assert at_once(lambda: reads(0), lambda: reads(1)) == [None, None]
+    with hub.session() as session:
+        assert len(session.scalars(select(Notification)).all()) == 1
 
 
 def test_another_key_has_another_balance(hub: Hub, service: Service) -> None:

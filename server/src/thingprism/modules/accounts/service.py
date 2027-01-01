@@ -544,10 +544,12 @@ def read_soon(session: Session, account_id: uuid.UUID) -> None:
 def record_quota(
     session: Session, account_id: uuid.UUID, reading: QuotaReading, now: datetime | None = None
 ) -> None:
-    """Take in a reading, whoever made it: a device, or an answer that passed through the gateway."""
-    row = session.get(Account, account_id)
+    """Take in a reading, whoever made it: a device, or an answer that passed through the gateway. One after
+    the other: two at the same moment would both find that nobody has been told yet."""
+    row = hold_row(session, Account, account_id)
     if row is None:
         return
+    session.get(QuotaState, account_id, populate_existing=True)
     now = now or utcnow()
     chosen = settings_of(session, row.workspace_id)
     reading = _of_this_workspace(row, reading)
