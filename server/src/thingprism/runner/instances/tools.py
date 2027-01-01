@@ -42,6 +42,7 @@ class FoundTool(BaseModel):
     """Of a command line tool."""
     active_base_url: str | None = None
     active_model: str | None = None
+    active_small_model: str | None = None
     active_managed: bool = False
     active_config_path: str | None = None
 
@@ -264,6 +265,7 @@ def scan(
                     installed_by=installed_by,
                     active_base_url=active.base_url if active else None,
                     active_model=active.model if active else None,
+                    active_small_model=active.small_model if active else None,
                     active_managed=active.managed if active else False,
                     active_config_path=active.config_path if active else None,
                 )

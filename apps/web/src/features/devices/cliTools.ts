@@ -85,6 +85,8 @@ export interface InstalledCliRow {
   canSwitch: boolean
   activeBaseUrl: string | null
   activeModel: string | null
+  /** For small tasks, where that is another one. */
+  activeSmallModel: string | null
   activeManaged: boolean
   activeConfigPath: string | null
 }
@@ -128,6 +130,7 @@ export function splitCliTools(
         canSwitch: (provider.cli_switch_protocols?.length ?? 0) > 0,
         activeBaseUrl: found.cli?.active_base_url ?? null,
         activeModel: found.cli?.active_model ?? null,
+        activeSmallModel: found.cli?.active_small_model ?? null,
         activeManaged: found.cli?.active_managed ?? false,
         activeConfigPath: found.cli?.active_config_path ?? null,
       })
