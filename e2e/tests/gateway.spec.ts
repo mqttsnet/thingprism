@@ -1,5 +1,5 @@
 import { addKeyAccount, newApp, newKey } from './keys'
-import { chooseOption, dialog, expect, open, said, test } from './support'
+import { chooseModel, dialog, expect, open, said, test } from './support'
 
 const question = { messages: [{ role: 'user', content: '用一句话介绍自己' }] }
 
@@ -132,7 +132,7 @@ test('a model can be turned off and get another name', async ({ page, owner, sta
 
   await page.getByRole('button', { name: '起个别名' }).click()
   await dialog(page).getByLabel('别名').fill('fast')
-  await chooseOption(page, '对应的模型', 'gpt-e2e')
+  await chooseModel(page, '对应的模型', 'gpt-e2e')
   await dialog(page).getByRole('button', { name: /添加|保存/ }).click()
   await said(page, '已添加，应用里填这个名字就行')
   const answer = await app.post('/v1/chat/completions', { data: { model: 'fast', ...question } })
