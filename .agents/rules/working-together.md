@@ -18,6 +18,11 @@ Several people and AI sessions work on this at the same time, often on one compu
 - While a pull request has a conflict, GitHub runs no checks for it. Bring `dev` into it first.
 - Two that are green each can be broken together. Run the whole suite on `dev` with all of them in it.
 
+## What is not told in public
+
+- A way past a protection that a published version still has is not described anywhere public, in no lesson, commit, pull request or test name, before the version with the repair is out. Until then it is told to the maintainer.
+- Pushing is publishing. A branch can be read by everybody before anybody has reviewed it, and what was in a pull request stays there after it is closed.
+
 ## Until it is in `dev`
 
 - Whoever starts another session or agent looks after it until its branch is merged, or deleted for a reason. Look at the end for branches that are not in `dev`, and for changes nobody has committed.

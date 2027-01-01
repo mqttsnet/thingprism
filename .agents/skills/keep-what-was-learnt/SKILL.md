@@ -28,6 +28,13 @@ What is built and why belongs into `docs/architecture.md`. Plans, research and n
   - `ln -s ../../.agents/skills/<name> .claude/skills/<name>`, for Claude Code;
   - a line in the table of `AGENTS.md`.
 
+## Who reads it first
+
+- What you learnt goes into the same pull request as the code it comes from, and is merged only after somebody else has read it.
+- Not sure whether it may be public? Do not write it down, and do not push it. Ask the maintainer first.
+
 ## Never
 
 The repository is public: no names, e-mail addresses, accounts, keys, paths of somebody's computer, prices or plans. Write "the maintainer's computer", not whose. `server/tests/test_agents_folder.py` looks for the obvious ones; read it yourself for the others.
+
+Nor a way past a protection that a published version still has: see [What is not told in public](../../rules/working-together.md#what-is-not-told-in-public).
