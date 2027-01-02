@@ -61,7 +61,9 @@ PROVIDER = Provider(
         macos_ids={"ChatGPT.app": "com.openai.codex"},
         windows=("Codex\\Codex.exe",),
         # The only one OpenAI offers for Windows: https://learn.chatgpt.com/docs/windows/windows-app
-        windows_store=StoreApp("OpenAI.Codex", ("app\\ChatGPT.exe", "app\\Codex.exe")),
+        # How to start it is written and was tried with another app of the Store, not with this one. Until
+        # then it is only recognised. It is opened with ``("app\\ChatGPT.exe", "app\\Codex.exe")`` here.
+        windows_store=StoreApp("OpenAI.Codex"),
         default_data={
             "macos": "~/Library/Application Support/Codex",
             "windows": "%APPDATA%\\Codex",

@@ -136,7 +136,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 **桌面版多开**（`runner/instances/spaces.py`）：每个窗口有自己的数据文件夹。在真机上试过才开放，按系统分别开（`DesktopProgram.unproven`、`proven_on`）；要试还没开放的，用环境变量 `THINGPRISM_TRY_DESKTOP=claude` 启动。登录信息放在数据文件夹里的应用（Claude），打开后会看它有没有真的用上这个文件夹，没用上就马上关掉，免得把别的账号当成这一个。
 
-**微软商店版**（`runner/instances/store.py`）：Windows 不许按路径运行商店应用，按名字启动又不带环境变量。所以用微软文档里的 `Invoke-CommandInDesktopPackage`，以这个应用的身份运行我们写的一段小脚本，由它带着这个窗口的环境变量和参数启动应用；脚本用完就删。安装位置每次更新都变，所以每次向系统查。包里的命令行工具在外面运行不了，登录和读额度仍要单独装的命令行。OpenAI 在 Windows 上只提供商店版。
+**微软商店版**（`runner/instances/store.py`）：Windows 不许按路径运行商店应用，按名字启动又不带环境变量。所以用微软文档里的 `Invoke-CommandInDesktopPackage`，以这个应用的身份运行我们写的一段小脚本，由它带着这个窗口的环境变量和参数启动应用；脚本用完就删。安装位置每次更新都变，所以每次向系统查。包里的命令行工具在外面运行不了，登录和读额度仍要单独装的命令行。OpenAI 在 Windows 上只提供商店版。启动方式在 Windows 11 上用别的商店应用试过，还没有用 ChatGPT 本身试过，所以现在只认出它、不打开，原因写在界面上；打开的开关是 `StoreApp.programs`。
 
 **用 API Key 或网关的窗口**（`modules/instances/serving.py`）：窗口也可以不登录厂商，改用一个 API Key 或一个网关号池，再选模型。只对这一个窗口生效，用户自己那份工具的设置不动。
 

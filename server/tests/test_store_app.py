@@ -65,7 +65,6 @@ def windows(home: Path) -> Machine:
 def test_it_is_a_tool_like_any_other(package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     codex = registry.get("codex")
     assert codex is not None and codex.desktop is not None and codex.desktop.windows_store is not None
-    assert codex.desktop.windows_store.programs
     desktop = dataclasses.replace(codex.desktop, windows_store=APP)
     mine = dataclasses.replace(codex, desktop=desktop)
     monkeypatch.setattr(store, "_ask", lambda _: str(package))
@@ -81,12 +80,15 @@ def test_it_is_a_tool_like_any_other(package: Path, tmp_path: Path, monkeypatch:
     assert refused.value.reason is not None and refused.value.reason.code == "tool_not_found"
 
 
-def test_one_we_cannot_start_says_so(package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    claude = registry.get("claude")
-    assert claude is not None
+@pytest.mark.parametrize("tool", ["codex", "claude"])
+def test_one_that_was_not_tried_says_so(
+    package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    provider = registry.get(tool)
+    assert provider is not None
     monkeypatch.setattr(store, "_ask", lambda _: str(package))
     with pytest.raises(ToolFailed) as refused:
-        tools.locate(claude, OpenMode.DESKTOP, windows(tmp_path))
+        tools.locate(provider, OpenMode.DESKTOP, windows(tmp_path))
     assert refused.value.reason is not None and refused.value.reason.code == "tool_store_only"
 
 
