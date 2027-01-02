@@ -22,6 +22,7 @@ from thingprism.integrations.providers.registry import Registry
 from ..protocol import LaunchSpec
 from ..reasons import reason
 from . import process as processes
+from . import store
 from .preparing import Ready
 from .process import Known
 from .profiles import Profiles, window_key
@@ -105,6 +106,8 @@ class Spaces:
         if spec.copy_from:
             return self._profiles.find("window", spec.copy_from)
         place = desktop.default_data.get(ready.machine.system)
+        if place and (package := store.package_of(ready.program)) is not None:
+            place = store.own_data(package, place)
         return expand(place, ready.machine.home, ready.machine.environ) if place else None
 
     def _others(self, provider: str, instance_id: uuid.UUID) -> list[Record]:

@@ -21,7 +21,7 @@ from pathlib import Path
 from thingprism.core.reasons import register_reasons
 from thingprism.core.trace import register_hints
 
-from ..base import DesktopProgram, Identity
+from ..base import DesktopProgram, Identity, StoreApp
 from ..common.files import fingerprint, read_json
 
 register_reasons(
@@ -43,7 +43,7 @@ def window_identity(user_data: Path) -> Identity | None:
 DESKTOP = DesktopProgram(
     macos=("Claude.app",),
     windows=("AnthropicClaude\\claude.exe",),
-    windows_store="Claude",
+    windows_store=StoreApp("Claude"),
     default_data={
         "macos": "~/Library/Application Support/Claude",
         "windows": "%APPDATA%\\Claude",

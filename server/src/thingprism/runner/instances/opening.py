@@ -13,13 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from thingprism.core.child_env import child_env
-from thingprism.integrations.providers.base import Machine, ToolFailed
+from thingprism.integrations.providers.base import Machine, StoreApp, ToolFailed
 
 from ..reasons import reason
 from ..screens import known as screens
 from ..terminals import OURS, Run, choose, open_script
 from . import process as processes
-from . import scripts
+from . import scripts, store
 from .process import ProcessId
 
 NOT_STARTED = ("126", "127")
@@ -157,9 +157,12 @@ def app(
     start: StartApp | None = None,
     *,
     settle: float | None = None,
+    store_app: StoreApp | None = None,
+    folder: Path | None = None,
 ) -> ProcessId:
     """``added``: the variables that differ from the user's own. macOS starts apps through a system
-    service that does not pass on an environment, so there exactly these are handed over."""
+    service that does not pass on an environment, so there exactly these are handed over. ``store_app``:
+    what is known of the app in the Microsoft Store; ``folder``: for the script such a one needs."""
     start = start or start_app
     before = (
         {p.pid for p in processes.find_by_program(window.program) or []} if data_argument is None else set()
@@ -169,6 +172,8 @@ def app(
         for name, value in sorted(added.items()):
             command += ["--env", f"{name}={value}"]
         pid = start([*command, "--args", *window.args], None, window.working_dir)
+    elif (package := store.package_of(window.program)) and store_app is not None and folder is not None:
+        pid = _from_the_store(window, package, store_app.app, folder)
     else:
         pid = start([str(window.program), *window.args], window.env, window.working_dir)
 
@@ -197,6 +202,22 @@ def app(
     if again is None:
         raise ToolFailed(reason("tool_ended_early", exit_code="?"))
     return again
+
+
+def _from_the_store(window: Window, package: store.Package, app_id: str, folder: Path) -> int | None:
+    files = scripts.Files.of(folder, window.run_id, "windows")
+    scripts.write_app(
+        files, program=window.program, args=window.args, env=window.env, working_dir=window.working_dir
+    )
+    try:
+        if not store.hand_over(store.command(package, app_id, files.script)):
+            raise ToolFailed(reason("tool_not_started", tool=window.program.stem))
+        deadline = time.monotonic() + APP_SECONDS
+        while (pid := scripts.read_pid(files)) is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return pid
+    finally:
+        files.remove()
 
 
 def start_app(command: Sequence[str], env: Mapping[str, str] | None, folder: Path) -> int | None:
