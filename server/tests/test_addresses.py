@@ -164,6 +164,16 @@ def test_with_a_proxy_the_rule_is_about_the_proxy(monkeypatch: pytest.MonkeyPatc
         assert len(proxy.heads) == taken
 
 
+@pytest.mark.parametrize("kind", ["http", "socks5"])
+def test_a_proxy_that_is_not_there_is_called_that(kind: str) -> None:
+    with site() as web:
+        with pytest.raises(httpx2.ConnectError):
+            _get(AddressRule(), "http://127.0.0.1:1/")
+        with pytest.raises(httpx2.ProxyError):
+            _get(AddressRule(), f"http://127.0.0.1:{web.port}/", proxy=f"{kind}://127.0.0.1:1")
+        assert not web.requests
+
+
 def test_tls_still_checks_the_name(tmp_path: Path) -> None:
     """The connection goes to an address, but the certificate has to be the name's."""
     server, trusting = certificate(tmp_path, "right.example")
