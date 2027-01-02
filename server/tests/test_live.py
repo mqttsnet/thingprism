@@ -255,6 +255,32 @@ def test_the_stream_says_when_to_ask_again(hub: Hub, client: TestClient, short: 
     assert _stream(client, str(hub.workspace_id), last)[0] == []
 
 
+def test_nothing_is_missed_between_reading_and_listening(hub: Hub, client: TestClient, short: None) -> None:
+    """A page reads its lists and connects at the same time. What changes before it listens comes as well."""
+    read = client.get(f"/api/workspaces/{hub.workspace_id}/accounts")
+    with hub.session() as session:
+        live.changed(session, uuid.UUID(str(hub.workspace_id)), "accounts", permission=None)
+        session.commit()
+    url = f"/api/workspaces/{hub.workspace_id}/live"
+
+    def heard(after: str) -> list[dict[str, Any]]:
+        with client.stream("GET", url, params={"after": after}) as response:
+            return [json.loads(line[6:]) for line in response.iter_lines() if line.startswith("data: ")]
+
+    assert heard(read.headers[live.POSITION_HEADER]) == [
+        {"kind": "list.changed", "what": "accounts", "id": None}
+    ]
+    assert heard(live.channel.position()) == []
+    assert heard("00000000.7") == [{"kind": "live.again"}], "of another start of the server"
+
+
+def test_how_much_happens_here_is_told_to_nobody_else(hub: Hub, client: TestClient) -> None:
+    assert live.POSITION_HEADER not in client.get("/api/health").headers
+    client.cookies.clear()
+    refused = client.get(f"/api/workspaces/{hub.workspace_id}/accounts")
+    assert refused.status_code == 401 and live.POSITION_HEADER not in refused.headers
+
+
 def test_every_kind_is_in_the_contract(app: FastAPI) -> None:
     schema = app.openapi()["components"]["schemas"]["LiveEvent"]
     assert sorted(schema["discriminator"]["mapping"]) == sorted(live.kinds())

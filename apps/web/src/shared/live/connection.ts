@@ -1,4 +1,5 @@
 import type { operations } from '@/shared/api/generated/schema'
+import { livePosition } from '@/shared/api/livePosition'
 
 /** What just happened in the workspace, as the server says it (`core/live.py`). */
 export type LiveEvent = operations['streamLive']['responses'][200]['content']['application/json']
@@ -79,17 +80,19 @@ function open(url: string, sink: Sink, missed = false): Closable {
   let gap: ReturnType<typeof setTimeout> | undefined
   let wait = FIRST_WAIT
   const started = Date.now()
+  /** The page asked for its data before this is open. What changed since is told from there on. */
+  const after = missed ? undefined : livePosition()
   let first = true
 
   const connect = () => {
-    source = new EventSource(url)
+    source = new EventSource(first && after ? `${url}?after=${encodeURIComponent(after)}` : url)
     source.onopen = () => {
       clearTimeout(gap)
       gap = undefined
       wait = FIRST_WAIT
       sink({ state: 'open' })
-      // The page asked for its data when it was opened. If this took longer, that may already be old.
-      if (missed || (first && Date.now() - started > FIRST_WAIT)) sink(AGAIN)
+      // Without knowing where to begin: what the page asked for when it was opened may already be old.
+      if (missed || (first && !after && Date.now() - started > FIRST_WAIT)) sink(AGAIN)
       missed = first = false
     }
     source.onmessage = (message: MessageEvent<string>) => sink({ event: JSON.parse(message.data) as LiveEvent })

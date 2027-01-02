@@ -514,7 +514,7 @@ def test_an_earlier_conversation_goes_on_with_the_same_key(world: World) -> None
     world.keeper._done.clear()
     world.keeper.tick(utcnow() + timedelta(minutes=2))
     conversations: Callable[[], Any] = lambda: world.client.get(f"{world.url}/conversations").json()  # noqa: E731
-    wait_until(conversations)
+    wait_until(lambda: [talk for talk in conversations() if talk["instance_id"]])
     world.post(row["id"], "stop")
     world.until(row["id"], lambda r: r["state"] == "stopped")
     with world.app.state.session_factory.begin() as session:  # the window is gone, its starts are not
