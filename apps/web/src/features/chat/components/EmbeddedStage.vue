@@ -163,8 +163,9 @@ watch(
   padding: 24px;
 }
 
+/* Never more than the window has: the site would lie over what is around the sheet. */
 .place.dialog {
-  min-height: 620px;
+  min-height: min(620px, calc(100dvh - 170px));
 }
 
 .actions {

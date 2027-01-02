@@ -328,6 +328,7 @@ export default defineMessages({
       },
     },
     signIn: {
+      onSite: '登录 {vendor}',
       addTitle: '添加账号',
       addHint: '一个账号只加一次，工作和对话都能用',
       region: { intl: '国际', cn: '中国大陆', other: '其他' },
@@ -838,6 +839,7 @@ export default defineMessages({
       },
     },
     signIn: {
+      onSite: 'Sign in to {vendor}',
       addTitle: 'Add account',
       addHint: 'Add an account once, for work and for chat',
       region: { intl: 'International', cn: 'Mainland China', other: 'Other' },
