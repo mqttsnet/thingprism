@@ -158,7 +158,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 | 打开方式 | 是什么 | 说明 |
 | --- | --- | --- |
-| 桌面应用里 | 主窗口里的子 WebView，每个账号一份数据 | 只有实际测过不会绕过代理的系统才用来打开有代理的账号（`engines.measured_tight`，目前是 macOS） |
+| 桌面应用里 | 主窗口里的子 WebView，每个账号一份数据 | 只有实际测过不会绕过代理的系统才用来打开有代理的账号（`engines.measured_tight`，目前是 macOS 和 Linux） |
 | 单独的窗口 | 电脑上已安装的 Chrome 或 Edge，用我们自己的资料目录 | 时区、语言、WebRTC 和本机网络都能设置（Windows 上时区跟随系统） |
 
 - 每个页面连接本机的一个中继，地址和密码只在中继里；代理断开时页面也断开。
@@ -342,7 +342,7 @@ Docker 镜像里没有任何官方工具，也没有浏览器：它是服务器�
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、vue-i18n 11、Naive UI 2.45 | 新页面用 `shared/ui/` 里自己的控件；颜色、圆角和字体只在 `app/theme.ts` 和 `app/styles/` 定义 |
+| 前端 | Vue 3.5、Vue Router 5、Pinia、TanStack Vue Query 5、vue-i18n 11、自己的控件 | 控件在 `shared/ui/`；颜色、圆角和字体只在 `app/theme.ts` 和 `app/styles/` 定义 |
 | 前端工程 | TypeScript **5.9**、vue-tsc 3、Vite 8、Vitest、ESLint 10、pnpm、Node 22/24 | vue-tsc 3.4 不能在 TypeScript 7 上运行，typescript-eslint 8 只支持 TS < 6.1 |
 | 契约 | openapi-typescript、openapi-fetch | `make openapi` 生成 `contracts/openapi.json`、`contracts/reasons.json` 和前端类型，CI 检查差异 |
 | 后端 | Python 3.13、uv、FastAPI、Pydantic 2、Uvicorn、httpx2 | |
