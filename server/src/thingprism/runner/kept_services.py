@@ -24,6 +24,7 @@ from thingprism.core.redact import hiding
 from thingprism.integrations.providers.base import Provider
 from thingprism.integrations.toolkit import cc_switch
 from thingprism.integrations.toolkit.cc_switch import Service
+from thingprism.integrations.toolkit.cc_switch_others import OTHERS
 
 from .sealing import seal
 
@@ -48,7 +49,7 @@ def key_print(salt: bytes, key: str) -> str:
 def told(home: Path, providers: Iterable[Provider], payload: Mapping[str, Any]) -> dict[str, Any]:
     spec = ServicesSpec.model_validate(payload)
     tools = {p.id: p.toolkit.services for p in providers if p.toolkit is not None and p.toolkit.services}
-    found = cc_switch.services(home, tools)
+    found = cc_switch.services(home, tools, OTHERS)
     if found is None:
         return {"found": False}
     with hiding(*(service.kept.key for service in found if service.kept is not None)):

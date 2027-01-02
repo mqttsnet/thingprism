@@ -20,7 +20,8 @@ from sqlalchemy import select
 
 from thingprism.integrations.providers.registry import registry
 from thingprism.integrations.toolkit import cc_switch
-from thingprism.integrations.toolkit.cc_switch import Service, managed_servers, services
+from thingprism.integrations.toolkit.cc_switch import Service, managed_servers
+from thingprism.integrations.toolkit.cc_switch_others import OTHERS
 from thingprism.modules.accounts import service as accounts
 from thingprism.modules.accounts.models import Account
 from thingprism.modules.audit.models import AuditEvent
@@ -107,6 +108,15 @@ def codex(url: str | None = f"{RELAY}/v1", key: str | None = KEY, wire: str = "r
     return {"auth": {"OPENAI_API_KEY": key, **auth}, "config": config if url else ""}
 
 
+def other(key: Any = KEY, **more: Any) -> dict[str, Any]:
+    """As OpenClaw and Pi have it."""
+    return {"baseUrl": RELAY, "apiKey": key, "models": [{"id": "a"}], **more}
+
+
+def hermes(mode: str | None = None, **more: Any) -> dict[str, Any]:
+    return {"name": "x", "base_url": RELAY, "api_key": KEY, **({"api_mode": mode} if mode else {}), **more}
+
+
 def grok(backend: str = "responses", key: str = KEY) -> dict[str, Any]:
     model = f'base_url = "{RELAY}/v1"\nname = "x"\napi_key = "{key}"\napi_backend = "{backend}"\n'
     return {"config": f'[models]\ndefault = "a"\n[model.a]\nmodel = "a"\n{model}[model.b]\napi_key = "no"\n'}
@@ -117,6 +127,10 @@ def read(home: Path, *rows: Any) -> list[Service]:
     found = services(home, tools())
     assert found is not None
     return found
+
+
+def services(home: Path, known: dict[str, cc_switch.Services]) -> list[Service] | None:
+    return cc_switch.services(home, known, OTHERS)
 
 
 def tools() -> dict[str, cc_switch.Services]:
@@ -158,6 +172,17 @@ def tools() -> dict[str, cc_switch.Services]:
         ),
         ("workbuddy", {"url": f"{RELAY}/v1", "apiKey": KEY}, {}, f"{RELAY}/v1", "chat"),
         ("codebuddy", {"models": [{"url": RELAY, "apiKey": KEY}]}, {}, RELAY, "chat"),
+        ("openclaw", other(), {}, RELAY, "chat"),
+        ("openclaw", other(api="openai-responses"), {}, RELAY, "responses"),
+        ("openclaw", other(api="anthropic-messages"), {}, RELAY, "messages"),
+        ("hermes", hermes(), {}, RELAY, "chat"),
+        ("hermes", hermes("anthropic_messages"), {}, RELAY, "messages"),
+        ("hermes", hermes("codex_responses", baseUrl="https://old.example"), {}, RELAY, "responses"),
+        ("hermes", {"baseUrl": RELAY, "apiKey": KEY, "api": "openai-completions"}, {}, RELAY, "chat"),
+        ("pi", other(api="openai-completions"), {}, RELAY, "chat"),
+        ("pi", other(api="google-generative-ai"), {}, RELAY, "generate"),
+        ("pi", {"apiKey": KEY, "models": [{"id": "a"}, {"baseUrl": RELAY, "api": "anthropic-messages"}]},
+         {}, RELAY, "messages"),
     ],
 )  # fmt: skip
 def test_a_service_is_read(
@@ -166,7 +191,8 @@ def test_a_service_is_read(
     [found] = read(tmp_path, ("Relay", kind, stored, meta))
     assert found.kept is not None, found.why
     assert (found.kept.address, found.kept.speaks, found.kept.key) == (address, speaks, KEY)
-    assert (found.id, found.name) == (f"{kind}/id-0", "Relay") and found.tool in tools()
+    assert (found.id, found.name) == (f"{kind}/id-0", "Relay")
+    assert found.tool in tools() or (found.tool is None and kind in ("openclaw", "hermes", "pi"))
     assert KEY not in repr(found), "it may be printed in a traceback"
 
 
@@ -215,13 +241,27 @@ def test_a_sign_in_is_left_where_it_is(tmp_path: Path, which: str) -> None:
         (("claude", claude(key="x" * 1001), {}), cc_switch.NO_KEY),
         (("opencode", {"options": {"apiKey": KEY}}, {}), cc_switch.NO_KEY),
         (("claude", claude(key=f"{apps.PREFIX}abcdef"), {}), cc_switch.OURS),
-        (("openclaw", {"baseUrl": RELAY, "apiKey": KEY}, {}), cc_switch.OTHER_TOOL),
+        (("mcode", other(), {}), cc_switch.OTHER_TOOL),
+        (("openclaw", other("${RELAY_KEY}"), {}), cc_switch.NO_KEY),
+        (("openclaw", other({"source": "env", "id": "RELAY_KEY"}), {}), cc_switch.NO_KEY),
+        (("openclaw", other(api="ollama"), {}), cc_switch.OTHER_FORMAT),
+        (("hermes", {"base_url": RELAY, "key_env": "RELAY_KEY"}, {}), cc_switch.NO_KEY),
+        (("hermes", hermes("bedrock_converse"), {}), cc_switch.OTHER_FORMAT),
+        (("pi", other("$RELAY_KEY"), {}), cc_switch.NO_KEY),
+        (("pi", other("sk-${PART}-0123"), {}), cc_switch.NO_KEY),
+        (("pi", other("!security find-generic-password -w"), {}), cc_switch.NO_KEY),
+        (("pi", other(api="mistral-conversations"), {}), cc_switch.OTHER_FORMAT),
         (("opencode", entry(npm="@ai-sdk/amazon-bedrock"), {}), cc_switch.OTHER_FORMAT),
     ],
 )  # fmt: skip
 def test_what_is_no_key(tmp_path: Path, row: Row, why: str) -> None:
     [found] = read(tmp_path, row)
     assert (found.kept, found.why) == (None, why)
+
+
+def test_signs_that_pi_reads_are_written_out(tmp_path: Path) -> None:
+    [found] = read(tmp_path, ("pi", other("sk-a$$b$!c$5"), {}))
+    assert found.kept is not None and found.kept.key == "sk-a$b!c$5"
 
 
 def test_a_key_that_is_a_jwt(tmp_path: Path) -> None:
