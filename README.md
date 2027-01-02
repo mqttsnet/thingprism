@@ -118,7 +118,6 @@ One image runs every role. `thingprism all`, the default, serves the API and web
 ![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
-![Naive UI](https://img.shields.io/badge/Naive%20UI-2.45-18A058?style=flat-square)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square&logo=tauri&logoColor=white)
@@ -258,7 +257,7 @@ Run `make help` for every target.
 ```
 thingprism/
 ├── apps/
-│   ├── web/                # Web UI (Vue 3, Naive UI); src/features/<name>/ holds one product area
+│   ├── web/                # Web UI (Vue 3); src/features/<name>/ holds one product area
 │   ├── desktop/            # Desktop shell (Tauri 2) that runs the server as a sidecar
 │   └── mobile/             # iOS and Android shell (Capacitor) that connects to a server
 ├── server/

@@ -118,7 +118,6 @@ flowchart LR
 ![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
-![Naive UI](https://img.shields.io/badge/Naive%20UI-2.45-18A058?style=flat-square)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8D8?style=flat-square&logo=tauri&logoColor=white)
@@ -251,7 +250,7 @@ make image && make smoke && make upgrade-release && make e2e   # 镜像冒烟测
 ```
 thingprism/
 ├── apps/
-│   ├── web/                # Web 界面（Vue 3、Naive UI）；src/features/<name>/ 对应一个产品模块
+│   ├── web/                # Web 界面（Vue 3）；src/features/<name>/ 对应一个产品模块
 │   ├── desktop/            # 桌面壳（Tauri 2），以 sidecar 方式运行服务端
 │   └── mobile/             # 手机壳（Capacitor，iOS 和 Android），连接服务器
 ├── server/

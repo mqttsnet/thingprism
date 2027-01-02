@@ -1,0 +1,18 @@
+# Lessons: the server
+
+What happened, why, and what to do. The ones about vendors, keys and the gateway are in [vendors.md](vendors.md).
+
+- **An error after the first byte.** A route that told its progress line by line checked its input inside the stream. What was wrong broke the answer off instead of being refused. Everything that can be refused is checked before the `StreamingResponse` is made.
+- **A thing that waits for nothing.** A command that asks a background program which is not running waited a minute and a half and then knew nothing. Look first whether anybody is there, say so at once, and say how to start it.
+- **Two that waited for each other.** Removing a member took the commands of their computer first and the computer second, the computer took them the other way round, and PostgreSQL ended one of the two. What it was about was lost, with nothing but a line in the database's log. SQLite never shows it. Take rows in the one order, and use the `no_deadlock` fixture of `tests/together.py`.
+- **Told twice.** A reading in the background and one that somebody had asked for both saw that nobody had been told yet, and both told them. Take the row first and look then (`hold_row`).
+- **Waiting with the database in the hand.** 刷新 kept the database while a vendor was asked, and on SQLite nobody else could write for up to 24 seconds. Forty dialogs that waited for a computer held all threads, and everybody stood still. Give back what others need before waiting (`only_waiting`).
+- **Everybody at once.** After an update all open pages come back in the same second. Sixty requests each held a connection and waited for a thread, while the threads waited for connections. Try new work in the request path with a few hundred at once, not with one.
+- **Everybody was somebody else.** An account is recognised by a print of who is signed in. With another way of making it, every account of an earlier version would have looked like a stranger's, and no window would have opened. Add a second value beside the first, treat a missing one as "not known", and try it with data of a published version.
+- **No pool meant all pools.** An application was kept to one pool. When that was dissolved its field was empty, and empty meant everything. The same went for the proxy of new accounts: deleted, it became "none". Say what happens to those who point at something before it can be deleted.
+- **"Nothing was changed."** Removing a program could not end it and said that nothing had been changed, but the start with the system was off already. Look at everything that can fail before the first step, or put back what was done.
+- **Halfway through an upgrade.** Python's `sqlite3` begins no transaction before a change of the schema. A migration that was killed left half of it behind, and every later start failed. All waiting migrations are one transaction now: never commit inside one.
+- **One line took all others along.** Log lines are written in batches, and one with a NUL in it, which PostgreSQL does not take, lost the whole batch. What a computer or a program sends is checked, and one bad piece goes alone.
+- **The clock was set back.** A request took less than no time, and its record was refused. Measure how long something takes with `time.monotonic`, and treat a moment in the future as due now.
+- **Too old, and in use.** Tidying deleted log files older than a week, also the one being written, and everything after that was lost. Before deleting by age, leave out what is open.
+- **Sixty-nine seconds.** A pattern that takes secrets out of texts needed that long for one odd text, and the whole server waited. Patterns in `core/redact.py` have a bounded length and a fixed start; `test_redaction_time_is_linear` holds them to it.
