@@ -37,7 +37,7 @@ FOLDERS: dict[System, tuple[str, ...]] = {
     ),
     "windows": (
         "%APPDATA%/npm", "%LOCALAPPDATA%/pnpm", "%LOCALAPPDATA%/Volta/bin", "~/.local/bin", "~/.bun/bin",
-        "~/scoop/shims", "%ProgramFiles%/nodejs", "%LOCALAPPDATA%/Microsoft/WinGet/Links",
+        "~/scoop/shims", "%PROGRAMFILES%/nodejs", "%LOCALAPPDATA%/Microsoft/WinGet/Links",
     ),
 }  # fmt: skip
 SESSION = (

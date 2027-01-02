@@ -54,5 +54,6 @@ def installed(machine: Machine, program: str) -> Path | None:
 
 
 def _on_windows(machine: Machine, name: str) -> Path | None:
-    roots = (machine.environ.get(root) for root in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
+    # In capitals: to Windows that is the same, and Python gives all names so.
+    roots = (machine.environ.get(root) for root in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"))
     return next((path for root in roots if root and (path := Path(root) / name).exists()), None)

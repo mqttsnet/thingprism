@@ -16,10 +16,11 @@ from .instances import shellpath
 def this_machine(environ: Mapping[str, str] = os.environ) -> Machine:
     system = shellpath.current_system()
     home = Path.home()
+    # On Windows Python gives the names of variables in capitals, whatever Windows itself calls them.
     env = child_env(shellpath.login_environment(home, environ, system))
     folders = {
         "macos": ["/Applications", str(home / "Applications"), "/System/Applications/Utilities"],
-        "windows": [env.get("LOCALAPPDATA", "") + "\\Programs", env.get("ProgramFiles", "")],
+        "windows": [env.get("LOCALAPPDATA", "") + "\\Programs", env.get("PROGRAMFILES", "")],
         "linux": [],
     }[system]
     bare = Machine(system=system, home=home, environ=env)

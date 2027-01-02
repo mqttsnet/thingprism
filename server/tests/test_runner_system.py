@@ -12,6 +12,7 @@ from thingprism.core.child_env import child_env
 from thingprism.integrations.providers.base import Homes, Machine, OpenMode, ToolFailed
 from thingprism.integrations.providers.common.windows import quote_argument, shim_command
 from thingprism.integrations.providers.registry import registry
+from thingprism.runner.environments import browsers
 from thingprism.runner.instances import scripts, shellpath, tools
 from thingprism.runner.instances.env import compose
 from thingprism.runner.instances.preparing import split_args
@@ -282,6 +283,23 @@ def test_on_windows_values_are_data_and_not_script(tmp_path: Path) -> None:
     plan = json.loads(written.inner.read_text())
     assert plan["env"] == {"KEY": "$(evil)'"} and plan["program"] == "cmd.exe"
     assert plan["arguments"].startswith('/d /s /c "')
+
+
+def test_what_is_installed_for_everybody_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python gives the names of variables in capitals there, and ``ProgramFiles`` was looked for in vain."""
+    monkeypatch.setattr(shellpath, "current_system", lambda: "windows")
+    everybody, before = tmp_path / "Program Files", tmp_path / "Program Files (x86)"
+    edge = before / "Microsoft/Edge/Application/msedge.exe"
+    node = everybody / "nodejs/npm.cmd"
+    for program in (edge, node):
+        program.parent.mkdir(parents=True)
+        program.touch()
+    names = {"ProgramFiles": str(everybody), "ProgramFiles(x86)": str(before), "LocalAppData": str(tmp_path)}
+    machine = this_machine({name.upper(): value for name, value in names.items()} | {"PATH": "C:/none"})
+    assert everybody in machine.app_dirs
+    found = browsers.find(machine)
+    assert found is not None and found.program == edge
+    assert machine.find_command("npm") == node
 
 
 def test_windows_quoting() -> None:
