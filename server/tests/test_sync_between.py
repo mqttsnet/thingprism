@@ -28,10 +28,11 @@ from thingprism.integrations.sync.boxes import Key
 from thingprism.integrations.web import Outbound
 from thingprism.models import Base
 from thingprism.modules.accounts import service as accounts
+from thingprism.modules.devices import embedded
 from thingprism.modules.identity.models import AuthSession, User
 from thingprism.modules.identity.service import DESKTOP
 from thingprism.modules.logs.models import LogEventRow
-from thingprism.modules.sync import people, places, starting
+from thingprism.modules.sync import people, places, starting, watching
 from thingprism.modules.sync.keys import Here, b64, save, unb64
 from thingprism.modules.sync.syncer import Syncer
 from thingprism.modules.vault.models import SyncComputer, SyncVault
@@ -260,6 +261,37 @@ def test_the_first_computer_and_the_second(scene: Scene) -> None:
     b.exchange()
     scene.settle()
     assert a.shown() == b.shown() and len(b.sync()["computers"]) == 2
+
+
+def test_another_name_of_a_computer_reaches_the_others(scene: Scene) -> None:
+    a, b = scene.a, scene.b
+    for one in (a, b):
+        with one.session() as session:
+            embedded.ensure(session)
+    scene.first()
+    scene.let_in(b)
+    b.sync("POST", "/begin")
+    scene.settle()
+
+    def names(of: Joined) -> dict[bool, str]:
+        return {c["is_this"]: c["name"] for c in of.sync()["computers"]}
+
+    before = names(b)
+    [own] = [device for device in a.call("GET", "/devices") if device["kind"] == "embedded"]
+    heard: list[uuid.UUID] = []
+    deafen = watching.listen(heard.append)
+    try:
+        a.call("PATCH", f"/devices/{own['id']}", json={"keep_awake": True})
+        assert not heard, "nobody else shows that"
+        a.call("PATCH", f"/devices/{own['id']}", json={"name": "Werkstatt"})
+        assert heard == [uuid.UUID(a.workspace_id)]
+    finally:
+        deafen()
+    scene.settle()
+    assert names(b) == {True: before[True], False: "Werkstatt"} and names(a)[True] == "Werkstatt"
+    box = scene.stored().box
+    scene.settle()
+    assert scene.stored().box == box, "it is said once"
 
 
 def test_before_two_lists_become_one_there_is_a_backup(scene: Scene) -> None:

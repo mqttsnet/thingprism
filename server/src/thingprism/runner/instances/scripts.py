@@ -23,6 +23,7 @@ from thingprism.integrations.providers.base import System
 from thingprism.integrations.providers.common.files import write_atomic
 from thingprism.integrations.providers.common.windows import quote_argument, shim_command
 
+from ..terminals.base import powershell_quoted
 from ..terminals.base import single_quoted as q
 
 FROM_TERMINAL = (
@@ -156,15 +157,7 @@ def _windows(
         "message": "程序很快就退出了，原因在上面。按回车关闭。",
     }  # fmt: skip
     inner = json.dumps(plan, ensure_ascii=False)
-    outer = f"""# Written by ThingPrism for one window; removed when it is over.
-$ErrorActionPreference = 'Stop'
-$file = {_ps(str(files.inner))}
-$plan = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
-Remove-Item -LiteralPath $file -Force
-function Note($path, $text) {{
-    [IO.File]::WriteAllText("$path.part", $text)
-    Move-Item -LiteralPath "$path.part" -Destination $path -Force
-}}
+    outer = f"""{_read_plan(files)}
 $Host.UI.RawUI.WindowTitle = $plan.title
 if (-not (Test-Path -LiteralPath $plan.folder -PathType Container)) {{ Note $plan.exit 'folder'; exit 1 }}
 $start = New-Object Diagnostics.ProcessStartInfo
@@ -196,8 +189,45 @@ if ($process.ExitCode -ne 0 -and ((Get-Date) - $began).TotalSeconds -lt 10) {{
     return {files.inner: (inner, 0o600), files.script: (outer, 0o700)}
 
 
-def _ps(text: str) -> str:
-    return "'" + text.replace("'", "''") + "'"
+def _read_plan(files: Files) -> str:
+    return f"""# Written by ThingPrism for one window; removed when it is over.
+$ErrorActionPreference = 'Stop'
+$file = {powershell_quoted(str(files.inner))}
+$plan = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+Remove-Item -LiteralPath $file -Force
+function Note($path, $text) {{
+    [IO.File]::WriteAllText("$path.part", $text)
+    Move-Item -LiteralPath "$path.part" -Destination $path -Force
+}}"""
+
+
+def write_app(
+    files: Files, *, program: Path, args: Sequence[str], env: Mapping[str, str], working_dir: Path
+) -> None:
+    """For an app on Windows that is started by something of the system (``store``): with this environment
+    and no other. Nobody waits for it, and there is no window to say anything in."""
+    plan = {
+        "program": str(program),
+        "arguments": " ".join(quote_argument(a) for a in args),
+        "folder": str(working_dir),
+        "env": dict(env),
+        "pid": str(files.pid),
+    }
+    outer = f"""{_read_plan(files)}
+$start = New-Object Diagnostics.ProcessStartInfo
+$start.FileName = $plan.program
+$start.Arguments = $plan.arguments
+if (Test-Path -LiteralPath $plan.folder -PathType Container) {{ $start.WorkingDirectory = $plan.folder }}
+$start.UseShellExecute = $false
+$start.EnvironmentVariables.Clear()
+foreach ($entry in $plan.env.PSObject.Properties) {{
+    $start.EnvironmentVariables[$entry.Name] = $entry.Value
+}}
+$process = [Diagnostics.Process]::Start($start)
+Note $plan.pid ([string]$process.Id)
+"""
+    write_atomic(files.inner, json.dumps(plan, ensure_ascii=False).encode(), mode=0o600)
+    write_atomic(files.script, outer.encode("utf-8-sig"), mode=0o700)
 
 
 def read_pid(files: Files) -> int | None:

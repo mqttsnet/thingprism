@@ -23,6 +23,11 @@ class Terminal:
     command: Command
 
 
+def powershell_quoted(text: str) -> str:
+    """One word for PowerShell, whatever is in it."""
+    return "'" + text.replace("'", "''") + "'"
+
+
 def single_quoted(text: str) -> str:
     """One word for a POSIX shell, whatever is in it."""
     return "'" + text.replace("'", "'\\''") + "'"

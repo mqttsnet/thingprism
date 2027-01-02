@@ -16,13 +16,13 @@ from xml.parsers.expat import ExpatError
 
 from pydantic import BaseModel
 
-from thingprism.core.child_env import child_env
 from thingprism.core.schemas import Reason
 from thingprism.integrations.providers.base import Machine, OpenMode, Provider, ToolFailed
 from thingprism.integrations.providers.common import npm
 from thingprism.integrations.providers.common.run import command
 
 from ..reasons import reason
+from . import store
 from .shellpath import candidates, expand
 
 VERSION = re.compile(r"\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.]+)?")
@@ -78,7 +78,10 @@ def app_candidates(provider: Provider, machine: Machine) -> list[Path]:
         found = [
             folder / name.replace("\\", os.sep) for folder in machine.app_dirs for name in desktop.windows
         ]
-        return [path for path in found if path.is_file()]
+        there = [path for path in found if path.is_file()]
+        if not there and desktop.windows_store is not None:
+            there = [path for path in [store.program_of(desktop.windows_store)] if path is not None]
+        return there
     known: list[Path] = []
     for name in desktop.linux:
         path = expand(name, machine.home, machine.environ) if name.startswith(("/", "~")) else None
@@ -108,22 +111,11 @@ def locate(provider: Provider, mode: OpenMode, machine: Machine, chosen: str | N
             inside = asker(provider, machine, app, OpenMode.DESKTOP)
             found += [inside] if inside else []
     if not found:
-        store = provider.desktop.windows_store if provider.desktop and mode is OpenMode.DESKTOP else ""
-        if store and machine.system == "windows" and store_app(store) is not None:
+        app = provider.desktop.windows_store if provider.desktop and mode is OpenMode.DESKTOP else None
+        if app is not None and machine.system == "windows" and store.installed(app) is not None:
             raise ToolFailed(reason("tool_store_only", tool=name_of(provider, mode)))
         raise not_found(provider, mode)
     return found[0]
-
-
-def store_app(name: str) -> str | None:
-    """The package of a Microsoft Store app, asked of Windows: its folder changes with every update."""
-    if not re.fullmatch(r"[A-Za-z0-9.]+", name):
-        return None
-    ask = f"(Get-AppxPackage -Name '*{name}*' | Select-Object -First 1).PackageFamilyName"
-    said = version_output(
-        Path("powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", ask], child_env()
-    )
-    return said.strip() or None if said else None
 
 
 def asker(provider: Provider, machine: Machine, program: Path, mode: OpenMode) -> Path | None:
@@ -138,7 +130,10 @@ def asker(provider: Provider, machine: Machine, program: Path, mode: OpenMode) -
 
 
 def _inside(provider: Provider, machine: Machine, app: Path) -> Path | None:
-    """The command line tool that came with a desktop app."""
+    """The command line tool that came with a desktop app. Not with one of the Microsoft Store: what is in
+    there runs only as part of the app."""
+    if store.package_of(app) is not None:
+        return None
     places = provider.desktop.bundled_cli.get(machine.system, ()) if provider.desktop else ()
     folder = app if machine.system == "macos" else app.parent
     paths = [folder / place for place in ((places,) if isinstance(places, str) else places)]
@@ -263,7 +258,10 @@ def scan(
             number = installed_by = None
             active, takes_service = None, False
             if mode is OpenMode.DESKTOP:
-                number = app_version(path) if machine.system == "macos" else None
+                package = store.package_of(path) if machine.system == "windows" else None
+                number = package.version if package is not None else None
+                if machine.system == "macos":
+                    number = app_version(path)
             elif provider.cli is not None:
                 match = VERSION.search(ask(path, provider.cli.version_args, machine.environ) or "")
                 number = match.group() if match else None

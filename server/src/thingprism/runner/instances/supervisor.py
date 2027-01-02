@@ -473,7 +473,16 @@ class Supervisor:
         argument = desktop.user_data_flag.format(path=user_data) if user_data else None
         added = {k: v for k, v in window.env.items() if ready.machine.environ.get(k) != v}
         before = spaces.touched(user_data)
-        process = opening.app(window, ready.machine, added, argument, self._start_app, settle=settle)
+        process = opening.app(
+            window,
+            ready.machine,
+            added,
+            argument,
+            self._start_app,
+            settle=settle,
+            store_app=desktop.windows_store,
+            folder=self.run_folder,
+        )
         if desktop.sign_in_in_window_data and not spaces.took(user_data, before):
             processes.stop(process, grace=STOP_SECONDS)
             raise ToolFailed(reason("desktop_data_ignored", tool=name_of(ready.provider, spec.open_mode)))

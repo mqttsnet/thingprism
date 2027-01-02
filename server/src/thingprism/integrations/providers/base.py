@@ -253,6 +253,20 @@ class CliProgram:
     """Optional one-click writer for switching this CLI onto an API key / custom gateway account."""
 
 
+@dataclass(frozen=True, slots=True)
+class StoreApp:
+    """An app from the Microsoft Store. Its folder changes with every update and its program must not be run
+    by its path, so it is looked up and started in a way of its own (``runner/instances/store.py``)."""
+
+    package: str
+    """The name of its package, e.g. ``Maker.Example``."""
+    programs: tuple[str, ...] = ()
+    """Relative to the package, the newest name first. Empty: that it is there is known, but not how to start
+    it."""
+    app: str = "App"
+    """Which app of the package: ``Application Id`` in its manifest."""
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DesktopProgram:
     """An official desktop app on each system. An empty field: not available there."""
@@ -265,9 +279,8 @@ class DesktopProgram:
     """Bundle name -> the bundle identifier it must have, where another app has the same name."""
     windows: tuple[str, ...] = ()
     """Executables relative to an applications folder, e.g. ``Example\\Example.exe``."""
-    windows_store: str = ""
-    """Package name of a Microsoft Store app. Its path changes with every update and must not be run
-    directly, so it is looked up and activated each time."""
+    windows_store: StoreApp | None = None
+    """The same app from the Microsoft Store."""
     linux: tuple[str, ...] = ()
     """Commands or absolute paths."""
     user_data_flag: str = "--user-data-dir={path}"

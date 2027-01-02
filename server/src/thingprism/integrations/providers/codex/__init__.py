@@ -1,6 +1,16 @@
 """Codex by OpenAI: the command line tool and the desktop app."""
 
-from ..base import CliProgram, Descriptor, DesktopProgram, LoginMethod, Movable, Provider, ProviderKind, Use
+from ..base import (
+    CliProgram,
+    Descriptor,
+    DesktopProgram,
+    LoginMethod,
+    Movable,
+    Provider,
+    ProviderKind,
+    StoreApp,
+    Use,
+)
 from .config_switch import API_SWITCH
 from .conversations import CodexConversations
 from .isolation import CodexIsolation
@@ -50,7 +60,10 @@ PROVIDER = Provider(
         macos=("ChatGPT.app", "Codex.app"),
         macos_ids={"ChatGPT.app": "com.openai.codex"},
         windows=("Codex\\Codex.exe",),
-        windows_store="OpenAI.Codex",
+        # The only one OpenAI offers for Windows: https://learn.chatgpt.com/docs/windows/windows-app
+        # How to start it is written and was tried with another app of the Store, not with this one. Until
+        # then it is only recognised. It is opened with ``("app\\ChatGPT.exe", "app\\Codex.exe")`` here.
+        windows_store=StoreApp("OpenAI.Codex"),
         default_data={
             "macos": "~/Library/Application Support/Codex",
             "windows": "%APPDATA%\\Codex",

@@ -40,6 +40,20 @@ services:
       - ../../e2e/stand-ins/bin/xterm:/usr/local/bin/xterm:ro
       - ${E2E_SHARED}/computer:/opt/stand-ins/shared
 
+  # Two computers of one person, each with a ThingPrism of its own as the desktop app has it, only that a
+  # browser opens it. They keep one list by way of `thingprism` (e2e/tests/sync.spec.ts).
+  home-one: &home
+    image: ${THINGPRISM_IMAGE:?}
+    hostname: home-one
+    environment:
+      THINGPRISM_DEPLOYMENT: source
+      THINGPRISM_SETUP_TOKEN: e2e-home-setup-token
+      THINGPRISM_PROXY_CHECK_URL: http://e2e-runner:18080/exit
+      THINGPRISM_UPDATE_URL: http://e2e-runner:18080/releases
+  home-two:
+    <<: *home
+    hostname: home-two
+
 networks:
   default:
     internal: true

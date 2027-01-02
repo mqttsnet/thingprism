@@ -7,7 +7,8 @@ that they are its own; servers do not, so the names are read from its database. 
 whatever is not as expected means "none".
 
 A service is a row of ``providers``, with the settings of the tool it is for. What those look like is known
-in the folder of that tool (``ToolFiles.services``). A subscription's sign-in is no key and is never taken
+in the folder of that tool (``ToolFiles.services``), and for some that are not opened from here in
+``cc_switch_others``. A subscription's sign-in is no key and is never taken
 along: not one that CC Switch looks after itself, not the ``tokens`` of an ``auth.json``, and not a token that
 somebody has put where a key belongs.
 
@@ -20,7 +21,7 @@ import binascii
 import contextlib
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -81,7 +82,7 @@ class Service:
     id: str
     """``<app>/<id>``, which is one row of its table."""
     tool: str | None
-    """The tool it is for, by our name; ``None``: one we do not know."""
+    """The tool it is for, by our name; ``None``: one that is not opened from here."""
     name: str
     kept: Kept | None
     why: str = ""
@@ -120,8 +121,11 @@ def managed_servers(home: Path) -> frozenset[str]:
 # ------------------------------------------------------------------ services
 
 
-def services(home: Path, tools: Mapping[str, Services]) -> list[Service] | None:
-    """Everything that is saved there, in its order. ``None``: there is no CC Switch, or none we can read."""
+def services(
+    home: Path, tools: Mapping[str, Services], others: Iterable[Services] = ()
+) -> list[Service] | None:
+    """Everything that is saved there, in its order. ``tools``: by our names; ``others``: of tools that have
+    none here. ``None``: there is no CC Switch, or none we can read."""
     path = _file(home)
     if not path.is_file():
         return None
@@ -134,11 +138,12 @@ def services(home: Path, tools: Mapping[str, Services]) -> list[Service] | None:
             ).fetchall()
     except (sqlite3.Error, OSError):
         return None
-    apps = {app: (tool, found) for tool, found in tools.items() for app in found.apps}
+    known = [*tools.items(), *((None, found) for found in others)]
+    apps = {app: (tool, found) for tool, found in known for app in found.apps}
     return [_service(row, apps) for row in rows]
 
 
-def _service(row: tuple[Any, ...], apps: Mapping[str, tuple[str, Services]]) -> Service:
+def _service(row: tuple[Any, ...], apps: Mapping[str, tuple[str | None, Services]]) -> Service:
     app, id, name = (str(value or "") for value in row[:3])
     settings, category, meta = _object(row[3]), str(row[4] or ""), _object(row[5])
     tool, reader = apps.get(app, (None, None))

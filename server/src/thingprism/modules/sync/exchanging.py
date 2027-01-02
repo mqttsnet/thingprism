@@ -254,7 +254,8 @@ def _another_number(tools: Tools, before: Here, *, replaces: bool) -> None:
 
 def computer_name(session: Session, workspace_id: uuid.UUID) -> str:
     own = devices.local(session, workspace_id)
-    return own.name if own is not None else platform.node().removesuffix(".local") or "computer"
+    name = own.name if own is not None else ""
+    return name or platform.node().removesuffix(".local") or "computer"
 
 
 def _is_from_us(here: Here, theirs: Book) -> bool:
@@ -347,8 +348,10 @@ def _bring_in(tools: Tools, workspace_id: uuid.UUID, fetched: _Fetched, *, first
         kept.old_boxes = kept.old_boxes + 1 if fetched.old else 0
         round = Round.begin(session, context_of(session, here), tools.box, here.computer_id, kept)
         bring_in(round, theirs, first=first)
-        if here.computer_id not in round.book.records:
-            name = computer_name(session, workspace_id)
+        name = computer_name(session, workspace_id)
+        if here.computer_id in round.book.records:
+            people.call_it(round, here.computer_id, name)
+        else:
             people.add_computer(round, here.computer_id, name, unb64(here.keys.public))
         there = people.computers(round.book)
         kept.behind = (

@@ -110,13 +110,15 @@ class AddressRule:
     def client(self, **options: Any) -> httpx2.Client:
         """Like ``httpx2.Client``. This process's own proxy settings are ignored, and redirects are not
         followed: where they lead has not been typed in by anybody."""
+        to_proxy = bool(options.get("proxy"))
         transport = httpx2.HTTPTransport(**_for_transport(options))
-        _use(transport, _Backend(self))
+        _use(transport, _Backend(self, to_proxy=to_proxy))
         return httpx2.Client(transport=transport, trust_env=False, follow_redirects=False, **options)
 
     def async_client(self, **options: Any) -> httpx2.AsyncClient:
+        to_proxy = bool(options.get("proxy"))
         transport = httpx2.AsyncHTTPTransport(**_for_transport(options))
-        _use(transport, _AsyncBackend(self))
+        _use(transport, _AsyncBackend(self, to_proxy=to_proxy))
         return httpx2.AsyncClient(transport=transport, trust_env=False, follow_redirects=False, **options)
 
 
@@ -158,9 +160,17 @@ def _use(transport: httpx2.HTTPTransport | httpx2.AsyncHTTPTransport, backend: o
     transport._pool._network_backend = backend  # type: ignore[assignment]
 
 
+def _failed(failure: Exception | None, *, to_proxy: bool) -> Exception:
+    """A client with a proxy connects to nothing but the proxy, so then it is the proxy that is not there.
+    The library itself says so only when the proxy has answered."""
+    assert failure is not None  # noqa: S101 - there is at least one address
+    return httpcore2.ProxyError(str(failure)) if to_proxy else failure
+
+
 class _Backend(httpcore2.NetworkBackend):
-    def __init__(self, rule: AddressRule) -> None:
+    def __init__(self, rule: AddressRule, *, to_proxy: bool) -> None:
         self._rule = rule
+        self._to_proxy = to_proxy
         self._inner: Any = httpcore2.SyncBackend()
 
     def connect_tcp(self, host: str, port: int, *args: Any, **options: Any) -> httpcore2.NetworkStream:
@@ -170,16 +180,16 @@ class _Backend(httpcore2.NetworkBackend):
                 return self._inner.connect_tcp(address, port, *args, **options)
             except (httpcore2.ConnectError, httpcore2.ConnectTimeout) as exc:
                 failure = failure or exc
-        assert failure is not None  # noqa: S101 - there is at least one address
-        raise failure
+        raise _failed(failure, to_proxy=self._to_proxy)
 
     def sleep(self, seconds: float) -> None:
         self._inner.sleep(seconds)
 
 
 class _AsyncBackend(httpcore2.AsyncNetworkBackend):
-    def __init__(self, rule: AddressRule) -> None:
+    def __init__(self, rule: AddressRule, *, to_proxy: bool) -> None:
         self._rule = rule
+        self._to_proxy = to_proxy
         self._inner: Any = httpcore2.AnyIOBackend()
 
     async def connect_tcp(
@@ -191,8 +201,7 @@ class _AsyncBackend(httpcore2.AsyncNetworkBackend):
                 return await self._inner.connect_tcp(address, port, *args, **options)
             except (httpcore2.ConnectError, httpcore2.ConnectTimeout) as exc:
                 failure = failure or exc
-        assert failure is not None  # noqa: S101 - there is at least one address
-        raise failure
+        raise _failed(failure, to_proxy=self._to_proxy)
 
     async def sleep(self, seconds: float) -> None:
         await self._inner.sleep(seconds)

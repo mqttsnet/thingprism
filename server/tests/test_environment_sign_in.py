@@ -164,6 +164,6 @@ def test_a_named_browser_is_that_one_or_none(tmp_path: Path) -> None:
     program = tmp_path / "Microsoft/Edge/Application/msedge.exe"
     program.parent.mkdir(parents=True)
     program.touch()
-    windows = Machine(system="windows", home=tmp_path, environ={"ProgramFiles": str(tmp_path)})
+    windows = Machine(system="windows", home=tmp_path, environ={"PROGRAMFILES": str(tmp_path)})
     open_in_browser("edge", "https://a.test/", windows, lambda _url: None, start)
     assert started[-1] == [str(program), "https://a.test/"]

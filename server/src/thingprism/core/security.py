@@ -135,6 +135,11 @@ _HEADERS = (
 )
 
 
+IN_THE_APP = CONTENT_SECURITY_POLICY.replace("connect-src 'self'", "connect-src 'self' http://ipc.localhost")
+"""In the desktop app on Windows the page talks to the shell under this name, which never leaves the app.
+Refused, every first call fails before it goes another and slower way."""
+
+
 class SecurityHeadersMiddleware:
     """Headers every response carries, plus a content security policy on the web app's pages.
 
@@ -142,8 +147,9 @@ class SecurityHeadersMiddleware:
     documentation pages load Swagger UI from a CDN and get no policy.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, in_the_app: bool = False) -> None:
         self.app = app
+        self.policy = (IN_THE_APP if in_the_app else CONTENT_SECURITY_POLICY).encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -163,7 +169,7 @@ class SecurityHeadersMiddleware:
                     and content_type.startswith(b"text/html")
                     and b"content-security-policy" not in present
                 ):
-                    headers.append((b"content-security-policy", CONTENT_SECURITY_POLICY.encode()))
+                    headers.append((b"content-security-policy", self.policy))
                 message["headers"] = headers
             await send(message)
 

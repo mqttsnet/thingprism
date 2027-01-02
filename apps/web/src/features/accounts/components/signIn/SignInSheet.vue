@@ -52,6 +52,8 @@ const onSite = computed(() => step.value === 'wait' && signIn.value?.method === 
 const head = computed<{ title?: string; description?: string }>(() => {
   if (step.value === 'vendor') return { title: t('signIn.addTitle'), description: t('signIn.addHint') }
   if (step.value === 'link') return { title: t('signIn.link.title'), description: t('signIn.link.hint') }
+  // The site lies above our page: the cross needs a place of its own.
+  if (onSite.value) return { title: t('signIn.onSite', { vendor: vendorText.value || (provider.value?.name ?? '') }) }
   if (step.value !== 'form') return {}
   if (account.value && renewing.value) return { title: t('signIn.again', { name: account.value.name }), description: t('signIn.sameEnvironment') }
   if (account.value) {
