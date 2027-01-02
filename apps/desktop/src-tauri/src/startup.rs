@@ -31,6 +31,8 @@ pub fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     }
     autostart::refresh(app);
     lock::watch(app);
+    #[cfg(target_os = "macos")]
+    crate::drawn::watch(app);
     let window = window::create(app, place.port, !hidden)?;
     links::setup(app);
     let (port, data_dir, log_path) = (place.port, place.data_dir.clone(), place.log_path.clone());

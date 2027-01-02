@@ -604,6 +604,16 @@ pub fn reload_front() -> bool {
     })
 }
 
+/// All of them by their ids, for what is looked after from outside. On the main thread, and not to be kept.
+#[cfg(target_os = "macos")]
+pub fn native() -> Vec<(String, objc2::rc::Retained<objc2_web_kit::WKWebView>)> {
+    VIEWS.with_borrow(|views| {
+        let all = views.iter();
+        all.map(|(id, view)| (id.clone(), platform::native(&view.web)))
+            .collect()
+    })
+}
+
 /// The app ends: the views go before the window they are in.
 pub fn end(app: &AppHandle) {
     let ids: Vec<String> = VIEWS.with_borrow(|views| views.keys().cloned().collect());

@@ -7,7 +7,7 @@
 //!   particular when the app is a mounted file (Linux)
 //! - `startup`: from the start of the program to the first page
 //! - `window`, `downloads`: the main window, its links and what is saved from it; `awake`: its page goes on while it
-//!   is hidden (macOS)
+//!   is hidden (macOS); `drawn`: a page that is not drawn any more comes back (macOS)
 //! - `lock`: covers what is shown when nobody is there
 //! - `menu`: the menu at the top of the screen (macOS)
 //! - `views`: the official pages of accounts, each a stranger in a view of its own
@@ -32,6 +32,8 @@ mod awake;
 mod board;
 mod commands;
 mod downloads;
+#[cfg(target_os = "macos")]
+mod drawn;
 mod folder;
 mod grants;
 mod identity;
