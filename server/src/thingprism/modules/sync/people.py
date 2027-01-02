@@ -49,6 +49,13 @@ def add_computer(round: Round, id: uuid.UUID, name: str, public: bytes) -> None:
     round.put(id, record, PUBLIC, b64(public))
 
 
+def call_it(round: Round, id: uuid.UUID, name: str) -> None:
+    """What this computer is called now. Nobody else writes that, so two never argue about it."""
+    record = round.book.records[id]
+    if record.get(NAME) != name[:80]:
+        round.put(id, record, NAME, name[:80])
+
+
 def settings(book: Book) -> tuple[uuid.UUID, Record]:
     return next(iter(book.living("settings")))
 

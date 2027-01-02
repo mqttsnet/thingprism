@@ -352,7 +352,7 @@ def meeting(session: Session, tools: Tools, here: Here) -> Meeting:
     kept = here.kept.model_copy(deep=True)
     round = Round.begin(session, context_of(session, here), tools.box, here.computer_id, kept)
     things = listing.read(round)
-    recognise(round, things, pools=True)
+    recognise(round, things, names=True)
     ours = [t for t in things if t.kind == "account"]
     there = {id for id, _ in round.book.living("account")}
     return Meeting(len(ours), len(there), len(there & kept.here.keys()))

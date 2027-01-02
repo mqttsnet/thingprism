@@ -9,6 +9,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from thingprism.core.ids import uuid7
+from thingprism.integrations.providers.base import LoginMethod
 from thingprism.integrations.providers.common import who
 from thingprism.integrations.sync import book as books
 from thingprism.integrations.sync.book import GONE, OTHER, TAG, TWIN, WEIGHTY, Record, is_empty
@@ -23,10 +24,10 @@ alone never counts as many: in a short list it would be more than a third each t
 
 
 def note(round: Round, *, first: bool = False) -> list[Thing]:
-    """``first``: this list is compared with the book for the first time. Then pools are recognised by their
-    names too; later two pools of one name are two. Returns the list as it is."""
+    """``first``: this list is compared with the book for the first time. Then names count, too; later two
+    of one name are two. Returns the list as it is."""
     things = listing.read(round)
-    recognise(round, things, pools=first)
+    recognise(round, things, names=first)
     records = records_here(round)
     for thing in things:
         if thing.ref not in records:
@@ -59,9 +60,11 @@ def as_records(value: Any, records: Mapping[Ref, uuid.UUID]) -> Any:
 # ------------------------------------------------------------------ which record is it
 
 
-def recognise(round: Round, things: Iterable[Thing], *, pools: bool = False) -> None:
+def recognise(round: Round, things: Iterable[Thing], *, names: bool = False) -> None:
     """Find the records of what is here and has none, or whose record was deleted while another one of the
-    same is there: somebody has added it again on another computer."""
+    same is there: somebody has added it again on another computer. ``names``: where nothing else says which
+    one it is, its name does. That is so for pools, and for an account whose key never came here: a computer
+    that was in sync before has those."""
     book = round.book
     present = {thing.ref for thing in things}
     bound = {
@@ -78,8 +81,11 @@ def recognise(round: Round, things: Iterable[Thing], *, pools: bool = False) -> 
         if thing.kind == "proxy" and "endpoint" in thing.fields:
             found = proxies.pop(books.proxy_name(thing.fields["endpoint"]), None)
         elif thing.kind == "account":
-            found = _same_account(round, _logins_of(thing, logins), taken, things)
-        elif thing.kind == "pool" and pools:
+            own = _logins_of(thing, logins)
+            found = _same_account(round, own, taken, things)
+            if found is None and names:
+                found = _same_by_name(round, thing, own, taken)
+        elif thing.kind == "pool" and names:
             found = _same_pool(round, thing, taken)
         if found is not None:
             _bind(round, found, thing.ref)
@@ -117,6 +123,23 @@ def _same_account(
         account = books.account_of(round.book, record)
         known = account is not None and account not in taken
         if known and any(books.is_same(record, m, crowded) for m in mine):
+            return account
+    return None
+
+
+def _same_by_name(
+    round: Round, thing: Thing, own: Sequence[Thing], taken: Collection[uuid.UUID]
+) -> uuid.UUID | None:
+    """An account with a key in the book, and here the same without one."""
+    keyless = [login.fields for login in own if login.fields["method"] == LoginMethod.API_KEY]
+    if len(keyless) != len(own) or any(login.get("digest") for login in keyless):
+        return None
+    for _, record in round.book.living("login"):
+        account = books.account_of(round.book, record)
+        if account is None or account in taken or not record.get("digest"):
+            continue
+        same = any(all(record.get(n) == login.get(n) for n in ("provider", "url")) for login in keyless)
+        if same and round.book.records[account].get("name") == thing.fields["name"]:
             return account
     return None
 

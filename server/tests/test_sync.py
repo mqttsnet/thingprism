@@ -22,10 +22,11 @@ from thingprism.modules.gateway import catalog
 from thingprism.modules.proxies.models import Proxy
 from thingprism.modules.sharing.models import SeatPlan, Share
 from thingprism.modules.sync import taking
+from thingprism.modules.sync.kept import Kept
 
 from .hub import GOOD_KEY, OTHER_TOOL, TOOL
 from .together import at_once
-from .two import VAULT, Installation, one_more_app, set_up
+from .two import VAULT, Installation, new_book, one_more_app, set_up
 
 OTP = "JBSWY3DPEHPK3PXP"
 OTHER_KEY = "sk-other-0123456789abcdef"
@@ -367,6 +368,28 @@ def test_two_with_the_same_key_on_purpose(pair: Pair) -> None:
     b.add_key("第三个")
     together(a, b, a.look(b.look(box)))
     assert a.names() == b.names() == {"主", "备", "第三个"}
+
+
+def test_a_computer_that_comes_back_has_nothing_twice(pair: Pair) -> None:
+    """The keys of the others never came here, so only the name says which account it is."""
+    a, b = pair
+    a.add("工作")
+    for name in ("网关用", "备用"):
+        a.add_key(name, base_url="https://api.example.com/v1")
+    b.serve_keys()
+    b.add_key("家里", api_key=OTHER_KEY)
+    box = together(a, b, begin(a, b))
+    everything = {"工作", "网关用", "备用", "家里"}
+    assert b.names() == everything and len(b.rows()) == 4
+
+    b.change("网关用", api_key="sk-another-one-of-this-name-0123456789")
+    b.kept, b.number = Kept(book=new_book()), uuid.uuid4()  # it was taken out, and begins anew
+    a.change("备用", note="inzwischen")
+    together(a, b, b.look(a.look(box), first=True))
+    # A key of its own under the same name is another account; the one without a key is not.
+    for one in (a, b):
+        assert sorted(row.name for row in one.rows()) == sorted([*everything, "网关用"])
+    assert b.named("备用").note == "inzwischen"
 
 
 # ---------------------------------------------------------------- deleting
