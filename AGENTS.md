@@ -67,6 +67,7 @@ These hold everywhere, whatever is being changed.
 - Usage is counted in tokens as the vendor reported them, in separate classes, never estimated and never as money.
 - Do not add fingerprint spoofing, anti-detection, captcha solving, scraping, private chat protocols, or sharing one person's subscription with others.
 - Never commit real account data, cookies, API keys or user content. Fixtures must be anonymized. Tests never use a real account, a real AI service or the developer's own `~/.codex`, `~/.claude` and the like.
+- A way past a protection that a published version still has is told to the maintainer, and described nowhere public before the version with the repair is out: see [What is not told in public](.agents/rules/working-together.md#what-is-not-told-in-public).
 - Code or data adapted from another project is named in the file and in `THIRD_PARTY_NOTICES.md`. Only MIT, BSD, Apache-2.0 and similar licences.
 
 ## Finishing a change
