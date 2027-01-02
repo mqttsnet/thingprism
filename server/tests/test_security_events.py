@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.testclient import TestClient
 
-from thingprism.core.security import ClientMiddleware, SecurityHeadersMiddleware, current_client
+from thingprism.core.security import IN_THE_APP, ClientMiddleware, SecurityHeadersMiddleware, current_client
 from thingprism.modules.identity import service as identity
 
 from .conftest import OWNER, add_member, login_as
@@ -346,6 +346,7 @@ def test_pages_get_a_content_security_policy() -> None:
         policy = test.get("/").headers["content-security-policy"]
         assert "script-src 'self'" in policy
         assert "frame-ancestors 'none'" in policy
+        assert "connect-src 'self';" in policy and "ipc" in IN_THE_APP
         assert "content-security-policy" not in test.get("/api/docs").headers
         own_headers = test.get("/own").headers
         assert own_headers["content-security-policy"] == "sandbox"

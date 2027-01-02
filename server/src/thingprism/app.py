@@ -258,7 +258,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Added last, so they wrap everything: the client is known before any route or dependency runs,
     # and every response, errors included, carries the headers.
     app.add_middleware(ClientMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, in_the_app=settings.deployment == "desktop")
     app.include_router(health.router)
     app.include_router(identity_api.router)
     app.include_router(admin_api.router)
